@@ -5,6 +5,13 @@
              x:Class="NanoVideo.Desktop.Assets.AssetTreeView"
              x:DataType="local:AssetTreeViewModel">
   <UserControl.Styles>
+    <Style Selector="ListBox#Tree, ListBox#Folders">
+      <Setter Property="ItemsPanel">
+        <ItemsPanelTemplate>
+          <local:AssetGridPanel />
+        </ItemsPanelTemplate>
+      </Setter>
+    </Style>
     <Style Selector="WrapPanel#Tools Button.tool">
       <Setter Property="Width" Value="26" />
     </Style>
@@ -12,9 +19,11 @@
       <Setter Property="Width" Value="72" />
       <Setter Property="Foreground" Value="{DynamicResource WorkbenchAccent}" />
     </Style>
-    <Style Selector="ListBoxItem">
+    <!-- Keep content and its template attached as the panel rebinds a recycled container. -->
+    <Style Selector="ListBox#Tree ListBoxItem, ListBox#Folders ListBoxItem">
+      <Setter Property="Content" Value="{Binding .}" />
       <Setter Property="Padding" Value="4,0,9,0" />
-      <Setter Property="MinHeight" Value="26" />
+      <Setter Property="MinHeight" Value="{x:Static local:AssetGridPanel.ROW_HEIGHT}" />
       <Setter Property="HorizontalContentAlignment" Value="Stretch" />
       <Setter Property="FocusAdorner">
         <Template>
@@ -150,9 +159,9 @@
     <ListBox x:Name="Folders" IsVisible="{Binding TwoColumns}" Width="120" MinWidth="75" BorderThickness="0"
              Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemsSource="{Binding Directories}"
              ContextRequested="OnContextRequested" KeyDown="OnTreeKeyDown" SelectionChanged="OnFolderChanged">
-      <ListBox.ItemTemplate>
-        <DataTemplate x:DataType="local:AssetTreeRow">
-          <Grid ColumnDefinitions="Auto,16,17,*" Height="26" Background="Transparent" ToolTip.Tip="{Binding Tooltip}"
+      <ListBox.Resources>
+        <DataTemplate x:Key="AssetFolderRow" x:DataType="local:AssetTreeRow">
+          <Grid ColumnDefinitions="Auto,16,17,*" Height="{x:Static local:AssetGridPanel.ROW_HEIGHT}" Background="Transparent" ToolTip.Tip="{Binding Tooltip}"
                 AutomationProperties.Name="{Binding DisplayName}" AutomationProperties.HelpText="{Binding Summary}">
             <Border Width="{Binding Indent}" MaxWidth="54" />
             <Button Grid.Column="1" Classes="flat" Click="OnExpand" AutomationProperties.Name="{DynamicResource NV.ExpandFolder}">
@@ -165,7 +174,12 @@
             <TextBlock Grid.Column="3" Text="{Binding DisplayName}" Margin="4,0,0,0" />
           </Grid>
         </DataTemplate>
-      </ListBox.ItemTemplate>
+      </ListBox.Resources>
+      <ListBox.Styles>
+        <Style Selector="ListBox#Folders ListBoxItem">
+          <Setter Property="ContentTemplate" Value="{StaticResource AssetFolderRow}" />
+        </Style>
+      </ListBox.Styles>
     </ListBox>
     <Border Grid.Column="1" IsVisible="{Binding TwoColumns}" Width="1" Background="{DynamicResource WorkbenchMuted}" Opacity=".3" />
     <ListBox Grid.Column="2" x:Name="Tree" Classes.tiles="{Binding Thumbnails}" Classes.smallTiles="{Binding SmallTiles}"
@@ -207,7 +221,7 @@
           </Grid>
         </DataTemplate>
         <DataTemplate x:Key="AssetListRow" x:DataType="local:AssetTreeRow">
-          <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" MinHeight="26" Classes="asset" Classes.pinged="{Binding IsPinged}" ToolTip.Tip="{Binding Tooltip}"
+          <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" MinHeight="{x:Static local:AssetGridPanel.ROW_HEIGHT}" Classes="asset" Classes.pinged="{Binding IsPinged}" ToolTip.Tip="{Binding Tooltip}"
                 AutomationProperties.Name="{Binding DisplayName}" AutomationProperties.HelpText="{Binding Summary}">
             <Border Width="{Binding TreeIndent}" MaxWidth="90" />
             <Button Grid.Column="1" Classes="flat" Width="18" IsVisible="{Binding ShowExpander}" Click="OnExpand" AutomationProperties.Name="{DynamicResource NV.ExpandFolder}">
@@ -226,12 +240,14 @@
         </DataTemplate>
       </ListBox.Resources>
       <ListBox.Styles>
-        <Style Selector="ListBox#Tree">
-          <Setter Property="ItemTemplate" Value="{StaticResource AssetListRow}" />
+        <Style Selector="ListBox#Tree ListBoxItem">
+          <Setter Property="ContentTemplate" Value="{StaticResource AssetListRow}" />
+        </Style>
+        <Style Selector="ListBox#Tree.tiles ListBoxItem">
+          <Setter Property="ContentTemplate" Value="{StaticResource AssetTile}" />
         </Style>
         <Style Selector="ListBox#Tree.tiles">
           <Setter Property="ItemsPanel" Value="{StaticResource AssetGrid}" />
-          <Setter Property="ItemTemplate" Value="{StaticResource AssetTile}" />
         </Style>
       </ListBox.Styles>
     </ListBox>

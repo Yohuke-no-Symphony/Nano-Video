@@ -8,7 +8,7 @@ namespace NanoVideo.Desktop.Assets;
 
 internal static class AssetIcons
 {
-    public static string ResolveIcon(ProjectFile? file, string? icon, string fallback = "DataAsset")
+    public static string ResolveIcon(ProjectFile? file, string? icon, ReferencePreviewCache previews, string fallback = "DataAsset")
     {
         if (string.IsNullOrWhiteSpace(icon))
         {
@@ -22,7 +22,8 @@ internal static class AssetIcons
                 var path = AssetCatalog.Resolve(file, image);
                 if (File.Exists(path))
                 {
-                    return WorkbenchIcon.ImageKey(path, image.Fingerprint);
+                    return WorkbenchIcon.ImageKey(path, image.Fingerprint,
+                        (size, token) => previews.ReadMediaAsync(path, image, HardwareMode.Cpu, size, token));
                 }
                 return fallback;
             }

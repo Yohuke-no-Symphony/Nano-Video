@@ -210,7 +210,7 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
             Add(new(asset.Id, asset.Name, asset.Origin?.ParentId ?? parent)
             {
                 Asset = asset, Missing = missing, FilePath = path, ReadOnly = asset.Origin is not null,
-                CustomIcon = asset.Icon is null ? null : AssetIcons.ResolveIcon(file, asset.Icon, AssetIcons.Media(asset)),
+                CustomIcon = asset.Icon is null ? null : AssetIcons.ResolveIcon(file, asset.Icon, Previews, AssetIcons.Media(asset)),
                 Preview = !missing && asset.Kind is AssetKind.Audio or AssetKind.Image or AssetKind.Video
                     ? (size, token) => Previews.ReadMediaAsync(path, asset, PreviewDecodeMode, size, token, file?.CacheProjectDirectory) : null,
                 Details = $"{kind}\n{path}"
@@ -250,7 +250,7 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
             Add(new(resource.Id, resource.Name, parent)
             {
                 IsRigMask = data?.TypeId == RigMask.TYPE_ID,
-                CustomIcon = data is null ? null : AssetIcons.ResolveIcon(file, data.Icon ?? TypeIcon?.Invoke(data.TypeId),
+                CustomIcon = data is null ? null : AssetIcons.ResolveIcon(file, data.Icon ?? TypeIcon?.Invoke(data.TypeId), Previews,
                     data.TypeId == RigMask.TYPE_ID ? "RigMask" : "DataAsset"),
                 ReadOnly = resource.Origin is not null, Resource = resource, Missing = resource.Missing, Details = resource.Path,
                 FilePath = file is not null && resource.Origin is not null

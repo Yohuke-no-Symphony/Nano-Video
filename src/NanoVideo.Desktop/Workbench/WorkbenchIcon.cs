@@ -4,7 +4,6 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
-using Avalonia.Media.Imaging;
 using System.Runtime.CompilerServices;
 using CommunityToolkit.Mvvm.Input;
 using Material.Icons;
@@ -18,22 +17,20 @@ public sealed class WorkbenchIcon : TemplatedControl
         nameof(Kind), "File");
 
     private Geometry? shape;
-    private Bitmap? image;
-    private bool attempted;
-    private static readonly ConditionalWeakTable<string, string> pictures = new();
+    private PreviewBitmap? picture;
+    private static readonly ConditionalWeakTable<string, Func<int, CancellationToken, Task<byte[]>>> pictures = new();
 
-    internal static string ImageKey(string path, string? revision)
+    internal static string ImageKey(string path, string? revision, Func<int, CancellationToken, Task<byte[]>> preview)
     {
         var key = $"image:{path}#{revision}";
-        pictures.Add(key, path);
+        pictures.Add(key, preview);
         return key;
     }
 
     private void ReleaseImage()
     {
-        image?.Dispose();
-        image = null;
-        attempted = false;
+        picture?.Clear();
+        picture = null;
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
@@ -69,22 +66,14 @@ public sealed class WorkbenchIcon : TemplatedControl
     public override void Render(DrawingContext context)
     {
         var kind = Kind;
-        if (pictures.TryGetValue(kind, out var path))
+        if (pictures.TryGetValue(kind, out var preview))
         {
-            if (!attempted)
+            if (picture is null)
             {
-                attempted = true;
-                try
-                {
-                    using var stream = File.OpenRead(path);
-                    image = Bitmap.DecodeToWidth(stream, 128);
-                }
-                catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or NotSupportedException)
-                {
-                    // The picture may have changed since the last asset refresh.
-                }
+                picture = new();
+                _ = picture.LoadAsync(preview, 128, _ => InvalidateVisual());
             }
-            if (image is not null)
+            if (picture.Source is { } image)
             {
                 var size = image.Size * Math.Min(Bounds.Width / image.Size.Width, Bounds.Height / image.Size.Height);
                 context.DrawImage(image, new Rect(Bounds.Size).CenterRect(new Rect(size)));

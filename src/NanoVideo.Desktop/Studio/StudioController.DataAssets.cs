@@ -56,7 +56,7 @@ internal sealed partial class StudioController
                 parent = folder;
             }
             var name = type.FileName ?? parts[^1];
-            Append(WorkbenchMenu.Item(AssetIcons.ResolveIcon(File, type.Icon), parts[^1], () => _ = RunAsync(() =>
+            Append(WorkbenchMenu.Item(AssetIcons.ResolveIcon(File, type.Icon, ReferencePreviews), parts[^1], () => _ = RunAsync(() =>
             {
                 if (InspectorVersion?.AvailableEditors.CacheKey == build?.CacheKey)
                 {

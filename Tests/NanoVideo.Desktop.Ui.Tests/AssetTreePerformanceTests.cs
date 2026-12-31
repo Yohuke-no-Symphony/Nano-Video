@@ -1,4 +1,6 @@
+using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.VisualTree;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
@@ -8,6 +10,64 @@ namespace NanoVideo.Desktop.Ui.Tests;
 
 public sealed class AssetTreePerformanceTests(ITestOutputHelper output)
 {
+    [AvaloniaTheory]
+    [InlineData(false, 16, false)]
+    [InlineData(true, 16, false)]
+    [InlineData(true, 64, false)]
+    [InlineData(true, 64, true)]
+    public void ScrollingReusesRowVisualsAndUpdatesTheirBindings(bool columns, int size, bool folders)
+    {
+        var view = new AssetTreeView();
+        var indices = Enumerable.Range(0, 200);
+        view.Model.SetContext(ProjectDocument.CreateDefault("Scroll") with
+        {
+            Folders = folders ? indices.Select(i =>
+                new AssetFolder(Guid.NewGuid(), AssetFolders.Root, $"Folder-{i:D3}")).ToArray() : [],
+            Resources = folders ? [] : indices.Select(i => new ProjectResource(Guid.NewGuid(), $"Assets/Item-{i:D3}.txt")
+            {
+                Missing = i % 3 == 0
+            }).ToArray()
+        }, null);
+        view.Model.TwoColumns = columns;
+        view.Model.ThumbnailSize = size;
+        var list = folders ? view.Folders : view.Tree;
+        var window = new Window { Width = 480, Height = 400, Content = view };
+        try
+        {
+            window.Show();
+            var scroll = list.GetVisualDescendants().OfType<ScrollViewer>().Single();
+            var titles = new Dictionary<Control, (AssetTreeRow Row, TextBlock Title)>();
+            var reused = false;
+            foreach (var page in new[] { 0, 1, 2, 3, 0 })
+            {
+                scroll.Offset = new(0, page * scroll.Viewport.Height);
+                window.UpdateLayout();
+                foreach (var container in list.GetRealizedContainers())
+                {
+                    var row = Assert.IsType<AssetTreeRow>(container.DataContext);
+                    Assert.Same(list.Items[list.IndexFromContainer(container)], row);
+                    var title = Assert.Single(container.GetVisualDescendants().OfType<TextBlock>());
+                    Assert.Equal(row.DisplayName, title.Text);
+                    Assert.Equal(row.HasWarning, title.Classes.Contains("missing"));
+                    if (!titles.TryAdd(container, (row, title)))
+                    {
+                        var previous = titles[container];
+                        Assert.Same(previous.Title, title);
+                        reused |= previous.Row != row;
+                    }
+                }
+            }
+            Assert.True(reused);
+            view.Model.SetContext(ProjectDocument.CreateDefault("Empty"), null);
+            window.UpdateLayout();
+            Assert.DoesNotContain(titles.Keys, cell => !cell.IsVisible && cell.DataContext is AssetTreeRow);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     [AvaloniaFact]
     public void IndexedRefreshAllocationScalesAtMostLinearlyWithFolderCount()
     {

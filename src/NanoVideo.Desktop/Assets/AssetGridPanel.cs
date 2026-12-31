@@ -7,8 +7,10 @@ namespace NanoVideo.Desktop.Assets;
 
 internal sealed class AssetGridPanel : VirtualizingPanel
 {
+    public const double ROW_HEIGHT = 26;
+
     public static readonly StyledProperty<double> IconSizeProperty =
-        AvaloniaProperty.Register<AssetGridPanel, double>(nameof(IconSize), 64);
+        AvaloniaProperty.Register<AssetGridPanel, double>(nameof(IconSize), AssetTreeViewModel.LIST_SIZE);
 
     private readonly Dictionary<int, Control> realized = [];
     private readonly Stack<Control> recycled = [];
@@ -26,8 +28,12 @@ internal sealed class AssetGridPanel : VirtualizingPanel
     {
         EffectiveViewportChanged += (_, e) =>
         {
+            var previous = viewport;
             viewport = e.EffectiveViewport;
-            InvalidateMeasure();
+            if (cellHeight == 0 || RowRange(previous) != RowRange(viewport))
+            {
+                InvalidateMeasure();
+            }
         };
     }
 
@@ -37,19 +43,25 @@ internal sealed class AssetGridPanel : VirtualizingPanel
         set => SetValue(IconSizeProperty, value);
     }
 
+    private bool IsList => IconSize <= AssetTreeViewModel.LIST_SIZE;
+
+    private (int First, int End) RowRange(Rect bounds) =>
+        (Math.Max(0, (int)Math.Floor(bounds.Top / cellHeight) - 1), (int)Math.Ceiling(bounds.Bottom / cellHeight) + 1);
+
     protected override Size MeasureOverride(Size availableSize)
     {
         // Reserve room for the file name at small sizes. Each tile has a 2px margin,
         // 3px padding and a 20px caption in AssetTreeView.
         var minimumWidth = Math.Max(68, IconSize + 12);
         var width = double.IsFinite(availableSize.Width) ? availableSize.Width : minimumWidth;
-        columns = Math.Max(1, (int)(width / minimumWidth));
+        columns = IsList ? 1 : Math.Max(1, (int)(width / minimumWidth));
         cellWidth = width / columns;
-        cellHeight = Math.Min(IconSize, Math.Max(0, cellWidth - 10)) + 30;
+        cellHeight = IsList ? ROW_HEIGHT : Math.Min(IconSize, Math.Max(0, cellWidth - 10)) + 30;
         var rowCount = (Items.Count + columns - 1) / columns;
-        var first = Math.Max(0, (int)Math.Floor(viewport.Top / cellHeight) - 1) * columns;
-        var end = Math.Min(Items.Count, ((int)Math.Ceiling(viewport.Bottom / cellHeight) + 1) * columns);
-        foreach (var (index, cell) in realized.ToArray())
+        var (firstRow, endRow) = RowRange(viewport);
+        var first = firstRow * columns;
+        var end = Math.Min(Items.Count, endRow * columns);
+        foreach (var (index, cell) in realized)
         {
             if ((index < first || index >= end) && !cell.IsKeyboardFocusWithin)
             {
@@ -115,9 +127,14 @@ internal sealed class AssetGridPanel : VirtualizingPanel
 
     protected override void OnItemsChanged(IReadOnlyList<object?> items, NotifyCollectionChangedEventArgs e)
     {
-        foreach (var (index, cell) in realized.ToArray())
+        foreach (var (index, cell) in realized)
         {
             Recycle(index, cell);
+        }
+        // Rows can reference an entire previous project through their dependencies.
+        foreach (var cell in recycled)
+        {
+            cell.DataContext = null;
         }
         base.OnItemsChanged(items, e);
         InvalidateMeasure();
@@ -154,6 +171,11 @@ internal sealed class AssetGridPanel : VirtualizingPanel
 
     protected override IInputElement? GetControl(NavigationDirection direction, IInputElement? from, bool wrap)
     {
+        // The tree handles horizontal arrows for expanding folders and moving to the parent.
+        if (IsList && direction is NavigationDirection.Left or NavigationDirection.Right)
+        {
+            return null;
+        }
         var index = from is Control control ? IndexFromContainer(control) : -1;
         var last = Items.Count - 1;
         if (index < 0)
