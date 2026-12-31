@@ -29,7 +29,8 @@ internal sealed class StudioTaskScope(IStudioTaskService service, Func<string?> 
     }
 
     public async Task<T> RunAsync<T>(string name, Func<StudioTaskContext, Task<T>> execute, bool restrictEditing = true,
-        bool canCancel = false, bool keepHistory = true, string? resource = null, CancellationToken cancellationToken = default)
+        bool canCancel = false, bool keepHistory = true, string? resource = null, CancellationToken cancellationToken = default,
+        Action<StudioTaskHandle>? submitted = null)
     {
         if (closed)
         {
@@ -54,6 +55,7 @@ internal sealed class StudioTaskScope(IStudioTaskService service, Func<string?> 
             ScopeId = Id, RestrictEditing = restrictEditing, Resources = resources
         });
         using var registration = cancellationToken.Register(() => handle.RequestCancel());
+        submitted?.Invoke(handle);
         return await handle.Completion;
     }
 

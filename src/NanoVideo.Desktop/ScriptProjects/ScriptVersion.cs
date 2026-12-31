@@ -47,6 +47,21 @@ internal sealed partial record ScriptVersion(ScriptAsset[] Scripts, ScriptDiagno
     private Dictionary<ScriptDiagnostic, Guid> Owners { get; init; } = new(ReferenceEqualityComparer.Instance);
     internal bool Success => !Errors.Any(e => e.IsError);
 
+    internal ProjectDocument ApplyDescriptors(ProjectDocument document)
+    {
+        var definitions = Scripts.ToDictionary(script => script.Id);
+        var scripts = document.Scripts.Select(script =>
+        {
+            var definition = definitions[script.Id];
+            return script with
+            {
+                MenuPath = definition.MenuPath, TypeName = definition.TypeName,
+                Ports = script.Ports.SequenceEqual(definition.Ports) ? script.Ports : definition.Ports
+            };
+        }).ToArray();
+        return scripts.SequenceEqual(document.Scripts) ? document : ScriptAssets.Normalize(document with { Scripts = scripts });
+    }
+
     internal bool Blocks(ProjectDocument document)
     {
         if (Success)

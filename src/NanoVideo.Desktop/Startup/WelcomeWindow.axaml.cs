@@ -80,7 +80,6 @@ public sealed partial class WelcomeWindow : Window
             {
                 return;
             }
-            Model.Loading = true;
             var result = await Model.Host.OpenAsync(Model.Current, path, false, new(this, Token: token));
             if (result.Success && IsVisible)
             {
@@ -101,7 +100,7 @@ public sealed partial class WelcomeWindow : Window
         }
         finally
         {
-            Model.Loading = Model.Busy = false;
+            Model.Busy = false;
         }
     }
 

@@ -162,10 +162,12 @@ internal sealed partial class StudioController
         }
     }
 
-    public void Attach(ProjectFile file, ScriptVersion? compiled = null)
+    public void Attach(ProjectFile file, ScriptVersion? compiled = null) =>
+        AttachPrepared(ProjectAttachment.Create(file, compiled));
+
+    internal void AttachPrepared(ProjectAttachment attachment)
     {
-        file = TimelineFiles.Prepare(file);
-        file = file with { Document = ScriptAssets.Normalize(file.Document) };
+        var file = attachment.File;
         SaveEditorWorkspace();
         history = new();
         saved = backedUp = file.Document;
@@ -175,10 +177,12 @@ internal sealed partial class StudioController
         Revision = 1;
         model.Project = file.Document;
         model.Modified = false;
+        observedFiles = attachment.Observed;
+        assets.Model.OpeningIndex = attachment.Index;
         Opened?.Invoke();
         // Synchronous hosts expect descriptors to be available before Attach returns.
         // Interactive open and copy supply their background compilation here.
-        currentVersion = compiled ?? (ScriptVersion.RequiresCompilation(file.Document)
+        currentVersion = attachment.Build ?? (ScriptVersion.RequiresCompilation(file.Document)
             ? ScriptVersion.Compile(file.Document.Scripts, resources: file.Document.Resources, graphs: file.Document.Graphs,
                 projectDirectory: file.DirectoryPath) : null);
         Changed?.Invoke();

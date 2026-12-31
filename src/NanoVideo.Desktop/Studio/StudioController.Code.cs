@@ -109,18 +109,10 @@ internal sealed partial class StudioController
             {
                 RememberVersion(project, version);
             }
-            var scripts = Document.Scripts.Select(script =>
+            var updated = version.ApplyDescriptors(Document);
+            if (updated != Document)
             {
-                var definition = version.Scripts.First(s => s.Id == script.Id);
-                return script with
-                {
-                    MenuPath = definition.MenuPath, TypeName = definition.TypeName,
-                    Ports = script.Ports.SequenceEqual(definition.Ports) ? script.Ports : definition.Ports
-                };
-            }).ToArray();
-            if (!scripts.SequenceEqual(Document.Scripts))
-            {
-                model.Project = ScriptAssets.Normalize(Document with { Scripts = scripts });
+                model.Project = updated;
                 if (File is { } file)
                 {
                     File = file with { Document = Document };

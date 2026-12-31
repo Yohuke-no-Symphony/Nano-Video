@@ -5,7 +5,7 @@ using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Tasks;
 
-internal sealed class TaskRowViewModel : ObservableObject
+internal sealed class TaskRowViewModel : ObservableObject, ITaskProgress
 {
     private StudioTaskSnapshot snapshot;
 

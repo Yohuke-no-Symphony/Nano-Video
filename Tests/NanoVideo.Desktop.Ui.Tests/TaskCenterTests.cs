@@ -26,6 +26,27 @@ public sealed class TaskCenterTests : IDisposable
     private readonly DirectoryInfo folder = Directory.CreateTempSubdirectory("nv-tasks-");
 
     [AvaloniaFact]
+    public void TaskViewsNeverInheritTheWorkbenchModelBeforeControllerAttachment()
+    {
+        var window = App.CreateMainWindow();
+        try
+        {
+            Assert.IsType<MainWindowViewModel>(window.DataContext);
+            Assert.Null(window.TaskCenter.DataContext);
+            Assert.Null(window.AssetProgress.DataContext);
+            Assert.False(window.AssetProgress.IsVisible);
+
+            _ = new StudioController(window, new StudioHost(folder.FullName));
+            var center = Assert.IsType<TaskCenterViewModel>(window.TaskCenter.DataContext);
+            Assert.Same(center, window.AssetProgress.DataContext);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public async Task HistoryRowsCenterLabelsWithAndWithoutProjectNames()
     {
         var host = new StudioHost(folder.FullName);

@@ -22,7 +22,6 @@ internal sealed partial class StudioController
         assets.RefreshRequested += () => _ = RunAsync(RefreshAssetsAsync);
         Opened += () =>
         {
-            observedFiles = Observe(File!);
             pendingRefresh = pendingDocuments = pendingScripts = false;
             assetTimer.Start();
         };
@@ -37,7 +36,7 @@ internal sealed partial class StudioController
         Window.Closed += (_, _) => assetTimer.Stop();
     }
 
-    private static Dictionary<string, (long Size, long Modified)> Observe(ProjectFile file)
+    internal static Dictionary<string, (long Size, long Modified)> Observe(ProjectFile file)
     {
         var root = Path.Combine(file.DirectoryPath, "Assets");
         var files = new Dictionary<string, (long, long)>();

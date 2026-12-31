@@ -10,6 +10,25 @@ public sealed class ProjectRoundTripTests : IDisposable
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("vm-project-");
 
     [Fact]
+    public void CancellingTimelineOpenStopsTheAssetScanBeforeMetadataRefresh()
+    {
+        var file = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("Scan"));
+        var path = Path.Combine(file.DirectoryPath, file.Document.Timelines.Single().Path);
+        var extra = Path.Combine(file.DirectoryPath, "Assets", "extra.txt");
+        File.WriteAllText(extra, "text");
+        using var cancel = new CancellationTokenSource();
+        var reported = new List<int>();
+        Assert.Throws<OperationCanceledException>(() => ProjectOpenPlan.Read(path, cancel.Token, (item, total, _) =>
+        {
+            Assert.True(total > 1);
+            reported.Add(item);
+            cancel.Cancel();
+        }));
+        Assert.Equal([1], reported);
+        Assert.False(File.Exists(extra + ".meta"));
+    }
+
+    [Fact]
     public void DistinguishesUnassignedTemplateInputsFromRemovedBindings()
     {
         var id = Guid.NewGuid();

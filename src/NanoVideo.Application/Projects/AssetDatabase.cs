@@ -8,11 +8,16 @@ namespace NanoVideo.Application.Projects;
 /// <summary>Manages folders, project documents, source files and binaries under Assets.</summary>
 public static partial class AssetDatabase
 {
-    internal static ProjectFile Load(ProjectFile file) => new AssetScan(file).Run(opening: true, reloadDocuments: true);
+    internal static ProjectFile Load(ProjectFile file, CancellationToken token, Action<int, int, string>? progress) =>
+        new AssetScan(file).Run(opening: true, reloadDocuments: true, token, progress);
 
-    public static ProjectFile Refresh(ProjectFile file, bool reloadDocuments = true, Action<string>? metadataCreated = null)
+    public static ProjectFile Refresh(ProjectFile file, bool reloadDocuments = true, Action<string>? metadataCreated = null) =>
+        Refresh(file, reloadDocuments, metadataCreated, null);
+
+    internal static ProjectFile Refresh(ProjectFile file, bool reloadDocuments, Action<string>? metadataCreated,
+        Action<int, int, string>? progress)
     {
-        var updated = new AssetScan(file).Run(opening: false, reloadDocuments);
+        var updated = new AssetScan(file).Run(opening: false, reloadDocuments, progress: progress);
         WriteMetadata(updated, metadataCreated);
         return updated;
     }

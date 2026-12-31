@@ -1,0 +1,71 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:NanoVideo.Desktop.Startup"
+        xmlns:tasks="using:NanoVideo.Desktop.Tasks"
+        xmlns:wb="using:NanoVideo.Desktop.Workbench"
+        x:Class="NanoVideo.Desktop.Startup.ProjectSplashWindow"
+        x:DataType="local:ProjectSplashViewModel"
+        Title="{DynamicResource NV.Tasks.OpenProject}" Width="620" Height="338"
+        WindowStartupLocation="CenterOwner" WindowDecorations="None" ShowInTaskbar="False"
+        CanResize="False" CanMaximize="False" CanMinimize="False"
+        Background="{DynamicResource WorkbenchSurface}">
+  <Grid RowDefinitions="232,*">
+    <Panel ClipToBounds="True" IsHitTestVisible="False">
+      <Panel.Background>
+        <LinearGradientBrush StartPoint="0%,0%" EndPoint="95%,100%">
+          <GradientStop Color="#1B162D" Offset="0"/>
+          <GradientStop Color="#372351" Offset="0.58"/>
+          <GradientStop Color="#291D42" Offset="1"/>
+        </LinearGradientBrush>
+      </Panel.Background>
+      <Image Source="avares://NanoVideo.Desktop/Assets/AppIcon.png"
+             Width="440" Height="440" Margin="0,-66,-52,-142"
+             HorizontalAlignment="Right" VerticalAlignment="Top"
+             RenderOptions.BitmapInterpolationMode="HighQuality">
+        <Image.OpacityMask>
+          <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
+            <GradientStop Color="Transparent" Offset="0"/>
+            <GradientStop Color="Black" Offset="0.32"/>
+          </LinearGradientBrush>
+        </Image.OpacityMask>
+      </Image>
+      <Canvas>
+        <Path Stroke="#46F2C586" StrokeThickness="0.8"
+              Data="M -20 25 C 95 76 172 -32 311 23 M -22 30 C 95 81 176 -30 314 28
+                    M -22 35 C 95 86 180 -28 317 33 M -22 40 C 95 91 184 -26 320 38
+                    M -22 45 C 95 96 188 -24 323 43"/>
+        <Path Stroke="#77EBC89B" StrokeThickness="1"
+              Data="M -10 228 C 104 138 217 265 356 135"/>
+        <Path Stroke="#51D798DF" StrokeThickness="0.8"
+              Data="M -10 208 C 119 141 222 286 356 139 M -10 216 C 113 139 220 275 356 137
+                    M -10 240 C 98 137 214 253 356 133 M -10 253 C 92 136 211 241 356 131"/>
+        <Path Fill="#FFDC9F" Data="M 76 188 L 80 192 L 76 196 L 72 192 Z M 228 190 L 232 194 L 228 198 L 224 194 Z
+                                      M 252 22 L 254 29 L 260 31 L 254 33 L 252 40 L 250 33 L 244 31 L 250 29 Z"/>
+      </Canvas>
+      <StackPanel VerticalAlignment="Center" HorizontalAlignment="Left" Margin="36,0,0,0" Spacing="3">
+        <TextBlock Text="{Binding Product.ProductName}" FontSize="43" FontWeight="Bold"
+                   LetterSpacing="-1.6" Foreground="#FFFAF6"/>
+        <StackPanel Orientation="Horizontal" Spacing="9" Margin="3,0,0,0">
+          <Path Stroke="#FFD398" StrokeThickness="2" StrokeLineCap="Round" VerticalAlignment="Center"
+                Data="M 1 6 V 9 M 5 4 V 11 M 9 1 V 14 M 13 5 V 10 M 17 3 V 12 M 21 6 V 9"/>
+          <TextBlock Text="{Binding Version}" Foreground="#FFDCAC" FontSize="13" FontWeight="Medium"
+                     LetterSpacing="1.5" VerticalAlignment="Center"/>
+        </StackPanel>
+      </StackPanel>
+    </Panel>
+    <Grid Grid.Row="1" Margin="24,15,24,19" RowDefinitions="30,*" RowSpacing="9">
+      <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="9">
+        <wb:WorkbenchIcon Kind="FolderOpen" Width="18" Height="18"
+                          Foreground="{DynamicResource WorkbenchAccent}" VerticalAlignment="Center"/>
+        <TextBlock Grid.Column="1" Text="{Binding ProjectName}" ToolTip.Tip="{Binding ProjectName}"
+                   VerticalAlignment="Center" FontSize="15" FontWeight="SemiBold" MaxWidth="285"
+                   TextTrimming="CharacterEllipsis"/>
+        <TextBlock Grid.Column="2" Text="{Binding Detail}" ToolTip.Tip="{Binding Detail}" FontSize="12"
+                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource WorkbenchMuted}"/>
+        <Button Grid.Column="3" Classes="flat" IsVisible="{Binding CanCancel}" Command="{Binding CancelCommand}"
+                Content="{DynamicResource NV.Cancel}" VerticalAlignment="Center" Padding="7,3"/>
+      </Grid>
+      <tasks:TaskProgressView Grid.Row="1" VerticalAlignment="Center"/>
+    </Grid>
+  </Grid>
+</Window>

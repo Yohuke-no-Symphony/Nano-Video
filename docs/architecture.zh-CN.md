@@ -54,6 +54,8 @@
 
 `Program.Main` 默认启动 Avalonia。`App.StartDesktop` 创建 `StudioHost` 与 `DesktopStartupCoordinator`。无工程时只显示欢迎页。启动参数、欢迎页、文件菜单及 MCP 共用 `StudioHost.OpenAsync`，先由 `ProjectOpenPlan` 检查清单、时间线和离线媒体，再交接窗口。关闭最后一个工程后回到欢迎页，退出应用时先确认所有窗口的未保存状态。窗口、桌面实例和工程会话各有独立标识，替换及另存会发布新会话。
 
+交互式打开工程时，[加载窗口](../src/NanoVideo.Desktop/Startup/ProjectSplashWindow.axaml)跟踪当前任务。文件计数和百分比表示本轮扫描或引用分析的进度，无法确定总量时显示滚动进度条。刷新元数据前可取消读取。[ProjectAttachment](../src/NanoVideo.Desktop/Studio/ProjectAttachment.cs) 在后台准备磁盘快照、脚本描述和素材引用。工作台只对同一份文档实例复用这份索引。媒体准备和预览在工作台中继续。
+
 `StudioController` 连接[工作台面板](workbench.zh-CN.md)、菜单和撤销历史。Studio 默认布局上方左侧为项目与模板库，中间为预览、节点图和代码标签，右侧为检查器与样式。底部可切换时间线和控制台。用户布局与工程文件分开存放。
 
 工程清单读入时，`ProjectFile.ManifestRevision` 记录所读字节的摘要。保存先核对这份基线，`ProjectWritePlan` 在暂存、发布和回滚时逐文件核对。成功后用已发布内容更新基线。会话的内存修订号另由桌面端维护，切换焦点不增加修订号。

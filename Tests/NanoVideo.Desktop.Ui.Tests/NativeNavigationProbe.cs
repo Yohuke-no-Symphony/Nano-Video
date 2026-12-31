@@ -5,6 +5,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using NanoVideo.Application.Library;
 using NanoVideo.Application.Projects;
+using NanoVideo.Application.Tasks;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Assets;
@@ -98,6 +99,7 @@ internal static class NativeNavigationProbe
             await home.StartAsync(broken.Path);
             Assert.Equal(UiLanguage.Get("OpenInvalidJson"), Assert.IsType<WelcomeViewModel>(home.DataContext).Error);
             await SaveAsync(home, output, $"welcome-{language.LanguageID}", token);
+            await CaptureSplashAsync(host, home, source, output, language.LanguageID, token);
             var service = new TestMcpSettingsService();
             service.Clients.Add(new("codex", service.Settings.Port, true));
             service.Clients.Add(new("claude", service.Settings.Port + 1, false));
@@ -156,12 +158,42 @@ internal static class NativeNavigationProbe
         Assert.Null(startup.Welcome);
     }
 
+    private static async Task CaptureSplashAsync(StudioHost host, Window home, ProjectFile project, string output,
+        string language, CancellationToken token)
+    {
+        using var progress = new ProjectSplashViewModel(host.Tasks, project.Path);
+        var splash = new ProjectSplashWindow(progress);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var task = host.Tasks.Submit(new StudioTask("Tasks.PrepareProject", context =>
+        {
+            var files = AssetDatabase.DescribeAssets(project.Document);
+            var index = files.Length / 2;
+            context.ReportProgress(new("Tasks.ResolveReferences", index, files.Length, files[index].Path));
+            return release.Task;
+        }, canCancel: false, keepHistory: false));
+        try
+        {
+            progress.Track(task);
+            splash.Present(home);
+            await SaveAsync(splash, output, $"splash-{language}", token);
+        }
+        finally
+        {
+            release.TrySetResult();
+            splash.Close();
+            await task.Completion;
+        }
+    }
+
     private static async Task SaveAsync(Window window, string directory, string file, CancellationToken token)
     {
         await Task.Delay(250, token);
         window.UpdateLayout();
         Assert.True(window.IsVisible);
-        WindowHeaderAssertions.Check(window);
+        if (window is not ProjectSplashWindow)
+        {
+            WindowHeaderAssertions.Check(window);
+        }
         using var bitmap = new RenderTargetBitmap(PixelSize.FromSize(window.Bounds.Size, 1), new(96, 96));
         bitmap.Render(window);
         bitmap.Save(Path.Combine(directory, file + ".png"), PngBitmapEncoderOptions.Default);

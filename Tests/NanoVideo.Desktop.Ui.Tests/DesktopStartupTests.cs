@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using CommunityToolkit.Mvvm.Input;
 using NanoVideo.Application.Projects;
@@ -22,6 +23,101 @@ public sealed class DesktopStartupTests : IDisposable
 
     private ProjectFile Project(string name) =>
         ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault(name));
+
+    [AvaloniaFact]
+    public async Task QueuedSplashCanCancelWithoutOpeningOrChangingRecentProjects()
+    {
+        var host = new StudioHost(root.FullName);
+        host.Configure(host.Settings with { MaximumConcurrentTasks = 1 });
+        var startup = Startup(host);
+        await startup.StartAsync(null);
+        var home = startup.Welcome!;
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var blocker = host.Tasks.Submit(new StudioTask("Tasks.Preview", _ => release.Task));
+        try
+        {
+            var project = Project("Demo");
+            var opening = home.StartAsync(project.Path);
+            await Dispatcher.Yield();
+            var splash = Assert.Single(home.OwnedWindows.OfType<ProjectSplashWindow>());
+            Assert.True(splash.IsVisible);
+            Assert.Empty(host.Sessions);
+            Assert.Equal("Demo", splash.Model.ProjectName);
+            Assert.Equal(UiLanguage.Get("Tasks.Queued"), splash.Model.Stage);
+            Assert.True(splash.Model.CanCancel);
+            Assert.True(splash.GetVisualDescendants().OfType<ProgressBar>().Single().IsIndeterminate);
+            splash.Model.CancelCommand.Execute(null);
+            await opening.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            Assert.False(splash.IsVisible);
+            Assert.Empty(home.OwnedWindows);
+            Assert.True(Assert.IsType<WelcomeViewModel>(home.DataContext).Available);
+            Assert.Empty(host.Settings.Recent);
+            Assert.Empty(host.Sessions);
+        }
+        finally
+        {
+            release.TrySetResult();
+            await blocker.Completion;
+            home.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task ReplacingAProjectRestoresTheSplashAfterTheUnsavedPromptAndKeepsTheWindow()
+    {
+        var host = new StudioHost(root.FullName);
+        var startup = Startup(host);
+        await startup.StartAsync(Project("First").Path);
+        var session = Assert.Single(host.Sessions);
+        var next = Project("Second");
+        session.Edit(session.Document with { Name = "Draft" });
+        var opening = host.OpenAsync(session, next.Path, false);
+        var splash = Assert.Single(session.Window.OwnedWindows.OfType<ProjectSplashWindow>());
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        while (!opening.IsCompleted && !session.Window.OwnedWindows.Any(w => w is not ProjectSplashWindow))
+        {
+            await Task.Delay(10, timeout.Token);
+        }
+        Assert.False(splash.IsVisible);
+        var prompt = Assert.Single(session.Window.OwnedWindows, w => w.IsVisible);
+        prompt.Close(2);
+        var result = await opening.WaitAsync(timeout.Token);
+        Assert.True(result.Success, result.Error);
+        Assert.Same(session, Assert.Single(host.Sessions));
+        Assert.Equal(next.Path, session.File!.Path);
+        Assert.Empty(session.Window.OwnedWindows);
+        Assert.True(await startup.RequestExitAsync());
+    }
+
+    [AvaloniaFact]
+    public async Task TimelineOpenReportsBothScansAndReferencesThenReleasesSplash()
+    {
+        var host = new StudioHost(root.FullName);
+        host.Configure(host.Settings with { AutoRefreshAssets = true });
+        var startup = Startup(host);
+        var project = Project("Timeline");
+        await startup.StartAsync(null);
+        var home = startup.Welcome!;
+        var path = project.Document.Timelines.Single().Path;
+        var reported = new System.Collections.Concurrent.ConcurrentBag<StudioTaskProgress>();
+        host.Tasks.Changed += (_, _) =>
+        {
+            foreach (var task in host.Tasks.GetSnapshots().Where(item => !item.IsFinished && item.Progress.Total > 0))
+            {
+                reported.Add(task.Progress);
+            }
+        };
+        var opening = home.StartAsync(Path.Combine(project.DirectoryPath, path));
+        var splash = Assert.Single(home.OwnedWindows.OfType<ProjectSplashWindow>());
+        await opening;
+        Assert.False(splash.IsVisible);
+        Assert.Equal(project.Path, Assert.Single(host.Sessions).File!.Path);
+        foreach (var stage in new[] { "Tasks.ReadProject", "Tasks.IndexAssets", "Tasks.ResolveReferences" })
+        {
+            Assert.Contains(reported, item => item.Stage == stage && item.Detail == path && item.Fraction is >= 0 and < 1);
+        }
+        Assert.True(await startup.RequestExitAsync());
+    }
 
     [AvaloniaFact]
     public async Task StartupShowsWelcomeWithoutWorkbenchAndCancelledNewKeepsSelection()
@@ -100,11 +196,11 @@ public sealed class DesktopStartupTests : IDisposable
         var home = startup.Welcome!;
         var opening = home.StartAsync(file.Path);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
-        while (home.OwnedWindows.Count == 0 && !opening.IsCompleted)
+        while (!home.OwnedWindows.Any(window => window is not ProjectSplashWindow) && !opening.IsCompleted)
         {
             await Task.Delay(15, timeout.Token);
         }
-        var prompt = Assert.Single(home.OwnedWindows);
+        var prompt = Assert.Single(home.OwnedWindows, window => window.IsVisible);
         var paths = prompt.GetVisualDescendants().OfType<ListBox>().Single();
         Assert.Equal(2, paths.ItemCount);
         prompt.Close();
@@ -141,7 +237,11 @@ public sealed class DesktopStartupTests : IDisposable
         Assert.Same(b, Assert.Single(host.Sessions));
         Assert.Null(startup.Welcome);
         await host.Tasks.DrainAsync(TestContext.Current.CancellationToken);
+        // Activation can schedule another inspection after DrainAsync captures the active tasks.
+        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        b.Window.Closed += (_, _) => closed.TrySetResult();
         b.Window.Close();
+        await closed.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         Assert.Empty(host.Sessions);
         Assert.Same(startup.Welcome, Assert.Single(windows.OfType<WelcomeWindow>()));
         Assert.Equal(0, quits);

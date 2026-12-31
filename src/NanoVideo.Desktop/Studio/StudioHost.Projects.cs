@@ -1,6 +1,6 @@
 using Avalonia.Controls;
+using Avalonia.Threading;
 using NanoVideo.Application.Projects;
-using NanoVideo.Desktop.ScriptProjects;
 using NanoVideo.Desktop.Startup;
 using NanoVideo.Desktop.Tasks;
 using NanoVideo.Desktop.Workbench;
@@ -91,23 +91,35 @@ internal sealed partial class StudioHost
         var reserved = false;
         var replacing = false;
         var committed = false;
+        using var progress = options.Interactive ? new ProjectSplashViewModel(Tasks, path) : null;
+        ProjectSplashWindow? splash = null;
         try
         {
-            var plan = await scope.RunAsync("Tasks.OpenProject", context =>
-                Task.Run(() => ProjectOpenPlan.Read(path), context.CancellationToken), canCancel: true,
-                resource: path, cancellationToken: options.Token);
+            var reading = scope.RunAsync("Tasks.OpenProject", context =>
+                Task.Run(() => ProjectOpenPlan.Read(path, context.CancellationToken,
+                    (item, total, relative) => context.ReportProgress(new("Tasks.ReadProject", item - 1, total, relative))),
+                    context.CancellationToken), canCancel: true,
+                resource: path, cancellationToken: options.Token, submitted: task => progress?.Track(task));
+            if (progress is not null)
+            {
+                splash = new(progress);
+                splash.Present(options.Owner);
+            }
+            var plan = await reading;
             Check();
+            progress?.SetStage("Tasks.PrepareProject", plan.File.Document.Name);
             identity = StudioTaskScope.FileResource(plan.File.Path);
             var timeline = path.EndsWith(".nvtimeline", StringComparison.OrdinalIgnoreCase)
                 ? plan.File.Document.TimelineId : (Guid?)null;
             while (attaching.TryGetValue(identity, out var existing))
             {
+                progress?.SetStage("Tasks.Queued", plan.File.Document.Name);
                 await existing.Task.WaitAsync(options.Token);
                 Check();
             }
             attaching.Add(identity, new(TaskCreationOptions.RunContinuationsAsynchronously));
             reserved = true;
-            if (await ActivateExistingAsync(plan.File.Path, timeline, options) is { } opened)
+            if (await ActivateExistingAsync(plan.File.Path, timeline, options, splash) is { } opened)
             {
                 return opened;
             }
@@ -118,6 +130,7 @@ internal sealed partial class StudioHost
                 {
                     return new(ProjectOpenStatus.MissingMedia, Missing: plan.Missing, Path: plan.File.Path);
                 }
+                splash?.Hide();
                 var owner = options.Owner ?? WelcomeOwner?.Invoke();
                 if (owner is null || !await ConfirmOfflineAsync(owner, plan))
                 {
@@ -128,6 +141,7 @@ internal sealed partial class StudioHost
 
             if (current?.File is not null)
             {
+                splash?.Hide();
                 replacing = await current.PrepareCloseAsync(options.Unsaved, options.Owner);
                 if (!replacing || !await current.FinishClosePreparationAsync())
                 {
@@ -138,30 +152,35 @@ internal sealed partial class StudioHost
 
             Check();
             options.EnterCommit?.Invoke();
+            splash?.Present(options.Owner);
             var refresh = Settings.AutoRefreshAssets;
-            var (file, build) = await scope.RunAsync("Tasks.RefreshAssets", context => Task.Run(() =>
+            var attachment = await scope.RunAsync("Tasks.PrepareProject", context =>
+                Task.Run(() => ProjectAttachment.Prepare(plan, refresh, context)),
+                resource: plan.File.Path, submitted: task => progress?.Track(task));
+            if (progress is not null)
             {
-                var loaded = plan.Complete(refresh);
-                ScriptVersion? compiled = null;
-                if (ScriptVersion.RequiresCompilation(loaded.Document))
-                {
-                    context.ReportProgress(new("Tasks.CompileScripts"));
-                    compiled = ScriptVersion.Compile(loaded.Document.Scripts, context.CancellationToken, loaded.Document.Resources, loaded.Document.Graphs, loaded.DirectoryPath);
-                }
-                return (loaded, compiled);
-            }), resource: plan.File.Path);
+                progress.SetStage("Tasks.BuildWorkbench", attachment.File.Document.Name);
+                await Dispatcher.Yield();
+            }
             Check();
             if (replacing && !current!.CanFinishClose)
             {
                 return new(ProjectOpenStatus.Cancelled);
             }
             candidate = current ?? new StudioController(App.CreateMainWindow(), this, scope);
-            candidate.Attach(file, build);
+            if (current is null && splash is not null)
+            {
+                await Dispatcher.Yield();
+                Check();
+            }
+            candidate.AttachPrepared(attachment);
             if (current is null)
             {
                 candidate.Window.Show();
             }
             committed = true;
+            splash?.Close();
+            splash = null;
             if (replacing)
             {
                 current!.CancelClose();
@@ -171,6 +190,7 @@ internal sealed partial class StudioHost
         }
         finally
         {
+            splash?.Close();
             if (replacing)
             {
                 current!.CancelClose();
@@ -182,9 +202,15 @@ internal sealed partial class StudioHost
             }
             if (current is null && !committed)
             {
-                candidate?.Window.Close();
-                scope.Close();
-                await scope.DrainAsync();
+                if (candidate is not null)
+                {
+                    await candidate.CommitCloseAsync();
+                }
+                else
+                {
+                    scope.Close();
+                    await scope.DrainAsync();
+                }
             }
         }
     }
@@ -219,7 +245,8 @@ internal sealed partial class StudioHost
         return new(ProjectOpenStatus.Opened, studio, warning, Path: studio.File!.Path);
     }
 
-    private async Task<ProjectOpenResult?> ActivateExistingAsync(string path, Guid? timeline, ProjectOpenOptions options)
+    private async Task<ProjectOpenResult?> ActivateExistingAsync(string path, Guid? timeline, ProjectOpenOptions options,
+        ProjectSplashWindow? splash = null)
     {
         var key = StudioTaskScope.FileResource(path);
         var existing = Sessions.FirstOrDefault(item => StudioTaskScope.FileResource(item.File!.Path) == key);
@@ -227,6 +254,7 @@ internal sealed partial class StudioHost
         {
             return null;
         }
+        splash?.Hide();
         if (existing.Closing || timeline.HasValue &&
             !await existing.SwitchTimelineAsync(timeline.Value, options.Interactive))
         {

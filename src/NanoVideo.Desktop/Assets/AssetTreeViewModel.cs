@@ -34,6 +34,7 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
     public bool OpenScriptsExternally { get; set; } = true;
     private Dictionary<Guid, AssetTreeRow> index = [];
     private Dictionary<Guid, AssetInfo> descriptions = [];
+    internal AssetTreeIndex? OpeningIndex { private get; set; }
     private Guid location = AssetFolders.Root;
     private bool revealing;
 
@@ -135,6 +136,10 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
     public void SetContext(ProjectDocument current, ProjectFile? file)
     {
         current = ScriptAssets.Normalize(current);
+        if (!ReferenceEquals(OpeningIndex?.Document, current))
+        {
+            OpeningIndex = null;
+        }
         document = current;
         folders = AssetFolders.All(document).ToDictionary(folder => folder.Id,
             folder => new AssetTreeRow(folder.Id, folder.Name, folder.ParentId)
@@ -239,9 +244,9 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
         foreach (var item in index.Values.Where(row => !row.IsFolder && (row.Origin is not null || !row.ReadOnly && row.Asset is null)))
         {
             // Count individual uses while showing each referring file once.
-            foreach (var usage in AssetDatabase.Usages(current, item.Id))
+            var references = OpeningIndex?.References.GetValueOrDefault(item.Id) ?? AssetTreeIndex.Resolve(current, item.Id);
+            foreach (var id in references)
             {
-                var id = usage.AssetId;
                 if (index.TryGetValue(id, out var dependency))
                 {
                     dependency.References++;
@@ -268,7 +273,7 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
                 }
             }
         }
-        descriptions = AssetDatabase.DescribeAssets(current).ToDictionary(item => item.Id);
+        descriptions = (OpeningIndex?.Items ?? AssetDatabase.DescribeAssets(current)).ToDictionary(item => item.Id);
         foreach (var row in index.Values)
         {
             descriptions[row.Id] = descriptions.TryGetValue(row.Id, out var info)

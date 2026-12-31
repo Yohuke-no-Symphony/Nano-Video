@@ -25,9 +25,6 @@ internal sealed partial class WelcomeViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(CanOpen))]
     private bool busy;
 
-    [ObservableProperty]
-    private bool loading;
-
     public bool Available => !Busy;
 
     [ObservableProperty]

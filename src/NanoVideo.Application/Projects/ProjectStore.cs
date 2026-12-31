@@ -7,19 +7,22 @@ namespace NanoVideo.Application.Projects;
 
 public static class ProjectStore
 {
-    public static ProjectFile Open(string path)
+    public static ProjectFile Open(string path) => Open(path, default, null);
+
+    internal static ProjectFile Open(string path, CancellationToken token, Action<int, int, string>? progress)
     {
+        token.ThrowIfCancellationRequested();
         var fullPath = Path.GetFullPath(path);
         if (fullPath.EndsWith(".nvtimeline", StringComparison.OrdinalIgnoreCase))
         {
-            return OpenTimeline(fullPath);
+            return OpenTimeline(fullPath, token, progress);
         }
         var bytes = File.ReadAllBytes(fullPath);
         var document = ReadDocument(bytes);
         var file = new ProjectFile(fullPath, document) { ManifestRevision = Convert.ToHexString(SHA256.HashData(bytes)) };
         if (document.Timelines.Length == 0 && document.TimelineFiles.Length != 0)
         {
-            file = AssetDatabase.Load(file);
+            file = AssetDatabase.Load(file, token, progress);
         }
         else if (document.Timelines.Length != 0)
         {
@@ -68,7 +71,7 @@ public static class ProjectStore
             : JsonFile.Read<ProjectManifest>(json.RootElement).ToProject();
     }
 
-    private static ProjectFile OpenTimeline(string fullPath)
+    private static ProjectFile OpenTimeline(string fullPath, CancellationToken token, Action<int, int, string>? progress)
     {
         var folder = new FileInfo(fullPath).Directory;
         while (folder is not null && (folder.Name != "Assets" || folder.Parent?.GetFiles("*.nvproj").Length == 0))
@@ -82,7 +85,7 @@ public static class ProjectStore
         {
             throw new InvalidDataException(LanguageCatalog.Get("TimelineSelectProject"));
         }
-        var file = Open(candidates[0].FullName);
+        var file = Open(candidates[0].FullName, token, progress);
         var relative = Path.GetRelativePath(root.FullName, fullPath).Replace('\\', '/');
         var timeline = file.Document.Timelines.FirstOrDefault(t => t.Path == relative)
             ?? throw new InvalidDataException(LanguageCatalog.Get("TimelineUnregistered"));

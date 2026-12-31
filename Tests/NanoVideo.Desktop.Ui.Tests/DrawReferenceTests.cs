@@ -11,8 +11,10 @@ namespace NanoVideo.Desktop.Ui.Tests;
 
 public sealed class DrawReferenceTests
 {
-    [AvaloniaFact]
-    public void DrawDependenciesProtectOnlyTheirInputsAndLeadBackToTheOwningScripts()
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DrawDependenciesProtectOnlyTheirInputsAndLeadBackToTheOwningScripts(bool prepared)
     {
         var texture = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "Assets/surface.png");
         var other = texture with { Id = Guid.NewGuid(), Path = "Assets/other.png" };
@@ -36,6 +38,11 @@ public sealed class DrawReferenceTests
             Graphs = [graph], Assets = [texture, other], Scripts = [first, second], Resources = [grade, style]
         };
         var panel = new AssetTreeViewModel();
+        if (prepared)
+        {
+            project = ScriptAssets.Normalize(project);
+            panel.OpeningIndex = AssetTreeIndex.Create(project, (_, _, _) => { });
+        }
         panel.SetContext(project, null);
         panel.SelectResource(texture.Id);
         Assert.True(panel.CanBrowseReferences);

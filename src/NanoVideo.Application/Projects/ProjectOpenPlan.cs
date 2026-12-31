@@ -15,16 +15,22 @@ public sealed class ProjectOpenPlan
     public ProjectFile File { get; }
     public ProjectAsset[] Missing { get; }
 
-    public static ProjectOpenPlan Read(string path) => new(ProjectStore.Open(path));
+    public static ProjectOpenPlan Read(string path) => Read(path, default, null);
 
-    public ProjectFile Complete(bool refresh)
+    public static ProjectOpenPlan Read(string path, CancellationToken token, Action<int, int, string>? progress) =>
+        new(ProjectStore.Open(path, token, progress));
+
+    public ProjectFile Complete(bool refresh) => Complete(refresh, null);
+
+    public ProjectFile Complete(bool refresh, Action<int, int, string>? progress)
     {
         if (TimelineFiles.HasExternalChanges(File) ||
             !Missing.SequenceEqual(MissingMedia(File)))
         {
             throw new IOException(LanguageCatalog.Get("OpenProjectChanged"));
         }
-        return refresh && File.Document.TimelineFiles.Length != 0 ? AssetDisk.Refresh(File) : File;
+        return refresh && File.Document.TimelineFiles.Length != 0
+            ? AssetDatabase.Refresh(File, reloadDocuments: true, metadataCreated: null, progress) : File;
     }
 
     private static ProjectAsset[] MissingMedia(ProjectFile file) =>
