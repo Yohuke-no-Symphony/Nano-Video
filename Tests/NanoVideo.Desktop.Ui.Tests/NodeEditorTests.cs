@@ -141,6 +141,13 @@ public sealed class NodeEditorTests
             Drag(window, start, end);
             var graph = Assert.Single(edits);
             Assert.Equal(new Connection(audio.Id, "audio", spectrum.Id, "audio"), Assert.Single(graph.Connections));
+            var offset = new Vector(12, 8);
+            window.MouseDown(end, MouseButton.Middle, RawInputModifiers.Alt);
+            window.MouseMove(end + offset);
+            window.MouseUp(end + offset, MouseButton.Middle);
+            Assert.Single(edits);
+            Assert.Equal(end + offset, At(editor, window, input.Position));
+            end += offset;
             window.MouseDown(end, MouseButton.Right);
             window.MouseUp(end, MouseButton.Right);
             Assert.Equal(2, edits.Count);
@@ -336,7 +343,7 @@ public sealed class NodeEditorTests
             var location = At(editor, window, expected);
             Drag(window, location, location + new Vector(10, -12), MouseButton.Right);
             Assert.Null(canvas.Palette);
-            location = At(editor, window, expected);
+            Assert.Equal(location, At(editor, window, expected));
             window.MouseDown(location, MouseButton.Right);
             window.MouseUp(location, MouseButton.Right);
             Dispatcher.UIThread.RunJobs();

@@ -78,8 +78,8 @@ internal static class RigEditorLayout
             {
                 return;
             }
-            split.ColumnDefinitions = ColumnDefinitions.Parse(narrow ? "*,4,1.25*" : "1.2*,4,3*,4,1.5*");
-            split.RowDefinitions = RowDefinitions.Parse(narrow ? "1.3*,4,*" : "*");
+            split.ColumnDefinitions = ColumnDefinitions.Parse(narrow ? "*,Auto,1.25*" : "1.2*,Auto,3*,Auto,1.5*");
+            split.RowDefinitions = RowDefinitions.Parse(narrow ? "1.3*,Auto,*" : "*");
             RestoreWidths();
             Grid.SetColumn(preview, narrow ? 0 : 2);
             Grid.SetColumnSpan(preview, narrow ? 3 : 1);

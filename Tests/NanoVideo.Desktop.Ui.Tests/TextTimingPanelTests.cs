@@ -91,6 +91,15 @@ public sealed class TextTimingPanelTests
             Assert.Equal(cues[1].StartSeconds.TotalSeconds, dialog.Editor.CueStart.Value);
             Assert.Equal(1, dialog.Editor.CueContent.SelectionStart);
             Assert.Equal(2, dialog.Editor.CueContent.SelectionEnd);
+            model.Zoom(2, 1);
+            var range = model.Viewport.Range;
+            var from = lane.TranslatePoint(new Rect(lane.Bounds.Size).Center, dialog)!.Value;
+            var to = from - new Vector(lane.Bounds.Width / 8, 0);
+            dialog.MouseDown(from, MouseButton.Middle);
+            dialog.MouseMove(to);
+            dialog.MouseUp(to, MouseButton.Middle);
+            Assert.Equal(range.Pan(range.Span / 8), model.Viewport.Range);
+            Assert.Same(cues, selection.Clips.Single().Clip.Text!.Timing);
         }
         finally
         {

@@ -104,7 +104,8 @@ internal sealed class TimelineMinimap : Decorator
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
-        if (pointer is not null || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed || view.ContentDuration <= 0)
+        var buttons = e.GetCurrentPoint(this).Properties;
+        if (pointer is not null || !(buttons.IsLeftButtonPressed || buttons.IsMiddleButtonPressed) || view.ContentDuration <= 0)
         {
             return;
         }
@@ -115,8 +116,8 @@ internal sealed class TimelineMinimap : Decorator
             return;
         }
         pressX = e.GetPosition(this).X;
-        gesture = Hit(pressX);
-        if (gesture == TimelineGesture.Move && (pressX < box.Left || pressX > box.Right))
+        gesture = buttons.IsMiddleButtonPressed ? TimelineGesture.Move : Hit(pressX);
+        if (buttons.IsLeftButtonPressed && gesture == TimelineGesture.Move && (pressX < box.Left || pressX > box.Right))
         {
             model.Range = view.MoveTo(pressX / Bounds.Width * view.Extent - view.Span / 2);
         }

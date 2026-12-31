@@ -12,6 +12,8 @@ internal sealed partial class RigEditorWindow : UserControl
     public RigEditorWindow()
     {
         InitializeComponent();
+        FitCanvas.Click += (_, _) => RigCanvas.ResetView();
+        RigMode.SelectionChanged += (_, _) => Details.ScrollToHome();
         RigEditorLayout.Connect(Split, Tree, Preview, Details, TreeDivider, DetailDivider);
         RigEditorLayout.FitRows(BonePort, RigBones);
         RigEditorLayout.FitRows(LayerPort, RigLayers);
@@ -25,6 +27,7 @@ internal sealed partial class RigEditorWindow : UserControl
             if (model is not null)
             {
                 model.Redraw += SyncSelection;
+                SlotSection.IsExpanded = !model.HasSlot;
                 SyncSelection();
             }
         };

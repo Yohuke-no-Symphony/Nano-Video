@@ -72,12 +72,12 @@ public sealed class RigEditorTests : IDisposable
         vm.AutoWeightCommand.Execute(null);
         var before = vm.Draft;
         vm.StartDrag();
-        vm.Paint(new(240, 90), false);
+        vm.Paint(new(240, 90));
         vm.EndDrag(true);
         Assert.Same(before, vm.Draft);
         vm.StartDrag();
-        vm.Paint(new(240, 90), false);
-        vm.Paint(new(265, 90), false);
+        vm.Paint(new(240, 90));
+        vm.Paint(new(265, 90));
         vm.EndDrag(false);
         var painted = vm.Draft;
         Assert.NotSame(before, painted);
@@ -442,7 +442,7 @@ public sealed class RigEditorTests : IDisposable
         Slot(2, 1);
         vm.Mode = 1;
         vm.GenerateCommand.Execute(null);
-        vm.InsertMode = true;
+        vm.MeshTool = RigMeshTool.Insert;
         vm.EditFace(new(149, 89));
         Assert.Equal((vm.Rows + 1) * (vm.Columns + 1) + 1, vm.Slot!.Mesh.Vertices.Length);
         Slot(3, 1);

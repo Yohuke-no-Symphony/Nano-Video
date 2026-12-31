@@ -22,18 +22,33 @@ internal sealed class RigStateGraph : RigMotionCanvas
     private Guid? machine;
     private Point press;
     private Point cursor;
-    private Point origin;
     private int? moving;
     private (RigState[] States, int Source)? linking;
     private readonly List<(Point Center, int[] Events)> badges = [];
     private bool marquee;
-    private bool pan;
     private bool followSize;
     private IPointer? pointer;
 
     public RigStateGraph()
     {
         LostFocus += (_, _) => CancelLink();
+        ViewportPan.Attach(this, e =>
+        {
+            if (Model?.Layer is null || pointer is not null)
+            {
+                return null;
+            }
+            var initial = Offset;
+            var start = e.GetPosition(this);
+            return delta =>
+            {
+                followSize = false;
+                cursor = start + delta;
+                Editor.GraphX = initial.X + delta.X;
+                Editor.GraphY = initial.Y + delta.Y;
+                InvalidateVisual();
+            };
+        });
         SizeChanged += (_, _) =>
         {
             if (Model?.Layer is not null && Bounds.Width > 0 && Bounds.Height > 0 &&
@@ -343,7 +358,6 @@ internal sealed class RigStateGraph : RigMotionCanvas
         Focus();
         Sync();
         press = cursor = e.GetPosition(this);
-        origin = Offset;
         var world = World(press);
         var buttons = e.GetCurrentPoint(this).Properties;
         e.Handled = true;
@@ -370,12 +384,11 @@ internal sealed class RigStateGraph : RigMotionCanvas
             Menu(hit);
             return;
         }
-        if (buttons.IsMiddleButtonPressed || e.KeyModifiers.HasFlag(KeyModifiers.Alt))
+        if (!buttons.IsLeftButtonPressed)
         {
-            followSize = false;
-            pan = true;
+            return;
         }
-        else if (hit is { } i)
+        if (hit is { } i)
         {
             if (i >= 0)
             {
@@ -440,12 +453,6 @@ internal sealed class RigStateGraph : RigMotionCanvas
             return;
         }
         cursor = e.GetPosition(this);
-        if (pan)
-        {
-            var next = origin + (cursor - press);
-            Editor.GraphX = next.X;
-            Editor.GraphY = next.Y;
-        }
         if (marquee)
         {
             var area = new Rect(World(press), World(cursor)).Normalize();
@@ -487,7 +494,7 @@ internal sealed class RigStateGraph : RigMotionCanvas
     {
         pointer = null;
         moving = null;
-        pan = marquee = false;
+        marquee = false;
         InvalidateVisual();
         base.OnPointerCaptureLost(e);
     }

@@ -28,8 +28,8 @@
     </Style>
   </UserControl.Styles>
   <r:RigMotionPanel>
-    <Grid Name="Split" ColumnDefinitions="1.2*,4,3*,4,1.5*" ClipToBounds="True">
-      <Grid Name="Sidebar" RowDefinitions="*,4,0.65*" Background="{DynamicResource WorkbenchSurface}">
+    <Grid Name="Split" ColumnDefinitions="1.2*,Auto,3*,Auto,1.5*" ClipToBounds="True">
+      <Grid Name="Sidebar" RowDefinitions="*,Auto,0.65*" Background="{DynamicResource WorkbenchSurface}">
         <TabControl Name="SidebarTabs" Classes="workbenchTabs">
           <TabItem Header="{DynamicResource NV.RigAnimator.Layer}">
             <Grid RowDefinitions="*,Auto,0.75*" Margin="4" RowSpacing="4">
@@ -82,14 +82,14 @@
             </ScrollViewer>
           </TabItem>
         </TabControl>
-        <GridSplitter Grid.Row="1" ResizeDirection="Rows"/>
+        <w:WorkbenchSplitter Grid.Row="1" ResizeDirection="Rows"/>
         <Grid Grid.Row="2" RowDefinitions="*,Auto">
-          <r:RigAnimatorPreview Name="MotionPreview"/>
+          <r:RigAnimatorPreview Name="MotionPreview" ToolTip.Tip="{DynamicResource NV.Rig.CanvasHelp}"/>
           <CheckBox Grid.Row="1" Margin="4,0" Content="{DynamicResource NV.Rig.Bone}" IsChecked="{Binding Skeleton, Mode=TwoWay}"/>
         </Grid>
       </Grid>
-      <GridSplitter Grid.Column="1" Name="LeftGrip" ResizeDirection="Columns"/>
-      <Grid Grid.Column="2" Name="GraphArea" RowDefinitions="Auto,*,Auto,Auto,4,0.4*">
+      <w:WorkbenchSplitter Grid.Column="1" Name="LeftGrip" ResizeDirection="Columns"/>
+      <Grid Grid.Column="2" Name="GraphArea" RowDefinitions="Auto,*,Auto,Auto,Auto,0.4*">
         <Grid ColumnDefinitions="Auto,*,Auto" Background="{DynamicResource WorkbenchSurface}" IsVisible="{Binding !EditingBlend}">
           <Button Classes="tool" Command="{Binding ParentMachineCommand}" IsEnabled="{Binding InMachine}" ToolTip.Tip="{DynamicResource NV.Animator.Parent}" AutomationProperties.Name="{DynamicResource NV.Animator.Parent}"><w:WorkbenchIcon Kind="ProjectParent" Width="16" Height="16"/></Button>
           <TextBlock Grid.Column="1" Text="{Binding Breadcrumb}" VerticalAlignment="Center" ToolTip.Tip="{Binding Breadcrumb}" TextTrimming="CharacterEllipsis"/>
@@ -134,7 +134,7 @@
           <r:RigTransitionStrip Name="Events" Grid.Column="1" Height="32" AutomationProperties.Name="{DynamicResource NV.SequenceLocal}"/>
           <w:TimeEditor FrameRate="{Binding FrameRate}" Grid.Column="2" Name="MotionTime" VerticalAlignment="Center" Minimum="0" Maximum="{Binding Duration}" Value="{Binding PreviewTime}"/>
         </Grid>
-        <GridSplitter Grid.Row="4" ResizeDirection="Rows"/>
+        <w:WorkbenchSplitter Grid.Row="4" ResizeDirection="Rows"/>
         <Grid Grid.Row="5" RowDefinitions="Auto,*" IsVisible="{Binding !EditingBlend}">
           <Grid ColumnDefinitions="*,Auto,Auto">
             <TextBlock Text="{DynamicResource NV.RigAnimator.Transition}" TextTrimming="CharacterEllipsis" Margin="6,0" VerticalAlignment="Center"/>
@@ -164,7 +164,7 @@
           </DataTemplate>
         </w:DeferredPanel>
       </Grid>
-      <GridSplitter Grid.Column="3" Name="Divider" ResizeDirection="Columns"/>
+      <w:WorkbenchSplitter Grid.Column="3" Name="Divider" ResizeDirection="Columns"/>
       <ScrollViewer Grid.Column="4" Name="Details" HorizontalScrollBarVisibility="Disabled" Padding="{DynamicResource EditorScrollInset}">
         <StackPanel Margin="4" Spacing="4">
           <w:InspectorRow Title="{DynamicResource NV.SequenceDuration}" MinimumEditorWidth="126" IsVisible="{Binding IsLayer}">

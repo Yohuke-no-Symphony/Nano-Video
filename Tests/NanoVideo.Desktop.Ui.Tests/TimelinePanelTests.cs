@@ -702,6 +702,12 @@ public sealed class TimelinePanelTests
             using var frame = window.CaptureRenderedFrame();
             Click(window, At(window, Find(preview, "PreviewZoomIn"), .5));
             Assert.True(Assert.IsType<MatrixTransform>(view.RenderTransform).Matrix.M11 > 1);
+            var center = At(window, view, .5);
+            var end = center + new Vector(0, 12);
+            window.MouseDown(center, MouseButton.Middle);
+            window.MouseMove(end);
+            window.MouseUp(end, MouseButton.Middle);
+            Assert.Equal(12, Assert.IsType<MatrixTransform>(view.RenderTransform).Matrix.M32, 5);
             Click(window, At(window, Find(preview, "PreviewFit"), .5));
             Assert.Equal(Matrix.Identity, Assert.IsType<MatrixTransform>(view.RenderTransform).Matrix);
             window.MouseWheel(At(window, view, .42), new(0, 1));

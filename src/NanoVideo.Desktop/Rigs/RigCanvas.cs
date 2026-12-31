@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -15,12 +16,9 @@ internal sealed partial class RigCanvas : Control
     private RigEditorViewModel? model;
     private IPointer? pointer;
     private bool pivot;
-    private bool pan;
     private Vector offset;
-    private Point anchor;
     private Point? cursor;
-    private RigMesh? wireMesh;
-    private StreamGeometry? wireGeometry;
+    private readonly ConditionalWeakTable<RigMesh, StreamGeometry> wireframes = new();
 
     public RigCanvas()
     {
@@ -28,6 +26,28 @@ internal sealed partial class RigCanvas : Control
         ResourcesChanged += (_, _) => InvalidateVisual();
         ActualThemeVariantChanged += (_, _) => InvalidateVisual();
         ClipToBounds = true;
+        PointerExited += (_, _) =>
+        {
+            if (cursor.HasValue)
+            {
+                cursor = null;
+                InvalidateVisual();
+            }
+        };
+        ViewportPan.Attach(this, _ =>
+        {
+            if (pointer is not null || model is null || Scale <= 0)
+            {
+                return null;
+            }
+            var initial = offset;
+            return delta =>
+            {
+                offset = initial + delta;
+                cursor = null;
+                InvalidateVisual();
+            };
+        });
         DataContextChanged += (_, _) =>
         {
             if (model is not null)
@@ -84,6 +104,19 @@ internal sealed partial class RigCanvas : Control
                 var picture = recorder.EndRecording();
                 context.Custom(new RigPicture(new(Bounds.Size), picture, area.TopLeft, scale));
             }
+            if (vm.Wireframe)
+            {
+                using var transform = context.PushTransform(Transform);
+                using var opacity = context.PushOpacity(.45);
+                var reference = new Pen(Brushes.DeepSkyBlue, .75 / Scale);
+                foreach (var layer in asset.Slots)
+                {
+                    if (layer.Id != vm.Slot?.Id && vm.ShowLayer(layer.Id) && pose.Opacity(layer) > 0)
+                    {
+                        context.DrawGeometry(null, reference, Wireframe(vm, layer.Mesh));
+                    }
+                }
+            }
             if (!vm.MeshMode && !vm.WeightMode)
             {
                 foreach (var bone in asset.Bones)
@@ -122,25 +155,8 @@ internal sealed partial class RigCanvas : Control
             var vertices = slot.Mesh.Vertices;
             if (vm.Wireframe)
             {
-                var mesh = slot.Mesh;
-                StreamGeometry geometry;
-                if (vm.TestMode && vm.Binding is { } skin && vm.Frame is { } frame)
-                {
-                    geometry = Wireframe(mesh, v => skin.Skin(v, frame));
-                }
-                else
-                {
-                    if (wireGeometry is null || !ReferenceEquals(wireMesh, mesh))
-                    {
-                        wireGeometry = Wireframe(mesh, v => v.Position);
-                        wireMesh = mesh;
-                    }
-                    geometry = wireGeometry;
-                }
-                using (context.PushTransform(Transform))
-                {
-                    context.DrawGeometry(null, new Pen(Brushes.DeepSkyBlue, .75 / Scale), geometry);
-                }
+                using var transform = context.PushTransform(Transform);
+                context.DrawGeometry(null, new Pen(Brushes.DeepSkyBlue, .75 / Scale), Wireframe(vm, slot.Mesh));
             }
             if (vm.WeightMode || vm.MeshMode)
             {
@@ -166,7 +182,16 @@ internal sealed partial class RigCanvas : Control
         }
     }
 
-    private static StreamGeometry Wireframe(RigMesh mesh, Func<RigVertex, Vector2> position)
+    private StreamGeometry Wireframe(RigEditorViewModel vm, RigMesh mesh)
+    {
+        if (vm.TestMode && vm.Binding is { } binding && vm.Frame is { } frame)
+        {
+            return BuildWireframe(mesh, v => binding.Skin(v, frame));
+        }
+        return wireframes.GetValue(mesh, static m => BuildWireframe(m, static v => v.Position));
+    }
+
+    private static StreamGeometry BuildWireframe(RigMesh mesh, Func<RigVertex, Vector2> position)
     {
         var points = mesh.Vertices.Select(v =>
         {
@@ -202,18 +227,13 @@ internal sealed partial class RigCanvas : Control
         }
         var state = e.GetCurrentPoint(this);
         var point = state.Position;
-        pan = state.Properties.IsMiddleButtonPressed || e.KeyModifiers.HasFlag(KeyModifiers.Alt);
-        if (!pan && !state.Properties.IsLeftButtonPressed)
+        if (!state.Properties.IsLeftButtonPressed)
         {
             return;
         }
         Focus();
         e.Handled = true;
-        if (pan)
-        {
-            anchor = point - offset;
-        }
-        else if (vm.MeshMode || vm.WeightMode)
+        if (vm.MeshMode || vm.WeightMode)
         {
             if (vm.Slot is not { } slot || !vm.LayerEditable || !vm.ShowLayer(slot.Id) || slot.Mesh.Vertices.Length == 0)
             {
@@ -222,12 +242,12 @@ internal sealed partial class RigCanvas : Control
             var nearest = Enumerable.Range(0, slot.Mesh.Vertices.Length)
                 .Select(i => (Index: i, Distance: ((Vector)(Screen(slot.Mesh.Vertices[i].Position) - point)).Length))
                 .MinBy(item => item.Distance);
-            if (vm.MeshMode && !vm.InsertMode && nearest.Distance > 14)
+            if (vm.MeshMode && vm.MeshTool != RigMeshTool.Insert && nearest.Distance > 14)
             {
                 return;
             }
             vm.VertexIndex = nearest.Index;
-            if (vm.MeshMode && (vm.ConnectMode || vm.InsertMode))
+            if (vm.MeshMode && vm.MeshTool != RigMeshTool.Move)
             {
                 vm.EditFace(Local(point));
                 return;
@@ -269,28 +289,25 @@ internal sealed partial class RigCanvas : Control
         vm.StartDrag();
         pointer = e.Pointer;
         pointer.Capture(this);
-        if (vm.WeightMode && !pan)
+        if (vm.WeightMode)
         {
-            vm.Paint(Local(point), e.KeyModifiers.HasFlag(KeyModifiers.Shift));
+            vm.Paint(Local(point));
         }
     }
 
     protected override void OnPointerMoved(PointerEventArgs e)
     {
-        cursor = e.GetPosition(this);
+        var point = e.GetPosition(this);
+        if (model is { WeightMode: true })
+        {
+            cursor = point;
+            InvalidateVisual();
+        }
         if (pointer == e.Pointer)
         {
-            if (pan)
-            {
-                offset = cursor.Value - anchor;
-            }
-            else
-            {
-                model?.MoveHandle(Local(cursor.Value), pivot, e.KeyModifiers.HasFlag(KeyModifiers.Shift));
-            }
+            model?.MoveHandle(Local(point), pivot);
             e.Handled = true;
         }
-        InvalidateVisual();
     }
 
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
@@ -322,7 +339,16 @@ internal sealed partial class RigCanvas : Control
         {
             pointer?.Capture(null);
         }
-        if (e.Key == Key.Home && model is { } vm)
+        if (e.Key == Key.Home)
+        {
+            ResetView();
+            e.Handled = true;
+        }
+    }
+
+    public void ResetView()
+    {
+        if (model is { } vm)
         {
             offset = default;
             vm.Zoom = 1;

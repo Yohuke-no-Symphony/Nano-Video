@@ -16,6 +16,11 @@ internal sealed class RigBlendGraph : RigMotionCanvas
         AffectsMeasure<RigBlendGraph>(CountProperty);
     }
 
+    public RigBlendGraph()
+    {
+        ViewportPan.AttachScroll(this);
+    }
+
     public int Count
     {
         get => GetValue(CountProperty);

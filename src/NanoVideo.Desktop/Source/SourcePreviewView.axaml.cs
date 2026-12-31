@@ -45,6 +45,7 @@ internal sealed partial class SourcePreviewView : UserControl, IDisposable
         Scope.Failed += message => Model.Error = message;
         SizeChanged += (_, _) => LayoutTools();
         PictureHost.SizeChanged += (_, _) => SizeGrid();
+        ViewportPan.AttachScroll(PictureScroll);
         AddHandler(PointerPressedEvent, Start, RoutingStrategies.Tunnel, true);
         AddHandler(PointerMovedEvent, Drag, RoutingStrategies.Tunnel, true);
         AddHandler(PointerReleasedEvent, (_, _) => pressedAt = null, RoutingStrategies.Tunnel, true);

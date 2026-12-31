@@ -150,6 +150,51 @@ public sealed class TimelineNavigationTests
     }
 
     [AvaloniaFact]
+    public void MiddleDragMovesTheTimelineViewportWithoutSeekingSelectingOrEditing()
+    {
+        var clip = new Clip(Guid.NewGuid(), "A", ClipKind.Image, 0, 50);
+        var tracks = Enumerable.Range(0, 10).Select(i => new Track(Guid.NewGuid(), $"Track {i}", TrackKind.Standard)).ToArray();
+        tracks[0] = tracks[0] with { Clips = [clip] };
+        var document = ProjectDocument.CreateDefault("平移") with { Sequence = new() { Tracks = tracks } };
+        var model = new PlaybackViewModel();
+        model.Configure(document, 50);
+        model.Editor.Show(document);
+        model.Editor.Select(new(tracks[0].Id, clip.Id));
+        model.Range = new(50, 10, 20);
+        model.SeekRequested += _ => Assert.Fail("平移不能跳转。");
+        model.Editor.Edited += _ => Assert.Fail("平移不能编辑。");
+        var panel = new TimelinePanel(model);
+        var window = new Window { Width = 1066, Height = 280, Content = panel };
+        try
+        {
+            window.Show();
+            using var frame = window.CaptureRenderedFrame();
+            var ruler = panel.GetVisualDescendants().OfType<TimelineRuler>().Single();
+            var markers = panel.GetVisualDescendants().OfType<MarkerStrip>().Single();
+            var board = panel.GetVisualDescendants().OfType<TimelineBoard>().Single();
+            foreach (var target in new Control[] { ruler, markers, board })
+            {
+                var range = model.Range;
+                var start = ruler.TranslatePoint(new(ruler.Bounds.Width / 2, 0), window)!.Value
+                    .WithY(target.TranslatePoint(new(0, 10), window)!.Value.Y);
+                var end = start - new Vector(ruler.Bounds.Width / 10, 30);
+                window.MouseDown(start, MouseButton.Middle);
+                window.MouseMove((start + end) / 2);
+                window.MouseMove(end);
+                window.MouseUp(end, MouseButton.Middle);
+                Assert.Equal(range.Start + 2, model.Range.Start, 5);
+                Assert.Equal(range.Span, model.Range.Span);
+                Assert.Equal(target == board ? 30 : 0, panel.ScrollOffset);
+                Assert.Equal(clip.Id, model.Editor.Selection.ClipId);
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public void TopOverviewPansAndResizesWithoutSeekingOrEditing()
     {
         var model = new PlaybackViewModel();
@@ -176,6 +221,10 @@ public sealed class TimelineNavigationTests
             Drag(window, Map(100d / 140), Map(.4));
             Assert.Equal(0, model.Range.Start);
             Assert.Equal(45, model.Range.Span, 6);
+            Drag(window, Map(.4), Map(.5), MouseButton.Middle);
+            Assert.Equal(11.25, model.Range.Start, 6);
+            Assert.Equal(45, model.Range.Span, 6);
+            Drag(window, Map(.5), Map(.4), MouseButton.Middle);
             Drag(window, Map(.2), Map(.4));
             Assert.Equal(22.5, model.Range.Start, 6);
             Assert.Equal(52.5, model.Editor.Range.Start, 6);
@@ -474,11 +523,11 @@ public sealed class TimelineNavigationTests
         }
     }
 
-    private static void Drag(Window window, Point from, Point to)
+    private static void Drag(Window window, Point from, Point to, MouseButton button = MouseButton.Left)
     {
         window.MouseMove(from);
-        window.MouseDown(from, MouseButton.Left);
+        window.MouseDown(from, button);
         window.MouseMove(to);
-        window.MouseUp(to, MouseButton.Left);
+        window.MouseUp(to, button);
     }
 }

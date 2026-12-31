@@ -158,6 +158,10 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IEditorHist
     public bool WeightMode => Mode == 2;
     public bool ConstraintMode => Mode == 3;
     public bool TestMode => Mode == 4;
+    public bool ShowBoneFields => BoneMode || TestMode;
+    public bool ShowConstraintFields => ConstraintMode || TestMode && HasIk;
+    public bool ShowSlotFields => BoneMode || MeshMode || WeightMode;
+    public bool NeedsParentForIk => ConstraintMode && !Bone.ParentId.HasValue;
     public bool HasSlot => Slot is not null;
     public bool HasIk => Constraint is not null;
     public bool HasImages => Images.Length > 0;
@@ -204,6 +208,8 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IEditorHist
         set => SetProperty(ref field, value);
     } = true;
 
+    public RigWeightBrush Brush { get; set => SetProperty(ref field, value); } = RigWeightBrush.Add;
+
     public double BrushRadius
     {
         get;
@@ -234,34 +240,21 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IEditorHist
         set => SetProperty(ref field, value);
     } = -1;
 
-    public bool InsertMode
-    {
-        get;
-        set
-        {
-            if (SetProperty(ref field, value) && value)
-            {
-                ConnectMode = false;
-            }
-        }
-    }
-
-    public bool ConnectMode
+    public RigMeshTool MeshTool
     {
         get;
         set
         {
             if (SetProperty(ref field, value))
             {
-                triangle.Clear();
-                if (value)
+                if (triangle.Count > 0)
                 {
-                    InsertMode = false;
+                    Status = "";
                 }
+                triangle.Clear();
             }
         }
     }
-
 
     public int Mode
     {
@@ -386,7 +379,7 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IEditorHist
         get => Array.FindIndex(Draft.Bones, b => b.Id == Bone.ParentId) + 1;
         set
         {
-            if (refreshing || value < 0 || value > Draft.Bones.Length || value == ParentIndex)
+            if (refreshing || TestMode || value < 0 || value > Draft.Bones.Length || value == ParentIndex)
             {
                 return;
             }

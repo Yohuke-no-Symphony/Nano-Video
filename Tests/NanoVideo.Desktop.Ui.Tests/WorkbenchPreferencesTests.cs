@@ -57,7 +57,7 @@ public sealed class WorkbenchPreferencesTests
     }
 
     [AvaloniaFact]
-    public void SpacePlaysOnlyOnceAndNeverInterceptsInputOrCanvasPanning()
+    public void SpacePlaysOnKeyDownInGraphsAndNeverInterceptsInputOrMiddleDrag()
     {
         var count = 0;
         var button = new Button { Content = "Focus" };
@@ -86,15 +86,15 @@ public sealed class WorkbenchPreferencesTests
             Render(window);
             Assert.True(graph.Canvas.Focus());
             window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, null);
-            Assert.Equal(1, count);
+            Assert.Equal(2, count);
             window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, null);
             Assert.Equal(2, count);
             var center = graph.Canvas.TranslatePoint(new Rect(graph.Canvas.Bounds.Size).Center, window)!.Value;
-            window.KeyPress(Key.Space, RawInputModifiers.None, PhysicalKey.Space, null);
-            window.MouseDown(center, MouseButton.Left);
+            var origin = graph.Canvas.Viewport.Pan;
+            window.MouseDown(center, MouseButton.Middle);
             window.MouseMove(center + new Vector(30, 20));
-            window.MouseUp(center + new Vector(30, 20), MouseButton.Left);
-            window.KeyRelease(Key.Space, RawInputModifiers.None, PhysicalKey.Space, null);
+            window.MouseUp(center + new Vector(30, 20), MouseButton.Middle);
+            Assert.Equal(origin + new Vector(30, 20), graph.Canvas.Viewport.Pan);
             Assert.Equal(2, count);
             Press(window, Key.Space);
             Assert.Equal(3, count);

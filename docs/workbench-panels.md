@@ -14,6 +14,7 @@ Trace the command or selection through the controller, view model and actual hos
 
 | Need | Control and behavior |
 | --- | --- |
+| Resize adjacent panes | Place a [WorkbenchSplitter](../src/NanoVideo.Desktop/Workbench/WorkbenchSplitter.cs) in its own `Auto` column or row. Use `ResizeDirection="Columns"` for side-by-side panes or `Rows` for stacked panes. The editor keeps a 7 DIP drag target around a 1 DIP line. Dock shares the [divider template](../src/NanoVideo.Desktop/Workbench/Splitter.Styles.axaml) and manages its own size and resize preview. |
 | Reference a project asset, track or clip | [Object fields](object-fields.md) share a picker and type checks for browsing and drag assignment. Keep timeline objects scoped to the current timeline. |
 | Fold a group of fields | [InspectorSection](../src/NanoVideo.Desktop/Workbench/InspectorSection.axaml) works in AXAML and dynamic panels. The full header toggles one section. The left arrow key collapses it and the right arrow key expands it. Preserve drafts and focus feedback. Use `ExpansionChanged` for caller-owned persistence. Keep unrelated actions outside the toggle. |
 | Edit a component | [InspectorCard](../src/NanoVideo.Desktop/Workbench/InspectorCard.axaml) keeps enable state and actions with the component instance. Preserve its identity and expansion across reordering. Use `InspectorRow` for labels, fields and actions. |

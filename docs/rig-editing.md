@@ -4,6 +4,8 @@ English · [简体中文](rig-editing.zh-CN.md)
 
 Open a character’s `.nvrig` asset to edit its shared binding. Use **Edit motion** on a `.nvanim` asset to open the animation editor. Each asset has its own working copy and undo stack. The [character animation guide](rig-animation.md) covers importing artwork, mapping channels between characters and playing actions through controllers.
 
+Use the top tabs to switch between Bone, Mesh, Weights, Constraints and Test pose. Choose tools above the canvas on the left and toggle artwork, wireframe and diagnostics on the right. The Inspector shows settings for the current mode. Expand **Layer slots** in Bone, Mesh or Weights to change images and alternatives. Drag the divider between the two lists to change their heights.
+
 ## Set up the draw order
 
 1. Select a bone and drag a project image onto the slot’s image field or click its circle to choose one. Use the checkmark to replace the base image, or **+** beside the alternatives to add the candidate there. Use **+** above the slots to add a new layer. Lower rows draw over higher rows. Make the instrument, torso, hands and hair separate layers when they must move independently.
@@ -15,26 +17,28 @@ Open a character’s `.nvrig` asset to edit its shared binding. Use **Edit motio
 
 Release the pointer to finish a rotation. Each drag adds one undo step. In a docked or floating rig, motion or controller editor, **Edit → Undo** and **Redo** use that editor’s history. The default shortcuts are Command+Z and Shift+Command+Z on macOS, or Ctrl+Z and Ctrl+Shift+Z on Windows and Linux. **Test pose** keeps a separate, temporary history. Resetting the pose clears that history and leaves the binding edits intact.
 
-**Free transform** moves a joint when dragged at the base and adjusts length and rotation at the tip. **Move**, **Rotation** and **Scale** constrain the operation to one property. Scale changes bone length. Select a child to add a two-bone IK constraint. In **Test pose**, move an IK target or rotate a free bone to inspect the deformation. Reset to the bind pose to clear temporary overrides.
+**Free transform** moves a joint when dragged at the base and adjusts length and rotation at the tip. **Move**, **Rotation** and **Scale** constrain the operation to one property. Scale changes bone length. In **Constraints**, select a child to add a two-bone IK constraint. In **Test pose**, move an IK target or rotate a free bone to inspect the deformation. Reset to the bind pose to clear temporary overrides.
 
-Use **Weights** to paint within the selected layer. Choose a bone and enable the heatmap. Blue shows weak influence and red shows strong influence. Shift-drag to erase. A smooth brush blends neighboring weights under the pointer. The whole-mesh commands also operate on the selected slot. Locked influences retain their share during normalization. If all other weights are locked, the selected weight can only fill the remaining space. Unlock at least one more influence to redistribute the weight.
+Use **Weights** to paint within the selected layer. Choose a bone and enable the heatmap. Blue shows weak influence and red shows strong influence. Choose **Add**, **Erase** or **Smooth** above the canvas, then drag with the left button. The selected tool stays active until you choose another. **Smooth** blends neighboring weights inside the brush radius. The **Whole mesh** commands affect every vertex in the selected slot. Locked influences retain their share during normalization. If all other weights are locked, the selected weight can only fill the remaining space. Unlock at least one more influence to redistribute the weight.
 
 | Overlay | What to inspect |
 | --- | --- |
+| Wireframe | The active layer has a bright outline. Other visible layers have faint lines. In Mesh and Weights, only the active layer has editable vertices. Use the layer filter to isolate the selected layers. |
 | Bone influence | Shading shows the selected bone’s influence across visible layers. Check for unintended coupling between a hand and the torso. |
 | Inspect mesh | Red triangles have reversed orientation or collapsed. Orange triangles exceed the stretch limit. Purple rings identify invalid or missing weights. |
 | Stretch limit | The largest local stretch ratio compares the posed triangle to the bind triangle. A value of 1.5 flags stretches above 50 percent. A rigid rotation has a ratio of 1. |
 
-Use the wheel to zoom, Alt-drag or middle-drag to pan and Home to reset. Escape cancels an active gesture. Invalid bindings retain their editable draft and block **Apply**.
+Use the wheel to zoom, drag with the middle button to pan and press Home to reset. Escape cancels an active gesture. Invalid bindings retain their editable draft and block **Apply**.
 
 ## Record and retime an action
 
 Select a property channel on the left. Choose a time with the ruler, the time field, the frame buttons or the previous and next key buttons. The frame step uses the project frame rate. Loop and playback speed affect preview only.
 
 - With recording off, adjust a value in the Inspector and press **Set keyframe**. Double-click an empty position on the sheet to sample a key.
+- In the animation and controller previews, use the wheel to zoom, drag with the middle button to pan and press Home to reset. Panning over an IK handle leaves keyframes unchanged.
 - With recording on, change a value in the Inspector or drag a joint origin, bone tip or IK target in the preview. The nearest handle wins. When handles are equally close, the selected channel has priority. Hold Shift to prefer a joint origin in a tie. A drag previews the pose, releases to a single undo entry and cancels with Escape or capture loss.
 - In **Dopesheet**, click a key or drag a box around several keys across rows. Shift, Ctrl or Command extends the selection. Drag horizontally to move the selected keys together. Overlapping a key already on the same channel rejects the entire edit. Use Ctrl or Command with C and V to copy and paste relative to the playhead. Delete removes the selection. The clipboard belongs to the current motion editor.
 - In the curve view, drag a point vertically to change one component. X and Y share the same key time and have separate Inspector columns. Each column enables the incoming slope when the preceding key uses cubic interpolation and the outgoing slope when the current key uses cubic interpolation. Slopes are measured in units per second.
-- Roll the wheel over the time area to zoom around the pointer. Shift-wheel pans horizontally. Scroll the left labels to browse rows. Press F to fit the duration. The magnet snaps ruler gestures and dragged keys to frames.
+- Roll the wheel over the time area to zoom around the pointer. Drag with the middle button to pan without moving keys or the playhead. Shift-wheel also pans horizontally. Scroll the left labels to browse rows. Press F to fit the duration. The magnet snaps ruler gestures and dragged keys to frames.
 
 **Save** updates the shared motion. **Apply to selected clip** assigns the saved asset to the selected character clip. Clip-local overrides and timeline keys take precedence over the shared action. See [project editor windows](editor-windows.md) for reusable AXAML controls.

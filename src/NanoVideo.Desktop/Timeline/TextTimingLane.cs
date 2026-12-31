@@ -27,6 +27,16 @@ internal sealed class TextTimingLane : Control
     {
         Focusable = true;
         ClipToBounds = true;
+        ViewportPan.Attach(this, _ =>
+        {
+            if (pointer is not null || model is null)
+            {
+                return null;
+            }
+            var viewport = model.Viewport;
+            var initial = viewport.Range;
+            return delta => viewport.Range = initial.PanPixels(delta.X, Bounds.Width);
+        });
         ActualThemeVariantChanged += (_, _) => InvalidateVisual();
         DataContextChanged += (_, _) =>
         {

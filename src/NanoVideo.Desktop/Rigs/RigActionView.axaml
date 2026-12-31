@@ -9,8 +9,8 @@
     </Style>
   </UserControl.Styles>
   <r:RigMotionPanel>
-    <Grid RowDefinitions="3*,4,2*" ClipToBounds="True">
-      <Grid Name="Split" ColumnDefinitions="1.1*,4,2.5*,4,1.5*">
+    <Grid RowDefinitions="3*,Auto,2*" ClipToBounds="True">
+      <Grid Name="Split" ColumnDefinitions="1.1*,Auto,2.5*,Auto,1.5*">
         <Grid Name="Channels" RowDefinitions="Auto,*" Margin="4">
           <TextBlock Text="{DynamicResource NV.Rig.Channel}" FontWeight="SemiBold" Margin="4,3"/>
           <Grid Grid.Row="1" Name="ChannelPort">
@@ -35,16 +35,17 @@
             </ListBox>
           </Grid>
         </Grid>
-        <GridSplitter Name="ChannelDivider" Grid.Column="1" ResizeDirection="Columns"/>
+        <w:WorkbenchSplitter Name="ChannelDivider" Grid.Column="1" ResizeDirection="Columns"/>
         <Grid Name="Preview" Grid.Column="2" RowDefinitions="Auto,*">
           <Grid ColumnDefinitions="*,Auto" Margin="5,0">
             <TextBlock Text="{Binding DraftName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
             <CheckBox Grid.Column="1" Content="{DynamicResource NV.Rig.Bone}" IsChecked="{Binding Skeleton, Mode=TwoWay}"/>
           </Grid>
-          <r:RigAnimatorPreview Grid.Row="1" Name="MotionPreview"/>
-          <r:RigActionHandles Name="MotionHandles" Grid.Row="1" IsVisible="{Binding Recording}"/>
+          <r:RigAnimatorPreview Grid.Row="1" Name="MotionPreview" ToolTip.Tip="{DynamicResource NV.Rig.CanvasHelp}">
+            <r:RigActionHandles Name="MotionHandles" IsVisible="{Binding Recording}"/>
+          </r:RigAnimatorPreview>
         </Grid>
-        <GridSplitter Name="DetailDivider" Grid.Column="3" ResizeDirection="Columns"/>
+        <w:WorkbenchSplitter Name="DetailDivider" Grid.Column="3" ResizeDirection="Columns"/>
         <ScrollViewer Name="Details" Grid.Column="4" HorizontalScrollBarVisibility="Disabled" Padding="{DynamicResource EditorScrollInset}">
           <StackPanel Spacing="4" Margin="4">
             <w:InspectorRow Title="{DynamicResource NV.SequenceDuration}">
@@ -87,7 +88,7 @@
           </StackPanel>
         </ScrollViewer>
       </Grid>
-      <GridSplitter Grid.Row="1" ResizeDirection="Rows"/>
+      <w:WorkbenchSplitter Grid.Row="1" ResizeDirection="Rows"/>
       <Grid Grid.Row="2" RowDefinitions="Auto,*">
         <Border Background="{DynamicResource WorkbenchSurface}" Padding="4,2">
           <WrapPanel ItemSpacing="8" LineSpacing="4">

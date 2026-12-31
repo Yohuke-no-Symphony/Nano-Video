@@ -6,6 +6,7 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using NanoVideo.Desktop.Timeline;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Source;
 
@@ -25,14 +26,22 @@ internal sealed partial class SourceScope : Control, IDisposable
     private bool queued;
     private int columns;
     private bool disposed;
-    private double? panOrigin;
-    private VideoTime panStart;
+    private IPointer? scrubber;
 
     public SourceScope()
     {
         ClipToBounds = true;
         LogicalChildren.Add(markers);
         VisualChildren.Add(markers);
+        ViewportPan.Attach(this, _ =>
+        {
+            if (range.Span <= 0 || scrubber is not null)
+            {
+                return null;
+            }
+            var initial = range;
+            return delta => RequestRange(initial.PanPixels(delta.X, Bounds.Width).Start, initial.Span);
+        });
     }
 
     public event Action<VideoTime>? SeekRequested;
@@ -225,46 +234,29 @@ internal sealed partial class SourceScope : Control, IDisposable
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
-        var buttons = e.GetCurrentPoint(this).Properties;
-        if (range.Span <= 0 || (!buttons.IsLeftButtonPressed && !buttons.IsMiddleButtonPressed))
+        if (range.Span <= 0 || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
         {
             return;
         }
-        e.Pointer.Capture(this);
-        if (buttons.IsMiddleButtonPressed || e.KeyModifiers.HasFlag(KeyModifiers.Shift))
-        {
-            panOrigin = e.GetPosition(this).X;
-            panStart = range.Start;
-        }
-        else
-        {
-            SeekRequested?.Invoke(range.At(e.GetPosition(this).X / Math.Max(1, Bounds.Width)));
-        }
+        scrubber = e.Pointer;
+        scrubber.Capture(this);
+        SeekRequested?.Invoke(range.At(e.GetPosition(this).X / Math.Max(1, Bounds.Width)));
         e.Handled = true;
     }
 
     protected override void OnPointerMoved(PointerEventArgs e)
     {
-        if (e.Pointer.Captured != this || range.Span <= 0)
+        if (scrubber != e.Pointer || range.Span <= 0)
         {
             return;
         }
-        var width = Math.Max(1, Bounds.Width);
-        var x = e.GetPosition(this).X;
-        if (panOrigin is { } origin)
-        {
-            RequestRange(panStart + (origin - x) * range.Span / width, range.Span);
-        }
-        else
-        {
-            SeekRequested?.Invoke(range.At(x / width));
-        }
+        SeekRequested?.Invoke(range.At(e.GetPosition(this).X / Math.Max(1, Bounds.Width)));
         e.Handled = true;
     }
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
-        if (e.Pointer.Captured == this)
+        if (scrubber == e.Pointer)
         {
             e.Pointer.Capture(null);
             e.Handled = true;
@@ -273,11 +265,11 @@ internal sealed partial class SourceScope : Control, IDisposable
 
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
-        if (panOrigin is null)
+        if (scrubber == e.Pointer)
         {
+            scrubber = null;
             ScrubCompleted?.Invoke();
         }
-        panOrigin = null;
         base.OnPointerCaptureLost(e);
     }
 

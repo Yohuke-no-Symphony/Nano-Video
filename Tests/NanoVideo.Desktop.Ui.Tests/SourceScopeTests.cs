@@ -60,6 +60,8 @@ public sealed class SourceScopeTests : IDisposable
             window.MouseMove(right);
             window.MouseUp(right, MouseButton.Middle);
             Assert.Equal(0, visible.Start, 6);
+            Assert.Equal(3, seek, 5);
+            Assert.Equal(1, completed);
             window.MouseWheel(anchor, new Vector(0, 100));
             Assert.Equal(1d / AudioMix.SAMPLE_RATE, visible.End - visible.Start, 10);
             window.MouseWheel(anchor, new Vector(0, -100));

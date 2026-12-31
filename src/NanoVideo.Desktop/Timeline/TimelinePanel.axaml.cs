@@ -135,6 +135,25 @@ internal sealed partial class TimelinePanel : UserControl
                 }
             }
         };
+        ViewportPan.Attach(TrackArea, e =>
+        {
+            var tracks = e.Source == board;
+            if (!tracks && e.Source != ruler && e.Source != markers)
+            {
+                return null;
+            }
+            var initial = model.Range;
+            var top = ScrollOffset;
+            var width = tracks ? board.Bounds.Width - TimelineBoard.HEADER : ruler.Bounds.Width;
+            return delta =>
+            {
+                model.Range = initial.PanPixels(delta.X, width);
+                if (tracks)
+                {
+                    ScrollOffset = top - delta.Y;
+                }
+            };
+        });
         TrackArea.AddHandler(PointerWheelChangedEvent, Navigate, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         Layout();
     }

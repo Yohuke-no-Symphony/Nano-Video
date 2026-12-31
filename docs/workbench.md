@@ -103,7 +103,7 @@ Filter Templates and Node Groups by built-in or personal origin. Double-click a 
 
 Click to select in Project. Double-click video, audio, images or MIDI to open Source Preview. Source and program have separate playheads. On first open, wide center areas show both side by side. Narrow windows use tabs. You can also float the panel. Sources open paused. With source focus, Space toggles playback and arrows step frames. Video steps by source timestamp and audio by one sample frame. Playing one panel pauses the other.
 
-Move the source playhead and press I and O for inclusive in and exclusive out. Drag markers at the ends of the strip below to refine or use range playback to audition. Audio and video with sound offer waveform and spectrum switching and wheel zoom on the waveform. Images offer transparency grid, fit and actual pixels. MIDI piano roll shows beat position, pitch and velocity.
+Move the source playhead and press I and O for inclusive in and exclusive out. Drag markers at the ends of the strip below to refine or use range playback to audition. Audio and video with sound offer waveform and spectrum switching and wheel zoom on the waveform. Images offer transparency grid, fit and actual pixels. MIDI piano roll shows beat position, pitch and velocity. Middle-drag to pan a zoomed program or source picture, waveform, spectrum or piano roll. The playhead and range selection stay in place.
 
 Use + to save the range as a named subclip. Click the source name to return to the full source or another range. Rename, copy or remove selected named ranges. Right-click the asset in Project to choose a named subclip. Subclips record original asset ID, range and audio/video selection only. Last browsing position, unsaved in and out points, zoom and spectrum switch persist locally per project and asset.
 
@@ -129,7 +129,7 @@ Pause and stepping restore original precision. Resume uses the selected setting.
 
 ## Graphs and numeric editing
 
-Open an effect graph or subgraph in Project, then use Add Node or right-click empty canvas to open the library. Browse levels or search keywords. F centers all nodes. Hold Space and drag to pan or tap Space to toggle playback. Text and code editors reserve Space for typing. Preferences controls shortcuts, language and external editor.
+Open an effect graph or subgraph in Project, then use Add Node or right-click empty canvas to open the library. Browse levels or search keywords. F centers all nodes. Middle-drag to pan the canvas. Space toggles playback. Text and code editors reserve Space for typing. Preferences controls shortcuts, language and external editor.
 
 Clicking a Shader Graph or VFX Graph file shows the whole graph in Inspector. Select a node for local parameters and clear selection to return to the file. Pin the file Inspector to compare nodes in another graph. Graph edits affect referencing instances. For one clip select it on the timeline.
 

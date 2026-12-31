@@ -55,7 +55,7 @@ internal sealed class RigBlendCanvas : RigMotionCanvas
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
-        if (drag is not null || Model?.Blend is not { } tree)
+        if (drag is not null || Model?.Blend is not { } tree || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
         {
             return;
         }

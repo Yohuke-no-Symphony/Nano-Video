@@ -53,6 +53,8 @@ internal readonly record struct TimelineRange(VideoTime Duration, VideoTime Star
 
     public TimelineRange Pan(VideoTime seconds) => MoveTo(Start + seconds);
 
+    public TimelineRange PanPixels(double distance, double width) => Pan(-distance / Math.Max(1, width) * Span);
+
     public TimelineRange MoveTo(VideoTime start) => this with { Start = Math.Clamp(start, 0, MaximumStart) };
 
     public static string Format(VideoTime time, bool milliseconds = true, bool microseconds = false) =>

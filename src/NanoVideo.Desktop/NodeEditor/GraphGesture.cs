@@ -5,7 +5,7 @@ internal enum GraphGesture
     None,
     AdjustNumber,
     Move,
-    Pan,
+    Palette,
     Connect,
     Marquee
 }

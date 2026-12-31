@@ -122,6 +122,28 @@ public sealed class SourceMonitorTests
         });
 
     [AvaloniaFact]
+    public Task MiddleDragScrollsTheZoomedPictureWithoutChangingSourceMarks() =>
+        WithStudio(1590, async (studio, _, image, _) =>
+        {
+            await studio.OpenSourceAsync(image);
+            var window = studio.Window;
+            var view = Tool<SourcePreviewView>(studio, WorkbenchPanel.Source);
+            var selection = view.Model.Selection;
+            view.Model.Scale = 8;
+            Render(window);
+            var scroll = view.PictureScroll;
+            var start = scroll.TranslatePoint(new Rect(scroll.Bounds.Size).Center, window)!.Value;
+            var delta = new Vector(32, 24);
+            window.MouseDown(start, MouseButton.Middle);
+            window.MouseMove(start - delta / 2);
+            window.MouseMove(start - delta);
+            window.MouseUp(start - delta, MouseButton.Middle);
+            Assert.Equal(delta, scroll.Offset);
+            Assert.Equal(selection, view.Model.Selection);
+            Assert.Equal(8, view.Model.Scale);
+        });
+
+    [AvaloniaFact]
     public Task NamedSelectionPlacesWithHandlesAndHasIndependentUndoAndLocalState() =>
         WithStudio(1650, async (studio, program, image, _) =>
         {

@@ -1,0 +1,31 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:w="using:NanoVideo.Desktop.Workbench"
+        xmlns:dock="using:Dock.Controls.ProportionalStackPanel">
+  <Style Selector="w|WorkbenchSplitter">
+    <Setter Property="MinWidth" Value="7"/>
+    <Setter Property="MinHeight" Value="7"/>
+  </Style>
+  <Style Selector="w|WorkbenchSplitter, dock|ProportionalStackPanelSplitter">
+    <Setter Property="Template">
+      <ControlTemplate TargetType="Thumb">
+        <Panel Background="Transparent">
+          <Border Name="PART_Divider" Background="{DynamicResource WorkbenchBorder}" IsHitTestVisible="False"/>
+        </Panel>
+      </ControlTemplate>
+    </Setter>
+    <Style Selector="^:pointerover /template/ Border#PART_Divider">
+      <Setter Property="Background" Value="{DynamicResource WorkbenchMuted}"/>
+    </Style>
+    <Style Selector="^:pressed /template/ Border#PART_Divider, ^:focus-visible /template/ Border#PART_Divider">
+      <Setter Property="Background" Value="{DynamicResource WorkbenchAccent}"/>
+    </Style>
+  </Style>
+  <Style Selector="w|WorkbenchSplitter[ResizeDirection=Columns] /template/ Border#PART_Divider,
+                   dock|ProportionalStackPanelSplitter:horizontal /template/ Border#PART_Divider">
+    <Setter Property="Width" Value="1"/>
+  </Style>
+  <Style Selector="w|WorkbenchSplitter[ResizeDirection=Rows] /template/ Border#PART_Divider,
+                   dock|ProportionalStackPanelSplitter:vertical /template/ Border#PART_Divider">
+    <Setter Property="Height" Value="1"/>
+  </Style>
+</Styles>

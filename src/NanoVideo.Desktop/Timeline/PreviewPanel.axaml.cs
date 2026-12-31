@@ -20,8 +20,6 @@ internal sealed partial class PreviewPanel : UserControl
     private readonly PreviewHandles handles;
     private double zoom;
     private Vector translation;
-    private Point? dragStart;
-    private Vector original;
 
     public PreviewPanel(PlaybackViewModel model, SkiaFrameView view)
     {
@@ -175,41 +173,27 @@ internal sealed partial class PreviewPanel : UserControl
             Zoom(e.Delta.Y > 0 ? 1.25 : .8, e.GetPosition(PreviewViewport));
             e.Handled = true;
         };
+        ViewportPan.Attach(PreviewViewport, _ =>
+        {
+            if (CanvasEditor.IsVisible || zoom <= FitScale)
+            {
+                return null;
+            }
+            var original = translation;
+            return delta =>
+            {
+                translation = original + delta;
+                Apply();
+            };
+        });
         PreviewViewport.PointerPressed += (_, e) =>
         {
-            if (CanvasEditor.IsVisible || !e.GetCurrentPoint(PreviewViewport).Properties.IsLeftButtonPressed)
-            {
-                return;
-            }
-            if (e.ClickCount == 2)
+            if (!CanvasEditor.IsVisible && e.ClickCount == 2 && e.GetCurrentPoint(PreviewViewport).Properties.IsLeftButtonPressed)
             {
                 Reset();
                 e.Handled = true;
             }
-            else if (zoom > FitScale)
-            {
-                dragStart = e.GetPosition(PreviewViewport);
-                original = translation;
-                e.Pointer.Capture(PreviewViewport);
-                e.Handled = true;
-            }
         };
-        PreviewViewport.PointerMoved += (_, e) =>
-        {
-            if (dragStart is { } start)
-            {
-                translation = original + (e.GetPosition(PreviewViewport) - start);
-                Apply();
-            }
-        };
-        PreviewViewport.PointerReleased += (_, e) =>
-        {
-            if (e.Pointer.Captured == PreviewViewport)
-            {
-                e.Pointer.Capture(null);
-            }
-        };
-        PreviewViewport.PointerCaptureLost += (_, _) => dragStart = null;
     }
 
     private static MenuFlyout Selector<T>(Button button, IEnumerable<T> values, Action<T> select)
@@ -274,7 +258,6 @@ internal sealed partial class PreviewPanel : UserControl
         view.RenderTransform = new MatrixTransform(transform);
         handles.UpdateView(transform);
         RefreshScale();
-        PreviewViewport.Cursor = zoom > FitScale ? new(StandardCursorType.SizeAll) : Cursor.Default;
     }
 
     private void RefreshScale()

@@ -68,6 +68,10 @@ public sealed class RigDraftSafetyTests : IDisposable
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
         var model = studio.RigEditors[rig.Id];
+        var slots = window.GetVisualDescendants().OfType<RigEditorWindow>().Single().FindControl<InspectorSection>("SlotSection")!;
+        Assert.False(slots.IsExpanded);
+        slots.IsExpanded = true;
+        window.UpdateLayout();
         var field = window.GetVisualDescendants().OfType<AssetReferencePicker>().Single(p => p.Picker.Name == "SlotImage");
         var tree = Assert.IsType<AssetTreeView>(window.Workbench.Tools.Single(t => t.Panel == WorkbenchPanel.Assets).Body.Content);
         using var data = new DataTransfer();
@@ -281,6 +285,8 @@ public sealed class RigDraftSafetyTests : IDisposable
         Dispatcher.UIThread.RunJobs();
         app.Studio.Window.UpdateLayout();
         Assert.False(view.FindControl<ComboBox>("RigParent")!.IsEffectivelyEnabled);
+        model.ParentIndex = 0;
+        Assert.Equal(1, model.ParentIndex);
         model.PositionCommand.Execute(new Point(100, 5));
         model.Rotation = 26;
         model.Blend = .25;
@@ -401,8 +407,8 @@ public sealed class RigDraftSafetyTests : IDisposable
             Drag(mode);
             Assert.Same(original, model.Draft);
             model.StartDrag();
-            model.MoveHandle(new(20, 50), true, false);
-            model.MoveHandle(new(45, 100), false, false);
+            model.MoveHandle(new(20, 50), true);
+            model.MoveHandle(new(45, 100), false);
             model.EndDrag(false);
             Assert.Same(original, model.Draft);
             Assert.False(model.CanUndo);

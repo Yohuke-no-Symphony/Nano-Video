@@ -54,7 +54,7 @@ internal sealed class RigTransitionStrip : RigMotionCanvas
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
-        if (pointer is not null || Model?.Layer is not { } layer)
+        if (pointer is not null || Model?.Layer is not { } layer || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
         {
             return;
         }

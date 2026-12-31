@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Media;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Timeline;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Music;
 
@@ -14,7 +15,6 @@ internal sealed class MusicBeatLane : Control
     private static readonly Pen selectedLine = new(Brush.Parse("#F9FBFC"), 1.5);
     private static readonly Pen playhead = new(Brush.Parse("#F6B851"), 1.5);
     private double? pressed;
-    private TimelineRange? pan;
     private int index = -1;
     private BeatMap? preview;
     private double? destination;
@@ -23,6 +23,15 @@ internal sealed class MusicBeatLane : Control
     {
         ClipToBounds = true;
         Focusable = true;
+        ViewportPan.Attach(this, _ =>
+        {
+            if (pressed is not null || Model is not { CanEdit: true } model)
+            {
+                return null;
+            }
+            var initial = model.Range;
+            return delta => model.SetRange(initial.PanPixels(delta.X, Bounds.Width));
+        });
     }
 
     private MusicEditorViewModel? Model => DataContext as MusicEditorViewModel;
@@ -95,12 +104,6 @@ internal sealed class MusicBeatLane : Control
             model.Seek(model.Beats.Points[hit]);
             model.RemoveBeat();
         }
-        else if (buttons.IsMiddleButtonPressed || e.KeyModifiers.HasFlag(KeyModifiers.Shift))
-        {
-            pressed = x;
-            pan = range;
-            e.Pointer.Capture(this);
-        }
         else if (buttons.IsLeftButtonPressed)
         {
             model.Seek(hit < 0 ? time : model.Beats.Points[hit]);
@@ -139,11 +142,7 @@ internal sealed class MusicBeatLane : Control
         }
         var x = e.GetPosition(this).X;
         var time = model.Range.At(x / Bounds.Width);
-        if (pan is { } original)
-        {
-            model.SetRange(original.Pan((start - x) / Bounds.Width * original.Span));
-        }
-        else if (index < 0)
+        if (index < 0)
         {
             model.Seek(time);
         }
@@ -170,7 +169,6 @@ internal sealed class MusicBeatLane : Control
     {
         pressed = null;
         index = -1;
-        pan = null;
         destination = null;
         preview = null;
         InvalidateVisual();

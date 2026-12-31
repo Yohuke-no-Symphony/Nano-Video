@@ -13,7 +13,6 @@ internal sealed partial class GraphCanvas : Control
 {
     private readonly GraphEditorViewModel editor;
     private Vector pan;
-    private Vector initialPan;
     private Point anchor;
     private Point cursor;
     private GraphGesture gesture;
@@ -22,13 +21,26 @@ internal sealed partial class GraphCanvas : Control
     private NodeSocket? hovered;
     private Guid[] originalSelection = [];
     private bool fitOnResize = true;
-    private bool spacePressed;
 
     public GraphCanvas(GraphEditorViewModel editor)
     {
         this.editor = editor;
         Focusable = true;
         ClipToBounds = true;
+        ViewportPan.Attach(this, _ =>
+        {
+            if (gesture != GraphGesture.None)
+            {
+                return null;
+            }
+            var initial = pan;
+            return delta =>
+            {
+                fitOnResize = false;
+                pan = initial + delta;
+                InvalidateVisual();
+            };
+        });
         editor.SelectionUpdated += () =>
         {
             if (numberNode is not null && !editor.Selected.Contains(numberNode.Id))
@@ -258,11 +270,13 @@ internal sealed partial class GraphCanvas : Control
             return;
         }
 
-        if (buttons.IsMiddleButtonPressed || buttons.IsRightButtonPressed || spacePressed)
+        if (buttons.IsRightButtonPressed)
         {
-            initialPan = pan;
-            gesture = GraphGesture.Pan;
-            fitOnResize = false;
+            gesture = GraphGesture.Palette;
+        }
+        else if (!buttons.IsLeftButtonPressed)
+        {
+            return;
         }
         else if (socket is not null)
         {
@@ -366,11 +380,6 @@ internal sealed partial class GraphCanvas : Control
             e.Handled = true;
             return;
         }
-        if (gesture == GraphGesture.Pan)
-        {
-            pan = initialPan + (cursor - anchor);
-        }
-
         var point = ToWorld(cursor);
         var port = Scene.SocketAt(point, PortRadius);
         var card = Scene.Cards.LastOrDefault(item => item.Bounds.Contains(point));
@@ -413,8 +422,7 @@ internal sealed partial class GraphCanvas : Control
         EndGesture();
         switch (completed)
         {
-            case GraphGesture.Pan when e.InitialPressMouseButton == MouseButton.Right && ((Vector)(cursor - anchor)).Length < 3:
-                pan = initialPan;
+            case GraphGesture.Palette when ((Vector)(cursor - anchor)).Length < 3:
                 ShowPalette(this, ToWorld(anchor));
                 break;
             case GraphGesture.Move when ((Vector)(cursor - anchor)).Length >= 2:
@@ -460,21 +468,6 @@ internal sealed partial class GraphCanvas : Control
         InvalidateVisual();
     }
 
-    protected override void OnLostFocus(FocusChangedEventArgs e)
-    {
-        base.OnLostFocus(e);
-        spacePressed = false;
-    }
-
-    protected override void OnKeyUp(KeyEventArgs e)
-    {
-        base.OnKeyUp(e);
-        if (e.Key == Key.Space)
-        {
-            spacePressed = false;
-        }
-    }
-
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
@@ -518,9 +511,6 @@ internal sealed partial class GraphCanvas : Control
                 break;
             case Key.F when !command:
                 Fit();
-                break;
-            case Key.Space:
-                spacePressed = true;
                 break;
             case Key.Escape:
                 EndGesture();

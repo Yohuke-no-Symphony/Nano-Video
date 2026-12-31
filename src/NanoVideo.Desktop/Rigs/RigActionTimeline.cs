@@ -36,6 +36,24 @@ internal sealed partial class RigActionTimeline : TemplatedControl
     {
         Focusable = true;
         ClipToBounds = true;
+        ViewportPan.Attach(this, _ =>
+        {
+            if (pointer is not null || model is not { } vm)
+            {
+                return null;
+            }
+            var initial = range;
+            var row = firstRow;
+            return delta =>
+            {
+                range = initial.PanPixels(delta.X, WidthForTime);
+                if (!vm.ShowCurves)
+                {
+                    firstRow = Math.Clamp(row - (int)Math.Round(delta.Y / RowHeight), 0, Math.Max(0, vm.ActionRows.Length - RowsVisible));
+                }
+                InvalidateVisual();
+            };
+        });
         DataContextChanged += (_, _) =>
         {
             pointer?.Capture(null);

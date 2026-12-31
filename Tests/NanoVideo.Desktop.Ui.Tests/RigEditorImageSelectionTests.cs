@@ -1,6 +1,8 @@
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.LogicalTree;
+using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Rigs;
@@ -28,6 +30,59 @@ public sealed class RigEditorImageSelectionTests
             using var bitmap = new SKBitmap(32, 32);
             return SKImage.FromBitmap(bitmap);
         }, _ => Task.FromResult(true), _ => { });
+    }
+
+    [AvaloniaFact]
+    public void WireframeShowsOtherVisibleMeshesWithoutAddingEditableHandles()
+    {
+        images = [a, b];
+        using var vm = Open(a, b);
+        var left = vm.Draft.Slots[0] with { Mesh = RigMesh.Grid(vm.Bone.Id, new(2, 8), new(10, 16)) };
+        var right = vm.Draft.Slots[1] with { Mesh = RigMesh.Grid(vm.Bone.Id, new(20, 8), new(10, 16)) };
+        vm.Reload(vm.Draft with { Slots = [left, right] });
+        vm.DrawArtwork = false;
+        vm.Mode = 2;
+        var window = new Window { Width = 340, Height = 340, Content = new RigCanvas { DataContext = vm } };
+        try
+        {
+            window.Show();
+            // Sample the top edge and the area just outside its first vertex on the right mesh.
+            (SKColor Edge, SKColor Handle) Sample()
+            {
+                using var frame = window.CaptureRenderedFrame();
+                Assert.NotNull(frame);
+                using var stream = new MemoryStream();
+                frame.Save(stream, PngBitmapEncoderOptions.Default);
+                stream.Position = 0;
+                using var pixels = SKBitmap.Decode(stream);
+                return (pixels.GetPixel(250, 90), pixels.GetPixel(208, 88));
+            }
+
+            vm.Wireframe = false;
+            var blank = Sample();
+            vm.Wireframe = true;
+            var reference = Sample();
+            Assert.NotEqual(blank.Edge, reference.Edge);
+            Assert.Equal(blank.Handle, reference.Handle);
+            vm.Isolate = true;
+            Assert.Equal(blank, Sample());
+            vm.Isolate = false;
+            vm.ToggleNode(vm.LayerTree[1], "visible");
+            Assert.Equal(blank, Sample());
+            vm.ToggleNode(vm.LayerTree[1], "visible");
+            vm.Mode = 1;
+            Assert.Equal(reference, Sample());
+            vm.SlotIndex = 1;
+            var selected = Sample();
+            Assert.NotEqual(reference.Edge, selected.Edge);
+            Assert.NotEqual(blank.Handle, selected.Handle);
+            Assert.False(vm.Dirty);
+            Assert.False(vm.CanUndo);
+        }
+        finally
+        {
+            window.Close();
+        }
     }
 
     [AvaloniaFact]

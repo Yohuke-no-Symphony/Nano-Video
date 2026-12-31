@@ -392,6 +392,14 @@ public sealed class RigStateGraphTests : IDisposable
         Assert.Same(draft, vm.Draft);
 
         Begin(first);
+        var start = Screen(first);
+        var end = start + new Vector(8, 5);
+        window.MouseDown(start, MouseButton.Middle);
+        window.MouseMove(end);
+        window.MouseUp(end, MouseButton.Middle);
+        Assert.Equal(end.X, Screen(first).X, 5);
+        Assert.Equal(end.Y, Screen(first).Y, 5);
+        Assert.Same(draft, vm.Draft);
         Click(Screen(second));
         var edge = Assert.Single(vm.Layer!.Transitions);
         Assert.Equal(states[0].Id, edge.From);

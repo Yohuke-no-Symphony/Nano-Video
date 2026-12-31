@@ -39,7 +39,7 @@ The child is composited with alpha in preview and output. To carry transparency 
 
 The minimap above the ruler doubles as a horizontal scrollbar. Colored bars represent track clips and a yellow line marks playback. Drag the teal rectangle to pan, use side handles to zoom or click outside it to reposition. These actions preserve playhead and selection.
 
-Scroll over the minimap or Shift-scroll in the track area to pan. Cmd/Ctrl-scroll zooms. Show Full Timeline reserves 10% of viewport width on the right. At the far right, the end sits at viewport center, leaving room to place more clips. Blank space alone adds no playback or export duration.
+Middle-drag the ruler, marker lane or tracks to pan the timeline. Over tracks you can also drag vertically to browse rows. Middle-dragging the minimap moves the viewport without resizing it. Scrolling over the minimap or Shift-scrolling over tracks also pans horizontally. Cmd/Ctrl-scroll zooms. Show Full Timeline reserves 10% of viewport width on the right. At the far right, the end sits at viewport center, leaving room to place more clips. Blank space alone adds no playback or export duration.
 
 ## Tracks, effects and keyframes
 

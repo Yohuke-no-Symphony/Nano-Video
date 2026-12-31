@@ -1,8 +1,10 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:w="using:NanoVideo.Desktop.Workbench" xmlns:r="using:NanoVideo.Desktop.Rigs"
+             xmlns:converters="using:Avalonia.Controls.Converters"
              Classes="editorPanel" x:Class="NanoVideo.Desktop.Rigs.RigEditorWindow" x:DataType="r:RigEditorViewModel"
              Background="{DynamicResource WorkbenchBackground}">
   <UserControl.Resources>
+    <converters:EnumToBoolConverter x:Key="ToolSelected"/>
     <DataTemplate x:Key="Node" x:DataType="r:RigEditorNode">
       <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="{Binding Indent}" VerticalAlignment="Center">
         <Border Width="22" IsVisible="{Binding !Layer}">
@@ -31,55 +33,89 @@
   </UserControl.Styles>
   <Grid RowDefinitions="Auto,*,Auto" ClipToBounds="True">
     <Border Background="{DynamicResource WorkbenchSurface}" Padding="4,2">
-      <WrapPanel ItemSpacing="4" LineSpacing="2">
-        <ComboBox Name="RigMode" SelectedIndex="{Binding Mode, Mode=TwoWay}" MinWidth="98">
-          <ComboBoxItem Content="{DynamicResource NV.Rig.Bone}"/>
-          <ComboBoxItem Content="{DynamicResource NV.Rig.Mesh}"/>
-          <ComboBoxItem Content="{DynamicResource NV.Rig.Weights}"/>
-          <ComboBoxItem Content="{DynamicResource NV.Rig.Constraints}"/>
-          <ComboBoxItem Content="{DynamicResource NV.Rig.Test}"/>
-        </ComboBox>
-        <ComboBox Name="Transform" IsVisible="{Binding BoneMode}" SelectedIndex="{Binding TransformTool, Mode=TwoWay}" MinWidth="102">
-          <ComboBoxItem Content="{DynamicResource NV.RigEditor.Free}"/>
-          <ComboBoxItem Content="{DynamicResource NV.RigEditor.Move}"/>
-          <ComboBoxItem Content="{DynamicResource NV.Rig.Rotation}"/>
-          <ComboBoxItem Content="{DynamicResource NV.ChannelScale}"/>
-        </ComboBox>
-        <Button Classes="tool" Command="{Binding ResetTestCommand}" ToolTip.Tip="{DynamicResource NV.Rig.Rest}" AutomationProperties.Name="{DynamicResource NV.Rig.Rest}"><w:WorkbenchIcon Kind="RigPose"/></Button>
-        <Button Classes="tool" Command="{Binding UndoCommand}" IsEnabled="{Binding CanUndo}" ToolTip.Tip="{DynamicResource NV.Undo}" AutomationProperties.Name="{DynamicResource NV.Undo}"><w:WorkbenchIcon Kind="Undo"/></Button>
-        <Button Classes="tool" Command="{Binding RedoCommand}" IsEnabled="{Binding CanRedo}" ToolTip.Tip="{DynamicResource NV.Redo}" AutomationProperties.Name="{DynamicResource NV.Redo}"><w:WorkbenchIcon Kind="Redo"/></Button>
-        <Button Content="{DynamicResource NV.Discard}" Command="{Binding DiscardCommand}" IsEnabled="{Binding Dirty}"/>
-        <Button Name="RigApply" Content="{DynamicResource NV.Apply}" Command="{Binding ApplyCommand}" IsEnabled="{Binding CanApply}" Classes="primary"/>
-      </WrapPanel>
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+        <TabStrip Name="RigMode" SelectedIndex="{Binding Mode, Mode=TwoWay}" VerticalAlignment="Center">
+          <TabStrip.ItemsPanel>
+            <ItemsPanelTemplate><WrapPanel ItemSpacing="2" LineSpacing="2"/></ItemsPanelTemplate>
+          </TabStrip.ItemsPanel>
+          <TabStripItem Content="{DynamicResource NV.Rig.Bone}"/>
+          <TabStripItem Content="{DynamicResource NV.Rig.Mesh}"/>
+          <TabStripItem Content="{DynamicResource NV.Rig.Weights}"/>
+          <TabStripItem Content="{DynamicResource NV.Rig.Constraints}"/>
+          <TabStripItem Content="{DynamicResource NV.Rig.Test}"/>
+        </TabStrip>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+          <Button Classes="tool" Command="{Binding UndoCommand}" IsEnabled="{Binding CanUndo}" ToolTip.Tip="{DynamicResource NV.Undo}" AutomationProperties.Name="{DynamicResource NV.Undo}"><w:WorkbenchIcon Kind="Undo"/></Button>
+          <Button Classes="tool" Command="{Binding RedoCommand}" IsEnabled="{Binding CanRedo}" ToolTip.Tip="{DynamicResource NV.Redo}" AutomationProperties.Name="{DynamicResource NV.Redo}"><w:WorkbenchIcon Kind="Redo"/></Button>
+          <Button Classes="tool" Command="{Binding DiscardCommand}" IsEnabled="{Binding Dirty}" ToolTip.Tip="{DynamicResource NV.Discard}" AutomationProperties.Name="{DynamicResource NV.Discard}"><w:WorkbenchIcon Kind="Refresh"/></Button>
+          <Button Name="RigApply" Content="{DynamicResource NV.Apply}" Command="{Binding ApplyCommand}" IsEnabled="{Binding CanApply}" Classes="primary" Margin="4,0,0,0"/>
+        </StackPanel>
+      </Grid>
     </Border>
-    <Grid Name="Split" Grid.Row="1" ColumnDefinitions="1.2*,4,3*,4,1.5*" Margin="4">
-      <Grid Name="Tree" RowDefinitions="Auto,Auto,*,Auto,*" RowSpacing="3">
+    <Grid Name="Split" Grid.Row="1" ColumnDefinitions="1.2*,Auto,3*,Auto,1.5*" Margin="4">
+      <Grid Name="Tree" RowDefinitions="Auto,*,Auto,*">
         <TextBox Name="Search" PlaceholderText="{DynamicResource NV.RigEditor.Search}" Text="{Binding TreeFilter, Mode=TwoWay}"/>
-        <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto">
-          <TextBlock Text="{DynamicResource NV.Rig.Bone}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-          <ToggleButton Classes="rigTool" Grid.Column="1" IsChecked="{Binding BoneIsolated, Mode=TwoWay}" ToolTip.Tip="{DynamicResource NV.RigEditor.Solo}" AutomationProperties.Name="{DynamicResource NV.RigEditor.Solo}"><w:WorkbenchIcon Kind="Filter"/></ToggleButton>
-          <w:ListActions Grid.Column="2" Name="BoneActions" AddCommand="{Binding AddBoneCommand}" RemoveCommand="{Binding RemoveBoneCommand}" CanAdd="{Binding !TestMode}" CanRemove="{Binding CanRemoveBone}"/>
+        <Grid Grid.Row="1" RowDefinitions="Auto,*">
+          <Grid ColumnDefinitions="*,Auto,Auto">
+            <TextBlock Text="{DynamicResource NV.Rig.Bone}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+            <ToggleButton Classes="rigTool" Grid.Column="1" IsChecked="{Binding BoneIsolated, Mode=TwoWay}" ToolTip.Tip="{DynamicResource NV.RigEditor.Solo}" AutomationProperties.Name="{DynamicResource NV.RigEditor.Solo}"><w:WorkbenchIcon Kind="Filter"/></ToggleButton>
+            <w:ListActions Grid.Column="2" IsVisible="{Binding !TestMode}" Name="BoneActions" AddCommand="{Binding AddBoneCommand}" RemoveCommand="{Binding RemoveBoneCommand}" CanRemove="{Binding CanRemoveBone}"/>
+          </Grid>
+          <Grid Grid.Row="1" Name="BonePort">
+            <w:ReorderList Name="RigBones" ItemsSource="{Binding Bones}" ItemTemplate="{StaticResource Node}" SelectionMode="Multiple" SelectionChanged="SelectNode"/>
+          </Grid>
         </Grid>
-        <Grid Grid.Row="2" Name="BonePort">
-          <w:ReorderList Name="RigBones" ItemsSource="{Binding Bones}" ItemTemplate="{StaticResource Node}" SelectionMode="Multiple" SelectionChanged="SelectNode"/>
-        </Grid>
-        <Grid Grid.Row="3" ColumnDefinitions="*,Auto,Auto">
-          <TextBlock Text="{DynamicResource NV.Rig.Slots}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-          <ToggleButton Classes="rigTool" Grid.Column="1" IsChecked="{Binding Isolate, Mode=TwoWay}" ToolTip.Tip="{DynamicResource NV.Rig.Isolate}" AutomationProperties.Name="{DynamicResource NV.Rig.Isolate}"><w:WorkbenchIcon Kind="Filter"/></ToggleButton>
-          <w:ListActions Grid.Column="2" Name="LayerActions" AddCommand="{Binding AddSlotCommand}" RemoveCommand="{Binding RemoveSlotCommand}" IsEnabled="{Binding !TestMode}" CanAdd="{Binding HasImages}" CanRemove="{Binding CanRemoveLayer}"/>
-        </Grid>
-        <Grid Grid.Row="4" Name="LayerPort">
-          <w:ReorderList Name="RigLayers" ItemsSource="{Binding LayerTree}" ItemTemplate="{StaticResource Node}" SelectionMode="Multiple" SelectionChanged="SelectNode"/>
+        <w:WorkbenchSplitter Grid.Row="2" ResizeDirection="Rows"/>
+        <Grid Grid.Row="3" RowDefinitions="Auto,*">
+          <Grid ColumnDefinitions="*,Auto,Auto">
+            <TextBlock Text="{DynamicResource NV.Rig.Slots}" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+            <ToggleButton Classes="rigTool" Grid.Column="1" IsChecked="{Binding Isolate, Mode=TwoWay}" ToolTip.Tip="{DynamicResource NV.Rig.Isolate}" AutomationProperties.Name="{DynamicResource NV.Rig.Isolate}"><w:WorkbenchIcon Kind="Filter"/></ToggleButton>
+            <w:ListActions Grid.Column="2" IsVisible="{Binding !TestMode}" Name="LayerActions" AddCommand="{Binding AddSlotCommand}" RemoveCommand="{Binding RemoveSlotCommand}" CanAdd="{Binding HasImages}" CanRemove="{Binding CanRemoveLayer}"/>
+          </Grid>
+          <Grid Grid.Row="1" Name="LayerPort">
+            <w:ReorderList Name="RigLayers" ItemsSource="{Binding LayerTree}" ItemTemplate="{StaticResource Node}" SelectionMode="Multiple" SelectionChanged="SelectNode"/>
+          </Grid>
         </Grid>
       </Grid>
-      <GridSplitter Name="TreeDivider" Grid.Column="1" ResizeDirection="Columns"/>
+      <w:WorkbenchSplitter Name="TreeDivider" Grid.Column="1" ResizeDirection="Columns"/>
       <Grid Name="Preview" Grid.Column="2" RowDefinitions="Auto,*,Auto">
-        <WrapPanel ItemSpacing="6" Margin="5,0">
-          <CheckBox Content="{DynamicResource NV.Rig.Art}" IsChecked="{Binding DrawArtwork, Mode=TwoWay}"/>
-          <CheckBox Content="{DynamicResource NV.Rig.Wire}" IsChecked="{Binding Wireframe, Mode=TwoWay}"/>
-          <CheckBox Content="{DynamicResource NV.RigEditor.Influence}" IsChecked="{Binding ShowInfluence, Mode=TwoWay}"/>
-          <CheckBox Content="{DynamicResource NV.RigEditor.Diagnostics}" IsChecked="{Binding ShowDiagnostics, Mode=TwoWay}"/>
-        </WrapPanel>
+        <Grid ColumnDefinitions="*,Auto" Margin="4,0,4,4">
+          <ComboBox Name="Transform" HorizontalAlignment="Left" IsVisible="{Binding BoneMode}" SelectedIndex="{Binding TransformTool, Mode=TwoWay}" MinWidth="146">
+            <ComboBoxItem><TextBlock MinWidth="94" Text="{DynamicResource NV.RigEditor.Free}"/></ComboBoxItem>
+            <ComboBoxItem><TextBlock MinWidth="94" Text="{DynamicResource NV.RigEditor.Move}"/></ComboBoxItem>
+            <ComboBoxItem><TextBlock MinWidth="94" Text="{DynamicResource NV.Rig.Rotation}"/></ComboBoxItem>
+            <ComboBoxItem><TextBlock MinWidth="94" Text="{DynamicResource NV.ChannelScale}"/></ComboBoxItem>
+          </ComboBox>
+          <WrapPanel IsVisible="{Binding MeshMode}" IsEnabled="{Binding LayerEditable}" ItemSpacing="2">
+            <RadioButton Name="MoveVertex" Classes="rigTool" Content="{DynamicResource NV.RigEditor.Move}"
+                         IsChecked="{Binding MeshTool, Mode=TwoWay, Converter={StaticResource ToolSelected}, ConverterParameter={x:Static r:RigMeshTool.Move}}"/>
+            <RadioButton Name="InsertVertex" Classes="rigTool" Content="{DynamicResource NV.RigEditor.Insert}" ToolTip.Tip="{DynamicResource NV.Rig.InsertPoint}"
+                         IsChecked="{Binding MeshTool, Mode=TwoWay, Converter={StaticResource ToolSelected}, ConverterParameter={x:Static r:RigMeshTool.Insert}}"/>
+            <RadioButton Name="ToggleFace" Classes="rigTool" Content="{DynamicResource NV.RigEditor.Face}" ToolTip.Tip="{DynamicResource NV.Rig.Connect}"
+                         IsChecked="{Binding MeshTool, Mode=TwoWay, Converter={StaticResource ToolSelected}, ConverterParameter={x:Static r:RigMeshTool.Face}}"/>
+          </WrapPanel>
+          <w:DeferredPanel Name="WeightsPanel" Active="{Binding WeightMode}">
+            <DataTemplate x:DataType="r:RigEditorViewModel">
+              <WrapPanel ItemSpacing="2" IsEnabled="{Binding LayerEditable}" AutomationProperties.Name="{DynamicResource NV.RigEditor.Brush}">
+                <RadioButton Name="AddBrush" Classes="rigTool" Content="{DynamicResource NV.RigEditor.AddBrush}"
+                             IsChecked="{Binding Brush, Mode=TwoWay, Converter={StaticResource ToolSelected}, ConverterParameter={x:Static r:RigWeightBrush.Add}}"/>
+                <RadioButton Name="EraseBrush" Classes="rigTool" Content="{DynamicResource NV.RigEditor.EraseBrush}"
+                             IsChecked="{Binding Brush, Mode=TwoWay, Converter={StaticResource ToolSelected}, ConverterParameter={x:Static r:RigWeightBrush.Erase}}"/>
+                <RadioButton Name="SmoothBrush" Classes="rigTool" Content="{DynamicResource NV.Rig.Smooth}"
+                             IsChecked="{Binding Brush, Mode=TwoWay, Converter={StaticResource ToolSelected}, ConverterParameter={x:Static r:RigWeightBrush.Smooth}}"/>
+              </WrapPanel>
+            </DataTemplate>
+          </w:DeferredPanel>
+          <Button IsVisible="{Binding TestMode}" Command="{Binding ResetTestCommand}" Content="{DynamicResource NV.Rig.Rest}"/>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="2">
+            <ToggleButton Classes="rigTool" IsChecked="{Binding DrawArtwork, Mode=TwoWay}" ToolTip.Tip="{DynamicResource NV.Rig.Art}" AutomationProperties.Name="{DynamicResource NV.Rig.Art}"><w:WorkbenchIcon Kind="Image"/></ToggleButton>
+            <ToggleButton Classes="rigTool" IsChecked="{Binding Wireframe, Mode=TwoWay}" ToolTip.Tip="{DynamicResource NV.Rig.Wire}" AutomationProperties.Name="{DynamicResource NV.Rig.Wire}"><w:WorkbenchIcon Kind="ShaderVertex"/></ToggleButton>
+            <ToggleButton Classes="rigTool" IsVisible="{Binding WeightMode}" IsChecked="{Binding Heatmap, Mode=TwoWay}" ToolTip.Tip="{DynamicResource NV.RigEditor.Heatmap}" AutomationProperties.Name="{DynamicResource NV.RigEditor.Heatmap}"><w:WorkbenchIcon Kind="RigMask"/></ToggleButton>
+            <ToggleButton Classes="rigTool" IsChecked="{Binding ShowInfluence, Mode=TwoWay}" ToolTip.Tip="{DynamicResource NV.RigEditor.Influence}" AutomationProperties.Name="{DynamicResource NV.RigEditor.Influence}"><w:WorkbenchIcon Kind="Rig"/></ToggleButton>
+            <ToggleButton Classes="rigTool" IsChecked="{Binding ShowDiagnostics, Mode=TwoWay}" ToolTip.Tip="{DynamicResource NV.RigEditor.Diagnostics}" AutomationProperties.Name="{DynamicResource NV.RigEditor.Diagnostics}"><w:WorkbenchIcon Kind="Warning"/></ToggleButton>
+            <Button Name="FitCanvas" Classes="tool" ToolTip.Tip="{DynamicResource NV.SequenceFit}" AutomationProperties.Name="{DynamicResource NV.SequenceFit}"><w:WorkbenchIcon Kind="Fit"/></Button>
+          </StackPanel>
+        </Grid>
         <r:RigCanvas Name="RigCanvas" Grid.Row="1" ToolTip.Tip="{DynamicResource NV.Rig.CanvasHelp}"/>
         <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="6" IsVisible="{Binding HasPreview}">
           <TextBlock Text="{Binding PreviewName}" MaxWidth="125" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
@@ -89,32 +125,20 @@
           <Button Grid.Column="3" IsVisible="{Binding HasMotion}" Content="{DynamicResource NV.Edit}" Command="{Binding EditMotionCommand}"/>
         </Grid>
       </Grid>
-      <GridSplitter Name="DetailDivider" Grid.Column="3" ResizeDirection="Columns"/>
+      <w:WorkbenchSplitter Name="DetailDivider" Grid.Column="3" ResizeDirection="Columns"/>
       <ScrollViewer Name="Details" Grid.Column="4" HorizontalScrollBarVisibility="Disabled" Padding="{DynamicResource EditorScrollInset}">
         <StackPanel Spacing="4" Margin="4,0">
-          <w:DeferredPanel Name="DiagnosticsPanel" Active="{Binding ShowDiagnostics}">
-            <DataTemplate x:DataType="r:RigEditorViewModel">
-              <w:InspectorSection Title="{DynamicResource NV.RigEditor.Diagnostics}" IsExpanded="True">
-                <StackPanel Spacing="3">
-                  <w:InspectorRow Title="{DynamicResource NV.RigEditor.Stretch}"><w:ScalarEditor Value="{Binding StretchLimit}" Minimum="1"/></w:InspectorRow>
-                  <TextBlock Text="{DynamicResource NV.RigEditor.Legend}" TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource WorkbenchMuted}"/>
-                </StackPanel>
-              </w:InspectorSection>
-            </DataTemplate>
-          </w:DeferredPanel>
           <w:DeferredPanel Name="MeshPanel" Active="{Binding MeshMode}">
             <DataTemplate x:DataType="r:RigEditorViewModel">
               <w:InspectorSection Title="{DynamicResource NV.Rig.Mesh}" IsExpanded="True">
                 <StackPanel Spacing="3" IsEnabled="{Binding LayerEditable}">
-                  <w:InspectorRow Title="{DynamicResource NV.Rig.Grid}">
+                  <w:InspectorRow Title="{DynamicResource NV.Rig.Grid}" MinimumEditorWidth="62" MinimumInlineWidth="288">
                     <Grid ColumnDefinitions="*,*" ColumnSpacing="3">
                       <w:ScalarEditor Value="{Binding ColumnCount}" Integer="True" Minimum="1"/>
                       <w:ScalarEditor Grid.Column="1" Value="{Binding RowCount}" Integer="True" Minimum="1"/>
                     </Grid>
                   </w:InspectorRow>
                   <Button Content="{DynamicResource NV.Rig.Generate}" Command="{Binding GenerateCommand}"/>
-                  <CheckBox Content="{DynamicResource NV.Rig.InsertPoint}" IsChecked="{Binding InsertMode, Mode=TwoWay}"/>
-                  <CheckBox Content="{DynamicResource NV.Rig.Connect}" IsChecked="{Binding ConnectMode, Mode=TwoWay}"/>
                   <w:InspectorRow Title="{DynamicResource NV.Rig.Vertex}"><w:ScalarEditor Value="{Binding VertexNumber}" Integer="True" Minimum="0" Maximum="{Binding VertexLimit}"/></w:InspectorRow>
                   <w:InspectorRow Title="{DynamicResource NV.Rig.Opacity}" IsEnabled="{Binding HasVertex}">
                     <w:ScalarEditor Name="RigVertexOpacity" AutomationProperties.Name="{DynamicResource NV.Rig.VertexOpacity}"
@@ -125,54 +149,65 @@
               </w:InspectorSection>
             </DataTemplate>
           </w:DeferredPanel>
-          <w:DeferredPanel Name="WeightsPanel" Active="{Binding WeightMode}">
+          <w:DeferredPanel Name="WeightDetails" Active="{Binding WeightMode}">
             <DataTemplate x:DataType="r:RigEditorViewModel">
-              <w:InspectorSection Title="{DynamicResource NV.Rig.Weights}" IsExpanded="True">
-                <StackPanel Spacing="3" IsEnabled="{Binding LayerEditable}">
-                  <WrapPanel ItemSpacing="3">
+              <StackPanel Spacing="4" IsEnabled="{Binding LayerEditable}">
+                <w:InspectorSection Title="{DynamicResource NV.RigEditor.Brush}" IsExpanded="True">
+                  <StackPanel Spacing="4">
+                    <w:InspectorRow Title="{DynamicResource NV.Rig.Radius}"><w:ScalarEditor Value="{Binding BrushRadius}" Step="1" Minimum="1"/></w:InspectorRow>
+                    <w:InspectorRow Title="{DynamicResource NV.Rig.Strength}"><w:ScalarEditor Value="{Binding BrushStrength}" Maximum="1" Minimum="0"/></w:InspectorRow>
+                  </StackPanel>
+                </w:InspectorSection>
+                <w:InspectorSection Title="{DynamicResource NV.Rig.Weights}" IsExpanded="True">
+                  <StackPanel Spacing="4">
+                    <w:InspectorRow Title="{DynamicResource NV.Rig.Vertex}"><w:ScalarEditor Value="{Binding VertexNumber}" Integer="True" Minimum="0" Maximum="{Binding VertexLimit}"/></w:InspectorRow>
+                    <w:InspectorRow Title="{DynamicResource NV.Rig.Amount}" IsEnabled="{Binding CanEditWeights}"><w:ScalarEditor Value="{Binding Weight}" Minimum="0" Maximum="1"/></w:InspectorRow>
+                    <CheckBox Content="{DynamicResource NV.Rig.Lock}" IsChecked="{Binding Locked, Mode=TwoWay}"/>
+                    <WrapPanel ItemSpacing="4" LineSpacing="4">
+                      <Button Content="{DynamicResource NV.RigEditor.LockOthers}" Command="{Binding LockOthersCommand}"/>
+                      <Button Content="{DynamicResource NV.RigEditor.Unlock}" Command="{Binding ReleaseWeightsCommand}"/>
+                    </WrapPanel>
+                  </StackPanel>
+                </w:InspectorSection>
+                <w:InspectorSection Title="{DynamicResource NV.RigEditor.WholeMesh}" IsExpanded="True">
+                  <WrapPanel ItemSpacing="4" LineSpacing="4">
                     <Button Content="{DynamicResource NV.Rig.Auto}" Command="{Binding AutoWeightCommand}"/>
                     <Button Content="{DynamicResource NV.Rig.Normalize}" Command="{Binding NormalizeCommand}"/>
                     <Button Content="{DynamicResource NV.Rig.Smooth}" Command="{Binding SmoothCommand}"/>
                   </WrapPanel>
-                  <CheckBox Content="{DynamicResource NV.RigEditor.Heatmap}" IsChecked="{Binding Heatmap, Mode=TwoWay}"/>
-                  <CheckBox Content="{DynamicResource NV.RigEditor.SmoothBrush}" IsChecked="{Binding SmoothBrush, Mode=TwoWay}"/>
-                  <CheckBox Content="{DynamicResource NV.Rig.Lock}" IsChecked="{Binding Locked, Mode=TwoWay}"/>
-                  <WrapPanel ItemSpacing="3">
-                    <Button Content="{DynamicResource NV.RigEditor.LockOthers}" Command="{Binding LockOthersCommand}"/>
-                    <Button Content="{DynamicResource NV.RigEditor.Unlock}" Command="{Binding ReleaseWeightsCommand}"/>
-                  </WrapPanel>
-                  <w:InspectorRow Title="{DynamicResource NV.Rig.Vertex}"><w:ScalarEditor Value="{Binding VertexNumber}" Integer="True" Minimum="0" Maximum="{Binding VertexLimit}"/></w:InspectorRow>
-                  <w:InspectorRow Title="{DynamicResource NV.Rig.Amount}" IsEnabled="{Binding CanEditWeights}"><w:ScalarEditor Value="{Binding Weight}" Minimum="0" Maximum="1"/></w:InspectorRow>
-                  <w:InspectorRow Title="{DynamicResource NV.Rig.Radius}"><w:ScalarEditor Value="{Binding BrushRadius}" Step="1" Minimum="1"/></w:InspectorRow>
-                  <w:InspectorRow Title="{DynamicResource NV.Rig.Strength}"><w:ScalarEditor Value="{Binding BrushStrength}" Maximum="1" Minimum="0"/></w:InspectorRow>
-                </StackPanel>
-              </w:InspectorSection>
+                </w:InspectorSection>
+              </StackPanel>
             </DataTemplate>
           </w:DeferredPanel>
-          <w:InspectorSection Title="{DynamicResource NV.Rig.Bone}" IsExpanded="True">
+          <w:InspectorSection Name="BoneSection" Title="{DynamicResource NV.Rig.Bone}" IsExpanded="True" IsVisible="{Binding ShowBoneFields}">
             <StackPanel Spacing="3" IsEnabled="{Binding BoneEditable}">
-              <w:InspectorRow Title="{DynamicResource NV.SequenceName}" IsEnabled="{Binding !TestMode}"><TextBox Text="{Binding BoneName, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"/></w:InspectorRow>
-              <w:InspectorRow Title="{DynamicResource NV.Rig.Parent}" IsEnabled="{Binding !TestMode}"><ComboBox Name="RigParent" ItemsSource="{Binding Parents}" SelectedItem="{Binding SelectedParent, Mode=OneWay}" SelectionChanged="SelectParent"/></w:InspectorRow>
+              <w:InspectorRow Title="{DynamicResource NV.SequenceName}" IsVisible="{Binding !TestMode}"><TextBox Text="{Binding BoneName, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"/></w:InspectorRow>
+              <w:InspectorRow Title="{DynamicResource NV.Rig.Parent}" IsVisible="{Binding BoneMode}"><ComboBox Name="RigParent" IsEnabled="{Binding !TestMode}" ItemsSource="{Binding Parents}" SelectedItem="{Binding SelectedParent, Mode=OneWay}" SelectionChanged="SelectParent"/></w:InspectorRow>
               <w:InspectorRow Title="{DynamicResource NV.Rig.Position}"><w:VectorEditor Compact="True" X="{Binding LocalPosition.X, Mode=OneWay}" Y="{Binding LocalPosition.Y, Mode=OneWay}" PreviewCommand="{Binding PreviewPositionCommand}" CancelCommand="{Binding CancelVectorCommand}" CommitCommand="{Binding PositionCommand}"/></w:InspectorRow>
-              <w:InspectorRow Title="{DynamicResource NV.Rig.Length}" IsEnabled="{Binding !TestMode}"><w:ScalarEditor Value="{Binding Length}" Step="1" Minimum="0.001"/></w:InspectorRow>
+              <w:InspectorRow Title="{DynamicResource NV.Rig.Length}" IsVisible="{Binding !TestMode}"><w:ScalarEditor Value="{Binding Length}" Step="1" Minimum="0.001"/></w:InspectorRow>
               <w:InspectorRow Title="{DynamicResource NV.Rig.Rotation}"><w:ScalarEditor Value="{Binding Rotation}" Step="1"/></w:InspectorRow>
-              <w:InspectorRow Title="{DynamicResource NV.Rig.RangeMin}" IsEnabled="{Binding !TestMode}"><w:ScalarEditor Value="{Binding Minimum}" Step="1" Maximum="0"/></w:InspectorRow>
-              <w:InspectorRow Title="{DynamicResource NV.Rig.RangeMax}" IsEnabled="{Binding !TestMode}"><w:ScalarEditor Value="{Binding Maximum}" Step="1" Minimum="0"/></w:InspectorRow>
             </StackPanel>
           </w:InspectorSection>
-          <w:InspectorSection Title="{DynamicResource NV.Rig.Constraints}" IsExpanded="True" IsEnabled="{Binding BoneEditable}">
+          <w:InspectorSection Title="{DynamicResource NV.RigEditor.AngleLimits}" IsVisible="{Binding BoneMode}">
+            <StackPanel Spacing="4" IsEnabled="{Binding BoneEditable}">
+              <w:InspectorRow Title="{DynamicResource NV.Rig.RangeMin}"><w:ScalarEditor Value="{Binding Minimum}" Step="1" Maximum="0"/></w:InspectorRow>
+              <w:InspectorRow Title="{DynamicResource NV.Rig.RangeMax}"><w:ScalarEditor Value="{Binding Maximum}" Step="1" Minimum="0"/></w:InspectorRow>
+            </StackPanel>
+          </w:InspectorSection>
+          <w:InspectorSection Name="ConstraintSection" Title="{DynamicResource NV.Rig.Constraints}" IsVisible="{Binding ShowConstraintFields}" IsExpanded="True" IsEnabled="{Binding BoneEditable}">
             <StackPanel Spacing="4">
+              <TextBlock IsVisible="{Binding NeedsParentForIk}" Text="{DynamicResource NV.RigEditor.SelectChild}" TextWrapping="Wrap" Foreground="{DynamicResource WorkbenchMuted}"/>
               <Button Content="{DynamicResource NV.Rig.AddIk}" Command="{Binding AddConstraintCommand}" IsVisible="{Binding !HasIk}" IsEnabled="{Binding CanAddIk}"/>
               <StackPanel IsVisible="{Binding HasIk}" Spacing="4">
-                <w:InspectorRow Title="{DynamicResource NV.SequenceName}" IsEnabled="{Binding !TestMode}"><TextBox Text="{Binding IkName, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="{DynamicResource NV.Rig.IkName}"/></w:InspectorRow>
+                <w:InspectorRow Title="{DynamicResource NV.SequenceName}" IsVisible="{Binding !TestMode}"><TextBox Text="{Binding IkName, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="{DynamicResource NV.Rig.IkName}"/></w:InspectorRow>
                 <w:InspectorRow Title="{DynamicResource NV.Rig.Target}"><w:VectorEditor Compact="True" X="{Binding Target.X, Mode=OneWay}" Y="{Binding Target.Y, Mode=OneWay}" PreviewCommand="{Binding PreviewTargetCommand}" CancelCommand="{Binding CancelVectorCommand}" CommitCommand="{Binding IkPositionCommand}"/></w:InspectorRow>
-                <CheckBox Content="{DynamicResource NV.Rig.Reverse}" IsChecked="{Binding ReverseBend, Mode=TwoWay}" IsEnabled="{Binding !TestMode}"/>
+                <CheckBox Content="{DynamicResource NV.Rig.Reverse}" IsChecked="{Binding ReverseBend, Mode=TwoWay}" IsVisible="{Binding !TestMode}"/>
                 <w:InspectorRow Title="{DynamicResource NV.Rig.Weight}"><w:ScalarEditor Value="{Binding Blend}" Minimum="0" Maximum="1"/></w:InspectorRow>
-                <Button Content="{DynamicResource NV.Rig.RemoveIk}" Command="{Binding RemoveConstraintCommand}" IsEnabled="{Binding !TestMode}"/>
+                <Button Content="{DynamicResource NV.Rig.RemoveIk}" Command="{Binding RemoveConstraintCommand}" IsVisible="{Binding !TestMode}"/>
               </StackPanel>
             </StackPanel>
           </w:InspectorSection>
-          <w:InspectorSection Title="{DynamicResource NV.Rig.Slots}" IsExpanded="True" IsEnabled="{Binding !TestMode}">
+          <w:InspectorSection Name="SlotSection" Title="{DynamicResource NV.Rig.Slots}" IsVisible="{Binding ShowSlotFields}">
             <StackPanel Spacing="3">
               <w:InspectorRow Title="{DynamicResource NV.SequenceName}" IsEnabled="{Binding LayerEditable}" IsVisible="{Binding HasSlot}">
                 <TextBox Text="{Binding SlotName, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="{DynamicResource NV.Rig.SlotName}"/>
@@ -203,9 +238,19 @@
               </w:InspectorRow>
             </StackPanel>
           </w:InspectorSection>
+          <w:DeferredPanel Name="DiagnosticsPanel" Active="{Binding ShowDiagnostics}">
+            <DataTemplate x:DataType="r:RigEditorViewModel">
+              <w:InspectorSection Title="{DynamicResource NV.RigEditor.Diagnostics}" IsExpanded="True">
+                <StackPanel Spacing="3">
+                  <w:InspectorRow Title="{DynamicResource NV.RigEditor.Stretch}"><w:ScalarEditor Value="{Binding StretchLimit}" Minimum="1"/></w:InspectorRow>
+                  <TextBlock Text="{DynamicResource NV.RigEditor.Legend}" TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource WorkbenchMuted}"/>
+                </StackPanel>
+              </w:InspectorSection>
+            </DataTemplate>
+          </w:DeferredPanel>
         </StackPanel>
       </ScrollViewer>
     </Grid>
-    <TextBlock Grid.Row="2" Text="{Binding Status}" TextWrapping="Wrap" Foreground="{DynamicResource WorkbenchAccent}"/>
+    <TextBlock Grid.Row="2" Text="{Binding Status}" IsVisible="{Binding !!Status}" Margin="6,3" TextWrapping="Wrap" Foreground="{DynamicResource WorkbenchAccent}"/>
   </Grid>
 </UserControl>

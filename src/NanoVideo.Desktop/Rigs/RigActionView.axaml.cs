@@ -33,7 +33,13 @@ internal sealed partial class RigActionView : UserControl
         ZoomOut.Click += (_, _) => Sheet.Zoom(1 / 1.5);
         Fit.Click += (_, _) => Sheet.Fit();
         MotionRecord.IsCheckedChanged += (_, _) => Stop();
-        Sheet.AddHandler(PointerPressedEvent, (_, _) => Stop(), handledEventsToo: true);
+        Sheet.AddHandler(PointerPressedEvent, (_, e) =>
+        {
+            if (e.GetCurrentPoint(Sheet).Properties.IsLeftButtonPressed)
+            {
+                Stop();
+            }
+        }, handledEventsToo: true);
         Play.Click += (_, _) =>
         {
             if (timer.IsEnabled)

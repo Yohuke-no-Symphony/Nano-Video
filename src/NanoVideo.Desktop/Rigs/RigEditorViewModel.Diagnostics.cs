@@ -8,7 +8,6 @@ internal sealed partial class RigEditorViewModel
     public bool ShowInfluence { get; set => SetProperty(ref field, value); }
     public bool ShowDiagnostics { get; set => SetProperty(ref field, value); }
     public double StretchLimit { get; set => SetProperty(ref field, value); } = 1.5;
-    public bool SmoothBrush { get; set => SetProperty(ref field, value); }
     public bool Heatmap { get; set => SetProperty(ref field, value); } = true;
 
     public double ColumnCount

@@ -5,7 +5,6 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using AvaloniaEdit;
-using NanoVideo.Desktop.NodeEditor;
 using NanoVideo.Desktop.Source;
 
 namespace NanoVideo.Desktop.Workbench;
@@ -14,12 +13,9 @@ internal sealed class WorkbenchShortcuts
 {
     private readonly Dictionary<KeyGesture, WorkbenchCommand> actions = [];
     private readonly HashSet<(Window, Key)> pressed = [];
-    private GraphCanvas? pending;
-    private WorkbenchCommand? play;
 
     public void Configure(IEnumerable<WorkbenchCommand> commands, IReadOnlyDictionary<string, KeyGesture?> bindings)
     {
-        pending = null;
         actions.Clear();
         foreach (var command in commands)
         {
@@ -34,7 +30,6 @@ internal sealed class WorkbenchShortcuts
     {
         window.AddHandler(InputElement.KeyDownEvent, Down, RoutingStrategies.Tunnel, true);
         window.AddHandler(InputElement.KeyUpEvent, Up, RoutingStrategies.Tunnel, true);
-        window.AddHandler(InputElement.PointerPressedEvent, Pointer, RoutingStrategies.Tunnel, true);
         window.Deactivated += Deactivate;
         window.Closed += Closed;
     }
@@ -45,7 +40,6 @@ internal sealed class WorkbenchShortcuts
         Deactivate(sender, e);
         window.RemoveHandler(InputElement.KeyDownEvent, Down);
         window.RemoveHandler(InputElement.KeyUpEvent, Up);
-        window.RemoveHandler(InputElement.PointerPressedEvent, Pointer);
         window.Deactivated -= Deactivate;
         window.Closed -= Closed;
     }
@@ -53,10 +47,7 @@ internal sealed class WorkbenchShortcuts
     private void Deactivate(object? sender, EventArgs e)
     {
         pressed.RemoveWhere(pair => pair.Item1 == sender);
-        pending = null;
     }
-
-    private void Pointer(object? sender, PointerPressedEventArgs e) => pending = null;
 
     private void Down(object? sender, KeyEventArgs e)
     {
@@ -92,17 +83,6 @@ internal sealed class WorkbenchShortcuts
         {
             return;
         }
-        if (source is GraphCanvas graph && e.Key == Key.Space && e.KeyModifiers == KeyModifiers.None)
-        {
-            // The canvas owns key-down for panning. Only release without a pointer gesture starts playback.
-            if (!pressed.Add((window, e.Key)))
-            {
-                return;
-            }
-            pending = graph;
-            play = action;
-            return;
-        }
         pressed.Add((window, e.Key));
         e.Handled = true;
         Execute(action);
@@ -125,16 +105,6 @@ internal sealed class WorkbenchShortcuts
         var window = (Window)sender!;
         if (!pressed.Remove((window, e.Key)))
         {
-            return;
-        }
-        if (e.Key == Key.Space && window.FocusManager.GetFocusedElement() is GraphCanvas graph)
-        {
-            var trigger = ReferenceEquals(pending, graph);
-            pending = null;
-            if (trigger && play is not null && !HasPopup(window))
-            {
-                Execute(play);
-            }
             return;
         }
         e.Handled = true;

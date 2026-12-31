@@ -114,6 +114,66 @@ public sealed class RigEditingTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task WeightBrushButtonsChooseOneToolAndCanvasStrokesUseItWithoutModifiers()
+    {
+        await using var app = Open();
+        var studio = app.Studio;
+        studio.OpenRig(studio.Document.Resources.Single(r => r.Extension == ".nvrig"));
+        var vm = Assert.Single(studio.RigEditors).Value;
+        vm.Mode = 2;
+        vm.BrushRadius = 12;
+        vm.BrushStrength = .4;
+        var window = studio.Window;
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        var view = Assert.Single(window.GetVisualDescendants().OfType<RigEditorWindow>());
+        var canvas = view.FindControl<RigCanvas>("RigCanvas")!;
+        var tools = view.FindControl<DeferredPanel>("WeightsPanel")!.GetVisualDescendants().OfType<RadioButton>().ToArray();
+        Assert.Equal(3, tools.Length);
+        Assert.Equal("AddBrush", Assert.Single(tools, tool => tool.IsChecked == true).Name);
+
+        void Select(RigWeightBrush brush)
+        {
+            var button = Assert.Single(tools, tool => tool.Name == $"{brush}Brush");
+            button.BringIntoView();
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            var position = button.TranslatePoint(new Rect(button.Bounds.Size).Center, window)!.Value;
+            window.MouseDown(position, MouseButton.Left);
+            window.MouseUp(position, MouseButton.Left);
+            Assert.Equal(brush, vm.Brush);
+            Assert.Same(button, Assert.Single(tools, tool => tool.IsChecked == true));
+        }
+
+        double Stroke(RawInputModifiers modifiers = RawInputModifiers.None)
+        {
+            var start = canvas.TranslatePoint(new Rect(canvas.Bounds.Size).Center, window)!.Value;
+            var end = start + new Vector(1, 0);
+            window.MouseDown(start, MouseButton.Left, modifiers);
+            window.MouseMove(end, modifiers | RawInputModifiers.LeftMouseButton);
+            window.MouseUp(end, MouseButton.Left);
+            return vm.Weight;
+        }
+
+        var initial = vm.Draft;
+        Select(RigWeightBrush.Erase);
+        Select(RigWeightBrush.Erase);
+        Assert.False(vm.CanUndo);
+        Assert.Equal(0, Stroke(), 6);
+        vm.Undo();
+        Assert.Same(initial, vm.Draft);
+        Assert.False(vm.CanUndo);
+        Assert.Equal(.5, vm.Weight, 6);
+        Select(RigWeightBrush.Add);
+        Assert.Equal(1, Stroke(RawInputModifiers.Shift), 6);
+        Select(RigWeightBrush.Smooth);
+        var smoothed = Stroke();
+        Assert.InRange(smoothed, .51, .99);
+        vm.Undo();
+        Assert.Equal(1, vm.Weight, 6);
+    }
+
+    [AvaloniaFact]
     public async Task LockedInfluencesSurviveBrushAndSmoothingAndRotationToolPreservesLength()
     {
         await using var app = Open();
@@ -122,7 +182,7 @@ public sealed class RigEditingTests : IDisposable
         var vm = Assert.Single(studio.RigEditors).Value;
         vm.TransformTool = 2;
         var length = vm.Bone.Length;
-        vm.MoveHandle(new(55, 190), false, false);
+        vm.MoveHandle(new(55, 190), false);
         Assert.Equal(length, vm.Bone.Length);
         Assert.Equal(90, vm.Bone.Rotation);
         vm.Mode = 2;
@@ -130,12 +190,12 @@ public sealed class RigEditingTests : IDisposable
         double[] Weights() => vm.Slot!.Mesh.Vertices.Select(v => v.Weights.FirstOrDefault(w => w.BoneId == other).Weight).ToArray();
         var initial = Weights();
         vm.LockOthersCommand.Execute(null);
-        vm.Paint(new(45, 90), false);
-        vm.SmoothBrush = true;
-        vm.Paint(new(45, 90), false);
+        vm.Paint(new(45, 90));
+        vm.Brush = RigWeightBrush.Smooth;
+        vm.Paint(new(45, 90));
         Assert.Equal(initial, Weights());
         vm.ReleaseWeightsCommand.Execute(null);
-        vm.Paint(new(45, 90), false);
+        vm.Paint(new(45, 90));
         Assert.NotEqual(initial, Weights());
         Assert.All(vm.Slot!.Mesh.Vertices, v => Assert.Equal(1, v.Weights.Sum(w => w.Weight), 6));
         vm.Mode = 4;
@@ -289,8 +349,15 @@ public sealed class RigEditingTests : IDisposable
             window.UpdateLayout();
             var handles = view.FindControl<RigActionHandles>("MotionHandles")!;
             var ik = Assert.Single(vm.Binding!.Asset.Constraints);
-            var matrix = vm.ActionHandles(handles.Bounds.Size)!.Matrix;
-            Point At(Vector2 v) => handles.TranslatePoint(matrix.Transform(new(v.X, v.Y)), window)!.Value;
+            Point At(Vector2 v) => handles.TranslatePoint(vm.ActionHandles(handles.Bounds.Size)!.Matrix.Transform(new(v.X, v.Y)), window)!.Value;
+            var initial = At(ik.Target);
+            var moved = initial + new Vector(-32, 12);
+            window.MouseDown(initial, MouseButton.Middle);
+            window.MouseMove(moved);
+            window.MouseUp(moved, MouseButton.Middle);
+            Assert.Equal(moved, At(ik.Target));
+            Assert.Empty(vm.Draft.Animation!.Curves);
+            Assert.False(vm.CanUndo);
             var start = At(ik.Target);
             var end = At(new(211, 106));
             window.MouseDown(start, MouseButton.Left);
@@ -300,6 +367,8 @@ public sealed class RigEditingTests : IDisposable
             var channel = Assert.Single(vm.Draft.Animation!.Curves);
             Assert.Equal(RigChannels.Target(ik.Id), channel.Property);
             Assert.Equal(211, Assert.Single(channel.Keys).Vector.X, 4);
+            window.KeyPress(Key.Home, RawInputModifiers.None, PhysicalKey.Home, null);
+            Assert.Equal(initial, At(ik.Target));
             vm.PreviewTime = .4;
             vm.KeyY = 104;
             vm.Recording = false;
@@ -479,6 +548,15 @@ public sealed class RigEditingTests : IDisposable
                 window.MouseDown(target, MouseButton.Left);
                 window.MouseUp(target, MouseButton.Left);
                 Assert.Equal(.5 + .1 / 1.2, vm.PreviewTime, 5);
+                var before = vm.PreviewTime;
+                var pan = target + new Vector((sheet.Bounds.Width - sheet.HeaderWidth - 12) / 10, 0);
+                window.MouseDown(target, MouseButton.Middle);
+                window.MouseMove(pan);
+                window.MouseUp(pan, MouseButton.Middle);
+                Assert.Equal(before, vm.PreviewTime);
+                window.MouseDown(target, MouseButton.Left);
+                window.MouseUp(target, MouseButton.Left);
+                Assert.Equal(.5, vm.PreviewTime, 5);
             }
         }
         finally

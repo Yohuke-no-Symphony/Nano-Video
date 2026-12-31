@@ -298,14 +298,14 @@ internal sealed partial class RigEditorViewModel
         Update();
     }
 
-    public void Paint(Vector2 point, bool erase)
+    public void Paint(Vector2 point)
     {
         if (Slot is not { } slot || !CanEditWeights || BrushRadius <= 0)
         {
             return;
         }
         var frozen = LockedInfluences;
-        var smooth = SmoothBrush ? RigMeshTools.Smooth(slot.Mesh, frozen).Vertices : null;
+        var smooth = Brush == RigWeightBrush.Smooth ? RigMeshTools.Smooth(slot.Mesh, frozen).Vertices : null;
         var vertices = slot.Mesh.Vertices.ToArray();
         var changed = false;
         for (var i = 0; i < vertices.Length; i++)
@@ -315,10 +315,10 @@ internal sealed partial class RigEditorViewModel
             if (distance < BrushRadius)
             {
                 var previous = v.Weights.FirstOrDefault(w => w.BoneId == Bone.Id).Weight;
-                var delta = (erase ? -1 : 1) * BrushStrength * (1 - distance / BrushRadius);
+                var strength = BrushStrength * (1 - distance / BrushRadius);
                 vertices[i] = smooth is null
-                    ? RigMeshTools.Paint(v, Bone.Id, previous + delta, Draft.Bones, frozen)
-                    : SmoothPoint(v, smooth[i], Math.Abs(delta), frozen);
+                    ? RigMeshTools.Paint(v, Bone.Id, previous + (Brush == RigWeightBrush.Erase ? -strength : strength), Draft.Bones, frozen)
+                    : SmoothPoint(v, smooth[i], strength, frozen);
                 changed = true;
             }
         }
@@ -336,13 +336,13 @@ internal sealed partial class RigEditorViewModel
         }
         try
         {
-            if (InsertMode)
+            if (MeshTool == RigMeshTool.Insert)
             {
                 triangle.Clear();
                 SetMesh(RigMeshTools.Insert(slot.Mesh, point));
                 VertexIndex = slot.Mesh.Vertices.Length;
             }
-            else if (ConnectMode)
+            else if (MeshTool == RigMeshTool.Face)
             {
                 triangle.Add(vertex);
                 Status = string.Join(" → ", triangle);
@@ -360,11 +360,11 @@ internal sealed partial class RigEditorViewModel
         }
     }
 
-    public void MoveHandle(Vector2 position, bool pivot, bool erase)
+    public void MoveHandle(Vector2 position, bool pivot)
     {
         if (WeightMode)
         {
-            Paint(position, erase);
+            Paint(position);
         }
         else if (MeshMode)
         {
