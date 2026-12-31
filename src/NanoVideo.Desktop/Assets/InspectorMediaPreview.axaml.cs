@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
+using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using NanoVideo.Application.Projects;
@@ -14,8 +14,7 @@ namespace NanoVideo.Desktop.Assets;
 internal sealed partial class InspectorMediaPreview : UserControl
 {
     internal StackPanel Metadata { get; } = WorkbenchTemplates.FieldGroup(compact: true);
-    private CancellationTokenSource? request;
-    private SourcePlayer? source;
+    private SourcePreviewViewModel? source;
     private SourceScope? scope;
     private WriteableBitmap? bitmap;
     internal event Action<string, string?>? Failed;
@@ -25,42 +24,70 @@ internal sealed partial class InspectorMediaPreview : UserControl
         InitializeComponent();
         Name = "InspectorMediaPreview";
         Tag = asset.Id;
-        Height = asset.Kind is AssetKind.Image or AssetKind.Video ? 176 : 132;
-        AttachedToVisualTree += (_, _) => _ = LoadAsync(file, asset, mode);
-        DetachedFromVisualTree += (_, _) =>
+        Height = asset.Kind switch
         {
-            request?.Cancel();
-            request = null;
-            Frame.Source = null;
-            Frame.IsVisible = false;
-            ScopeHost.Content = null;
-            Status.IsVisible = false;
-            Metadata.Children.Clear();
-            bitmap?.Dispose();
-            bitmap = null;
-            scope?.Dispose();
-            scope = null;
-            source?.Dispose();
-            source = null;
+            AssetKind.Image => 176,
+            AssetKind.Video => 208,
+            _ => 164
         };
+        MediaPreviewTransport.DataContext = null;
+        _ = new InspectorVisibility(this, visible =>
+        {
+            if (!visible)
+            {
+                Release();
+            }
+            else if (source is null && bitmap is null && !Status.IsVisible)
+            {
+                _ = LoadAsync(file, asset, mode);
+            }
+        });
+        DetachedFromVisualTree += (_, _) => Metadata.Children.Clear();
+    }
+
+    private void Release()
+    {
+        if (MediaPreviewTransport.DataContext is InspectorMediaPlayback playback)
+        {
+            playback.Dispose();
+        }
+        MediaPreviewTransport.DataContext = null;
+        scope?.Dispose();
+        scope = null;
+        ScopeHost.Content = null;
+        source?.Dispose();
+        source = null;
+        ShowFrame(null);
+        Status.IsVisible = false;
     }
 
     private async Task LoadAsync(ProjectFile file, ProjectAsset asset, HardwareMode mode)
     {
-        using var pending = request = new();
-        SourcePlayer? player = null;
+        var current = source = new SourcePreviewViewModel();
+        current.FrameReady += ShowFrame;
+        current.Feedback += (_, _, message, stack) => Report(message, stack);
         try
         {
-            player = await SourcePlayer.OpenAsync(file, asset, mode, pending.Token);
-            pending.Token.ThrowIfCancellationRequested();
-            if (asset.Kind is AssetKind.Video or AssetKind.Image)
+            await current.OpenAsync(file, asset, mode);
+            if (source != current || current.Player is not { } player)
+            {
+                return;
+            }
+            Metadata.Children.Clear();
+            if (current.HasPicture)
             {
                 Metadata.Children.Add(new InspectorRow(UiLanguage.Resource("InspectorSize"), $"{player.Width} × {player.Height}"));
+                Status.IsVisible = bitmap is null;
             }
-            if (asset.Kind != AssetKind.Image)
+            if (current.IsImage)
             {
-                Metadata.Children.Add(new InspectorRow(UiLanguage.Resource("SequenceDuration"), VideoTime.FromSeconds(player.DurationSeconds).Format()));
+                // The view owns the copied still. Release the decoder and its source pixels immediately.
+                current.FrameReady -= ShowFrame;
+                current.Dispose();
+                source = null;
+                return;
             }
+            Metadata.Children.Add(new InspectorRow(UiLanguage.Resource("SequenceDuration"), current.Duration.Format()));
             if (player.HasAudio)
             {
                 Metadata.Children.Add(InspectorRow.Description(UiLanguage.Resource("AssetAudio")));
@@ -69,60 +96,66 @@ internal sealed partial class InspectorMediaPreview : UserControl
             {
                 Metadata.Children.Add(InspectorRow.Description(UiLanguage.Resource("InspectorMidiNotes", score.Notes.Length)));
             }
-            if (asset.Kind is AssetKind.Video or AssetKind.Image)
+            var playback = new InspectorMediaPlayback(current);
+            MediaPreviewTransport.DataContext = playback;
+            if (!current.HasPicture)
             {
-                var frame = await player.GetFrameAsync(0, pending.Token);
-                pending.Token.ThrowIfCancellationRequested();
-                if (frame is not null)
-                {
-                    bitmap = new(new(frame.Width, frame.Height), new(96, 96), PixelFormat.Bgra8888, AlphaFormat.Unpremul);
-                    using (var buffer = bitmap.Lock())
-                    {
-                        for (var y = 0; y < frame.Height; y++)
-                        {
-                            Marshal.Copy(frame.Bgra, y * frame.Width * 4, buffer.Address + y * buffer.RowBytes, frame.Width * 4);
-                        }
-                    }
-                    Frame.Source = bitmap;
-                    Frame.IsVisible = true;
-                }
-                else
-                {
-                    UiLanguage.Bind(Status, TextBlock.TextProperty, "InspectorNoPreview");
-                    Status.IsVisible = true;
-                }
+                var view = scope = new SourceScope();
+                view.Failed += message => Report(message, null);
+                view.SeekRequested += time => playback.Position = time;
+                view.RangeRequested += (start, end) => view.SetRange(start, end, false);
+                current.PlayheadChanged += () => view.SetPlayhead(current.Position, 0, current.Duration);
+                ScopeHost.Content = view;
+                view.Show(player);
+            }
+        }
+        catch (Exception error) when (error is not OutOfMemoryException)
+        {
+            Report(error.Message, error.StackTrace);
+        }
+
+        void Report(string message, string? stack)
+        {
+            if (source == current)
+            {
+                Status.IsVisible = true;
+                Failed?.Invoke(message, stack);
+            }
+        }
+    }
+
+    private void ShowFrame(VideoFrame? frame)
+    {
+        if (frame is null || bitmap?.PixelSize != new PixelSize(frame.Width, frame.Height))
+        {
+            Frame.Source = null;
+            Frame.IsVisible = false;
+            bitmap?.Dispose();
+            bitmap = null;
+        }
+        if (frame is null)
+        {
+            return;
+        }
+        bitmap ??= new(new(frame.Width, frame.Height), new(96, 96), PixelFormat.Bgra8888, AlphaFormat.Unpremul);
+        using (var buffer = bitmap.Lock())
+        {
+            var stride = frame.Width * 4;
+            if (buffer.RowBytes == stride)
+            {
+                Marshal.Copy(frame.Bgra, 0, buffer.Address, stride * frame.Height);
             }
             else
             {
-                scope = new SourceScope { IsHitTestVisible = false };
-                scope.Failed += message => Failed?.Invoke(message, null);
-                ScopeHost.Content = scope;
-                scope.Show(player);
-                source = player;
+                for (var y = 0; y < frame.Height; y++)
+                {
+                    Marshal.Copy(frame.Bgra, y * stride, buffer.Address + y * buffer.RowBytes, stride);
+                }
             }
         }
-        catch (OperationCanceledException) when (pending.IsCancellationRequested)
-        {
-        }
-        catch (Exception error)
-        {
-            if (request == pending)
-            {
-                Failed?.Invoke(error.Message, error.StackTrace);
-                UiLanguage.Bind(Status, TextBlock.TextProperty, "InspectorNoPreview");
-                Status.IsVisible = true;
-            }
-        }
-        finally
-        {
-            if (request == pending)
-            {
-                request = null;
-            }
-            if (player != source)
-            {
-                player?.Dispose();
-            }
-        }
+        Frame.Source = bitmap;
+        Frame.IsVisible = true;
+        Status.IsVisible = false;
+        Frame.InvalidateVisual();
     }
 }

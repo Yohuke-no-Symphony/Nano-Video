@@ -30,28 +30,54 @@ public sealed class EditableSubAssetTests : IDisposable
             ],
             Sequence = new() { Tracks = [new(Guid.NewGuid(), "Actor", TrackKind.Standard) { Clips = [clip] }] }
         };
-        var embedded = RigSubAssets.Embed(document, new HashSet<Guid> { rig, motion, pose });
-        return ProjectStore.Persist(new(Path.Combine(root.FullName, "Actor.nvproj"), embedded));
+        return ProjectStore.Persist(new(Path.Combine(root.FullName, "Actor.nvproj"), document));
     }
 
     [Fact]
-    public async Task MembersLiveOnlyInTheParentAndRemainUsableInSavedAndQueuedVersions()
+    public void LegacyOpenPreservesEmbeddedDataUntilACompleteSaveAndAvoidsNameCollisions()
+    {
+        var original = Create();
+        var owner = original.Document.Resources.Single(r => r.Id == rig);
+        var path = AssetDisk.Resolve(root.FullName, owner.Path);
+        var other = Guid.NewGuid();
+        var source = RigResources.Write(new RigAnimation(other, rig, 3, []));
+        var content = JsonSerializer.Deserialize<JsonElement>(source);
+        var items = JsonSerializer.Serialize(new[] { new { Id = other, Name = "idle.nvanim", Content = content } });
+        var raw = "{\"SubAssets\":" + items + ",\"Extra\":42," + owner.Source[1..];
+        File.WriteAllText(path, raw);
+        var collision = Path.Combine(root.FullName, "Assets/Hero/arm/Actions/idle.nvanim");
+        Directory.CreateDirectory(Path.GetDirectoryName(collision)!);
+        File.WriteAllText(collision, RigResources.Write(new RigAnimation(Guid.NewGuid(), rig, 1, [])));
+        var opened = ProjectStore.Open(original.Path);
+        var action = opened.Document.Resources.Single(r => r.Id == other);
+        Assert.NotEqual("idle.nvanim", action.Name);
+        Assert.Equal(raw, File.ReadAllText(path));
+        Assert.False(File.Exists(AssetDisk.Resolve(root.FullName, action.Path)));
+        var refreshed = AssetDatabase.Refresh(opened);
+        Assert.Equal(3, RigResources.Get<RigAnimation>(refreshed.Document, other).Duration);
+        File.AppendAllText(path, " ");
+        Assert.Throws<IOException>(() => ProjectStore.Persist(refreshed));
+        Assert.False(File.Exists(AssetDisk.Resolve(root.FullName, action.Path)));
+        File.WriteAllText(path, raw);
+        var saved = ProjectStore.Open(ProjectStore.Persist(refreshed).Path);
+        Assert.DoesNotContain("SubAssets", File.ReadAllText(path));
+        Assert.Contains("\"Extra\":42", File.ReadAllText(path));
+        Assert.Equal(source, saved.Document.Resources.Single(r => r.Id == other).Source);
+        Assert.True(File.Exists(AssetDisk.Resolve(root.FullName, action.Path) + ".meta"));
+    }
+
+    [Fact]
+    public async Task ActionsHaveIndependentMetadataAndRemainUsableInSavedAndQueuedVersions()
     {
         var file = ProjectStore.Open(Create().Path);
         var parent = file.Document.Resources.Single(r => r.Id == rig);
         var path = AssetDisk.Resolve(root.FullName, parent.Path);
         Assert.DoesNotContain("SubAssets", parent.Source);
-        Assert.Contains("SubAssets", File.ReadAllText(path));
-        Assert.Empty(root.GetFiles("*.nvanim*", SearchOption.AllDirectories));
-        Assert.DoesNotContain("rest.nv", File.ReadAllText(file.Path));
+        Assert.DoesNotContain("SubAssets", File.ReadAllText(path));
+        Assert.Equal(2, root.GetFiles("*.nvanim", SearchOption.AllDirectories).Length);
+        Assert.Equal(2, root.GetFiles("*.nvanim.meta", SearchOption.AllDirectories).Length);
         var reader = AssetDatabase.Open(file);
-        Assert.Equal(2, reader.GetSubAssets(rig).Length);
-        Assert.All(reader.GetSubAssets(rig), child =>
-        {
-            Assert.False(child.Missing);
-            Assert.Equal("Assets/Hero", child.Folder);
-            Assert.Equal(parent.Path, reader.GUIDToAssetPath(child.Id));
-        });
+        Assert.Empty(reader.GetSubAssets(rig));
         Assert.Equal(motion, reader.LoadAsset<RigAnimation>(motion)!.Id);
         Assert.True(RigResources.IsPose(file.Document.Resources.Single(r => r.Id == pose)));
         Assert.False(TimelineFiles.HasExternalChanges(file));
@@ -74,21 +100,24 @@ public sealed class EditableSubAssetTests : IDisposable
         File.Move(original, moved);
         File.Move(original + ".meta", moved + ".meta");
         var refreshed = AssetDatabase.Refresh(file);
-        Assert.All(refreshed.Document.Resources, r => Assert.Equal("Assets/renamed.nvrig", r.PhysicalPath));
+        Assert.Equal("Assets/renamed.nvrig", refreshed.Document.Resources.Single(r => r.Id == rig).Path);
+        var unchanged = File.ReadAllBytes(moved);
+        var action = AssetDisk.Resolve(root.FullName, refreshed.Document.Resources.Single(r => r.Id == motion).Path);
         var changed = ChangeMotion(refreshed, 3);
         var saved = ProjectStore.Persist(changed);
         var reopened = ProjectStore.Open(saved.Path);
         Assert.Equal(3, RigResources.Get<RigAnimation>(reopened.Document, motion).Duration);
         Assert.Equal(pose, RigResources.Get<RigPose>(reopened.Document, pose).Id);
         var edited = ChangeMotion(reopened, 4);
-        File.AppendAllText(moved, " ");
+        Assert.Equal(unchanged, File.ReadAllBytes(moved));
+        File.AppendAllText(action, " ");
         Assert.Throws<IOException>(() => AssetDatabase.SaveResources(edited));
         Assert.Throws<IOException>(() => AssetDatabase.Refresh(edited));
         Assert.Equal(3, RigResources.Get<RigAnimation>(AssetDatabase.Refresh(reopened).Document, motion).Duration);
     }
 
     [Fact]
-    public void SharingAMaskMovesItToTheRigAndReleasingItReturnsItToTheRemainingController()
+    public void SharingAndReleasingAMaskDoesNotMoveItsFile()
     {
         var file = Create();
         var mask = new RigMask(Guid.NewGuid(), rig);
@@ -101,19 +130,19 @@ public sealed class EditableSubAssetTests : IDisposable
             return new(id, $"Assets/{id:N}.nvcontroller", RigResources.Write(new RigAnimator(id, rig, 2, [layer])));
         }
         var owner = Controller(first, mask.Id);
-        var member = SubAssetStorage.Attach(owner, new(mask.Id, "Arm.nvasset", RigResources.Write(mask)));
+        var member = new ProjectResource(mask.Id, "Assets/Hero/Masks/Arm.nvasset", RigResources.Write(mask));
         var shared = file.Document with { Resources = [.. file.Document.Resources, owner, member, Controller(second, mask.Id)] };
-        file = ProjectStore.Persist(file with { Document = RigSubAssets.UpdateMaskOwners(shared, second) });
+        file = ProjectStore.Persist(file with { Document = shared });
         var loaded = ProjectStore.Open(file.Path);
-        Assert.Equal(rig, loaded.Document.Resources.Single(r => r.Id == mask.Id).SubAsset?.ParentId);
+        Assert.Equal(member.Path, loaded.Document.Resources.Single(r => r.Id == mask.Id).Path);
         var released = loaded.Document with
         {
             Resources = loaded.Document.Resources.Select(r => r.Id == first
                 ? r with { Source = Controller(first, null).Source } : r).ToArray()
         };
-        var saved = AssetDatabase.SaveResources(loaded with { Document = RigSubAssets.UpdateMaskOwners(released, first) });
+        var saved = AssetDatabase.SaveResources(loaded with { Document = released });
         var refreshed = AssetDatabase.Refresh(loaded);
-        Assert.Equal(second, refreshed.Document.Resources.Single(r => r.Id == mask.Id).SubAsset?.ParentId);
+        Assert.Equal(member.Path, refreshed.Document.Resources.Single(r => r.Id == mask.Id).Path);
         Assert.Equal(mask.Id, RigResources.Get<RigMask>(ProjectStore.Open(saved.Path).Document, mask.Id).Id);
     }
 

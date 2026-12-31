@@ -20,7 +20,7 @@ internal sealed record SourceViewState(SourceSelection Selection, VideoTime Posi
         return Path.Combine(directory, "SourceViews", key, $"{assetId:N}.json");
     }
 
-    public static SourceViewState Read(string path, SourcePlayer source)
+    public static SourceViewState Read(string? path, SourcePlayer source)
     {
         var duration = source.DurationSeconds;
         if (File.Exists(path))

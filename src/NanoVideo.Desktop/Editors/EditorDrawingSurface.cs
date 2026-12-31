@@ -17,6 +17,7 @@ internal sealed class EditorDrawingSurface : Control, IDisposable
     private IReadOnlyList<EditorDrawing> drawing = [];
     private AssetReader? assets;
     private IPointer? pointer;
+    private string? button;
     private Point last;
 
     public EditorDrawingSurface()
@@ -52,6 +53,12 @@ internal sealed class EditorDrawingSurface : Control, IDisposable
             Focus();
             pointer = e.Pointer;
             pointer.Capture(this);
+            if (PreviewTransform.HasValue)
+            {
+                var properties = e.GetCurrentPoint(this).Properties;
+                button = properties.IsLeftButtonPressed ? "Left" : properties.IsRightButtonPressed ? "Right" :
+                    properties.IsXButton1Pressed ? "XButton1" : properties.IsXButton2Pressed ? "XButton2" : null;
+            }
             last = e.GetPosition(this);
             Send("down", e.KeyModifiers);
             e.Handled = true;
@@ -73,6 +80,7 @@ internal sealed class EditorDrawingSurface : Control, IDisposable
                 pointer = null;
                 e.Pointer.Capture(null);
                 Send("up", e.KeyModifiers);
+                button = null;
                 InvalidateVisual();
                 e.Handled = true;
             }
@@ -98,11 +106,13 @@ internal sealed class EditorDrawingSurface : Control, IDisposable
     }
 
     internal Action<EditorWindowEvent>? Input { get; set; }
+    internal Matrix? PreviewTransform { get; set; }
 
     private void Send(string kind, KeyModifiers modifiers = default, string key = "", double delta = 0, Guid? asset = null)
     {
-        Input?.Invoke(new(kind, X: last.X / Math.Max(1, Bounds.Width) * 1000, Y: last.Y, Key: key,
-            Delta: delta, Modifiers: modifiers.ToString(), AssetId: asset));
+        var point = PreviewTransform?.Invert().Transform(last) ?? last;
+        Input?.Invoke(new(kind, X: point.X / Math.Max(1, Bounds.Width) * 1000, Y: point.Y, Key: key,
+            Delta: delta, Modifiers: modifiers.ToString(), AssetId: asset) { Button = button });
     }
 
     internal void Cancel()
@@ -112,18 +122,19 @@ internal sealed class EditorDrawingSurface : Control, IDisposable
             pointer = null;
             previous.Capture(null);
             Send("cancel");
+            button = null;
             InvalidateVisual();
         }
     }
 
-    public void Present(EditorWidget widget, AssetReader? reader)
+    public void Present(EditorWidget widget, AssetReader? reader, bool stretch = false)
     {
         if (!ReferenceEquals(reader, assets))
         {
             ReleaseImages();
             assets = reader;
         }
-        Height = widget.Number;
+        Height = stretch ? double.NaN : widget.Number;
         var commands = widget.Drawing!;
         var needed = commands.Select(item => item.AssetId).OfType<Guid>().ToHashSet();
         foreach (var id in needed.Where(id => !images.ContainsKey(id)))
@@ -146,9 +157,26 @@ internal sealed class EditorDrawingSurface : Control, IDisposable
 
     public override void Render(DrawingContext context)
     {
-        var scale = Bounds.Width / 1000;
         var palette = new WorkbenchPalette(this);
         context.FillRectangle(Brushes.Transparent, new Rect(Bounds.Size));
+        if (PreviewTransform is { } transform)
+        {
+            using var viewport = context.PushTransform(transform);
+            DrawCommands(context, palette);
+        }
+        else
+        {
+            DrawCommands(context, palette);
+        }
+        if (pointer is not null)
+        {
+            context.DrawLine(new Pen(palette.Text, .5), new(last.X, 0), new(last.X, Bounds.Height));
+        }
+    }
+
+    private void DrawCommands(DrawingContext context, WorkbenchPalette palette)
+    {
+        var scale = Bounds.Width / 1000;
         foreach (var command in drawing)
         {
             var start = new Point(command.X * scale, command.Y);
@@ -179,10 +207,6 @@ internal sealed class EditorDrawingSurface : Control, IDisposable
                     break;
             }
         }
-        if (pointer is not null)
-        {
-            context.DrawLine(new Pen(palette.Text, .5), new(last.X, 0), new(last.X, Bounds.Height));
-        }
     }
 
     private void ReleaseImages()
@@ -199,5 +223,8 @@ internal sealed class EditorDrawingSurface : Control, IDisposable
         Input = null;
         Cancel();
         ReleaseImages();
+        assets = null;
+        drawing = [];
+        InvalidateVisual();
     }
 }

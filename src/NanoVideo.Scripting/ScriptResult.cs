@@ -15,6 +15,9 @@ public sealed record ScriptResult(double? Value, DrawCommand[] Commands, ScriptD
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public EditorWindowFrame? Window { get; init; }
 
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public InspectorPreviewFrame? Preview { get; init; }
+
     public EditorAction[] EditorActions { get; init; } = [];
     public bool Success => !Diagnostics.Any(item => item.IsError);
     public string? Compilation { get; init; }

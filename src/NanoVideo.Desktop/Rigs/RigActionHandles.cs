@@ -48,7 +48,7 @@ internal sealed class RigActionHandles : Control
         foreach (var (id, joint) in handles.Frame.Joints)
         {
             var screen = handles.Matrix.Transform(new Point(joint.Origin.X, joint.Origin.Y));
-            context.DrawEllipse(model?.Channel == RigChannels.Position(id) ? TimelinePaint.Accent : TimelinePaint.Neutral,
+            context.DrawEllipse(model?.PreviewChannel == RigChannels.Position(id) ? TimelinePaint.Accent : TimelinePaint.Neutral,
                 TimelinePaint.Edge, screen, 4, 4);
         }
     }
@@ -60,14 +60,14 @@ internal sealed class RigActionHandles : Control
         {
             return;
         }
-        channel = handles.Hit(e.GetPosition(this), vm.Channel, includeOrigins: true,
+        channel = handles.Hit(e.GetPosition(this), vm.PreviewChannel, includeOrigins: true,
             preferOrigins: e.KeyModifiers.HasFlag(KeyModifiers.Shift));
-        if (channel is null)
+        if (channel is null || vm.SourceChannel(channel) is not { } sourceChannel)
         {
             return;
         }
         Focus();
-        vm.SelectChannel(channel);
+        vm.SelectChannel(sourceChannel);
         vm.BeginPoseEdit();
         origin = handles;
         pointer = e.Pointer;
@@ -79,6 +79,11 @@ internal sealed class RigActionHandles : Control
     {
         if (pointer != e.Pointer || origin is null || channel is null || model is not { } vm)
         {
+            return;
+        }
+        if (Handles?.Playback != origin.Playback || vm.PreviewChannel != channel)
+        {
+            e.Pointer.Capture(null);
             return;
         }
         var value = origin.Drag(channel, e.GetPosition(this));
@@ -100,10 +105,11 @@ internal sealed class RigActionHandles : Control
     {
         if (pointer == e.Pointer)
         {
+            var cancel = Handles?.Playback != origin?.Playback || model?.PreviewChannel != channel;
             pointer = null;
             origin = null;
             e.Pointer.Capture(null);
-            model?.FinishPoseEdit(false);
+            model?.FinishPoseEdit(cancel);
             e.Handled = true;
         }
     }

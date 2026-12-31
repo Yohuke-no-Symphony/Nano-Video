@@ -99,7 +99,9 @@ internal sealed partial class SourcePreviewViewModel
         }
     }
 
-    public async Task PlayAsync(bool selectionOnly = false)
+    public Task PlayAsync(bool selectionOnly = false) => PlayCoreAsync(selectionOnly, default);
+
+    internal async Task PlayCoreAsync(bool selectionOnly, CancellationToken cancellationToken)
     {
         if (Player is not { } current || session is null || Selection is not { } range)
         {
@@ -120,7 +122,9 @@ internal sealed partial class SourcePreviewViewModel
         VideoTime end = selectionOnly ? range.Out : Duration;
         playSelection = selectionOnly;
         Error = "";
-        var token = session.Token;
+        using var request = cancellationToken.CanBeCanceled
+            ? CancellationTokenSource.CreateLinkedTokenSource(session.Token, cancellationToken) : null;
+        var token = request?.Token ?? session.Token;
         try
         {
             await current.PlayAsync(start, end, Muted, token);

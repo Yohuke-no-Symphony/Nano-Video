@@ -149,15 +149,7 @@ internal sealed partial class RigActionTimeline : TemplatedControl
                 TimelinePaint.Label(context, vm.ChannelLabel, 8, RULER + RowHeight / 2, Header - 10, Foreground);
             }
             using var tracks = context.PushClip(new Rect(Header, RULER, Bounds.Width - Header, Bounds.Height - RULER));
-            foreach (var (key, point, axis) in markers)
-            {
-                var selected = vm.SelectedKeys.Contains(key);
-                var position = selected ? point + new Point(shiftX, axis == dragAxis ? shiftY : 0) : point;
-                using var turn = context.PushTransform(Matrix.CreateRotation(Math.PI / 4) * Matrix.CreateTranslation(position));
-                var radius = selected ? 4.5 : 3.5;
-                context.DrawRectangle(selected ? Accent : Foreground, selected ? new Pen(Foreground) : null,
-                    new Rect(-radius, -radius, radius * 2, radius * 2));
-            }
+            DrawMarkers(context, vm.SelectedKeys);
             if (marquee is { } rect)
             {
                 using (context.PushOpacity(.16))
@@ -171,6 +163,54 @@ internal sealed partial class RigActionTimeline : TemplatedControl
         if (positionX >= Header)
         {
             context.DrawLine(TimelinePaint.Playhead, new(positionX, 0), new(positionX, Bounds.Height));
+        }
+    }
+
+    private void DrawMarkers(DrawingContext context, IReadOnlySet<RigActionKey> selection)
+    {
+        // Keep the original points for hit testing, marquee selection and dragging. Only combine ink.
+        var outline = new Pen(Foreground);
+        for (var start = 0; start < markers.Count;)
+        {
+            var (key, point, axis) = markers[start];
+            var selected = selection.Contains(key);
+            var offset = selected ? new Point(shiftX, axis == dragAxis ? shiftY : 0) : default;
+            var end = start + 1;
+            while (end < markers.Count)
+            {
+                var next = markers[end];
+                var gap = next.Point - markers[end - 1].Point;
+                if (next.Axis != axis || next.Key.Property != key.Property || gap.X >= 11 ||
+                    Math.Abs(gap.Y) >= 8 || selection.Contains(next.Key) != selected)
+                {
+                    break;
+                }
+                end++;
+            }
+            if (end == start + 1)
+            {
+                using var turn = context.PushTransform(Matrix.CreateRotation(Math.PI / 4) * Matrix.CreateTranslation(point + offset));
+                var radius = selected ? 4.5 : 3.5;
+                context.DrawRectangle(selected ? Accent : Foreground, selected ? outline : null,
+                    new Rect(-radius, -radius, radius * 2, radius * 2));
+            }
+            else
+            {
+                using var opacity = context.PushOpacity(selected ? .95 : .55);
+                for (var i = start; i < end;)
+                {
+                    var at = markers[i].Point;
+                    var first = i++;
+                    while (i < end && markers[i].Point.X - at.X < 6 && Math.Abs(markers[i].Point.Y - at.Y) < 4)
+                    {
+                        i++;
+                    }
+                    var height = (selected ? 6 : 3) + Math.Min(4, Math.Log2(i - first));
+                    context.DrawRectangle(selected ? Accent : Foreground, null,
+                        new(at.X + offset.X - 1.5, at.Y + offset.Y - height / 2, 3, height));
+                }
+            }
+            start = end;
         }
     }
 

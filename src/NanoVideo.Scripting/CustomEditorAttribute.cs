@@ -2,7 +2,7 @@ using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Scripting;
 
-/// <summary>Marks the editor for a component type. The compiler reads declarations without running project code in the editor process.</summary>
+/// <summary>Marks the editor for a component or asset type. The compiler reads declarations without running project code in the editor process.</summary>
 [AttributeUsage(AttributeTargets.Class, Inherited = false)]
 public sealed class CustomEditorAttribute(Type inspectedType, bool editorForChildClasses = false) : Attribute
 {

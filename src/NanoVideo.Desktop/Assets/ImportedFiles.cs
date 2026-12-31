@@ -74,6 +74,32 @@ internal sealed class ImportedFiles
         PreserveOriginals(file, [path], transaction);
     }
 
+    // The originals still go to the system trash. Keep independent copies for project undo.
+    internal void RetainDeleted(ProjectFile file, IEnumerable<ProjectResource> resources, AssetFileEdit transaction)
+    {
+        foreach (var resource in resources)
+        {
+            var original = AssetDisk.Resolve(file.DirectoryPath, resource.Path);
+            foreach (var path in new[] { original, original + ".meta" })
+            {
+                var stored = StoredPath(file.DirectoryPath, path, previous: true);
+                AssetDisk.CheckPath(file.DirectoryPath, stored);
+                Directory.CreateDirectory(Path.GetDirectoryName(stored)!);
+                transaction.CopyFile(path, stored);
+                var digest = Digest(stored);
+                if (path == original && Convert.ToHexString(digest) != resource.Revision)
+                {
+                    throw new IOException(UiLanguage.Format("ProjectFileExternalChanges", resource.Path));
+                }
+                originalDigests.Add(path, digest);
+                replaced.Add(path, ReadStamp(stored));
+            }
+        }
+    }
+
+    private string StoredPath(string directory, string path, bool previous) =>
+        Path.Combine(backup, previous ? "previous" : "next", Path.GetRelativePath(directory, path));
+
     internal void PreserveOriginals(ProjectFile file, IEnumerable<string> paths, AssetFileEdit transaction,
         IReadOnlyDictionary<string, string>? reviewed = null)
     {
@@ -97,7 +123,7 @@ internal sealed class ImportedFiles
     {
         foreach (var (path, expected) in changes)
         {
-            var stored = Path.Combine(backup, changes == replaced ? "previous" : "next", Path.GetRelativePath(directory, path));
+            var stored = StoredPath(directory, path, changes == replaced);
             var (source, destination) = store ? (path, stored) : (stored, path);
             AssetDisk.CheckPath(directory, source);
             AssetDisk.CheckPath(directory, destination);

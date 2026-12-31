@@ -1,5 +1,6 @@
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
+using NanoVideo.Core.Assets;
 using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Scripting;
@@ -9,6 +10,9 @@ public sealed partial class ProjectScripts
     private readonly List<InspectorRegistration> registrations = [];
 
     public InspectorCatalog Inspectors { get; private set; } = new([]);
+
+    /// <summary>Resolves the editor that can draw a preview for this asset without loading project code.</summary>
+    public InspectorRegistration? PreviewFor(AssetInfo asset) => Artifact.Build.PreviewFor(asset);
 
     private void RegisterInspector(ScriptAsset asset, SyntaxTree tree, ClassDeclarationSyntax declaration,
         INamedTypeSymbol symbol, AttributeData attribute)
@@ -101,7 +105,8 @@ public sealed partial class ProjectScripts
         registrations.Add(new(asset.Id, symbol.ToDisplayString(), target, drawer, field, inherit, attributeType)
         {
             View = attribute.NamedArguments.FirstOrDefault(pair => pair.Key == "View").Value.Value as string,
-            Executable = executable
+            Executable = executable,
+            Preview = !drawer && symbol.AllInterfaces.Any(ScriptCompilation.Matches<IInspectorPreview>)
         });
     }
 }

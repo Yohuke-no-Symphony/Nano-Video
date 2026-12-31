@@ -6,4 +6,5 @@ public sealed record InspectorRegistration(Guid SourceId, string Editor, string 
 {
     public string? View { get; init; }
     public bool Executable { get; init; }
+    public bool Preview { get; init; }
 }

@@ -12,9 +12,17 @@
     <Grid RowDefinitions="3*,Auto,2*" ClipToBounds="True">
       <Grid Name="Split" ColumnDefinitions="1.1*,Auto,2.5*,Auto,1.5*">
         <Grid Name="Channels" RowDefinitions="Auto,*" Margin="4">
-          <TextBlock Text="{DynamicResource NV.Rig.Channel}" FontWeight="SemiBold" Margin="4,3"/>
+          <TextBox Name="ChannelSearch" Text="{Binding ChannelFilter, Mode=TwoWay}" Margin="0,0,0,3"
+                   PlaceholderText="{DynamicResource NV.RigAction.SearchChannels}"
+                   AutomationProperties.Name="{DynamicResource NV.RigAction.SearchChannels}">
+            <TextBox.KeyBindings>
+              <KeyBinding Gesture="Up" Command="{Binding PreviousChannelCommand}"/>
+              <KeyBinding Gesture="Down" Command="{Binding NextChannelCommand}"/>
+              <KeyBinding Gesture="Escape" Command="{Binding ClearChannelFilterCommand}"/>
+            </TextBox.KeyBindings>
+          </TextBox>
           <Grid Grid.Row="1" Name="ChannelPort">
-            <ListBox Name="MotionChannels" ItemsSource="{Binding ChannelNames}" SelectedIndex="{Binding ChannelIndex, Mode=TwoWay}"
+            <ListBox Name="MotionChannels" ItemsSource="{Binding VisibleChannels}" SelectedIndex="{Binding VisibleChannelIndex, Mode=TwoWay}"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled">
               <ListBox.Styles>
                 <Style Selector="ListBoxItem">
@@ -36,12 +44,14 @@
           </Grid>
         </Grid>
         <w:WorkbenchSplitter Name="ChannelDivider" Grid.Column="1" ResizeDirection="Columns"/>
-        <Grid Name="Preview" Grid.Column="2" RowDefinitions="Auto,*">
-          <Grid ColumnDefinitions="*,Auto" Margin="5,0">
-            <TextBlock Text="{Binding DraftName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+        <Grid Name="Preview" Grid.Column="2" RowDefinitions="Auto,Auto,*">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6" Margin="5,0">
+            <r:RigPreviewTarget Name="ActionPreviewTarget"/>
             <CheckBox Grid.Column="1" Content="{DynamicResource NV.Rig.Bone}" IsChecked="{Binding Skeleton, Mode=TwoWay}"/>
           </Grid>
-          <r:RigAnimatorPreview Grid.Row="1" Name="MotionPreview" ToolTip.Tip="{DynamicResource NV.Rig.CanvasHelp}">
+          <TextBlock Grid.Row="1" Margin="6,2" Text="{Binding PreviewWarning}" IsVisible="{Binding HasPreviewWarning}"
+                     ToolTip.Tip="{Binding PreviewWarning}" TextTrimming="CharacterEllipsis"/>
+          <r:RigAnimatorPreview Grid.Row="2" Name="MotionPreview" ToolTip.Tip="{DynamicResource NV.Rig.CanvasHelp}">
             <r:RigActionHandles Name="MotionHandles" IsVisible="{Binding Recording}"/>
           </r:RigAnimatorPreview>
         </Grid>
@@ -91,7 +101,7 @@
       <w:WorkbenchSplitter Grid.Row="1" ResizeDirection="Rows"/>
       <Grid Grid.Row="2" RowDefinitions="Auto,*">
         <Border Background="{DynamicResource WorkbenchSurface}" Padding="4,2">
-          <WrapPanel ItemSpacing="8" LineSpacing="4">
+          <WrapPanel Name="Toolbar" ItemSpacing="8" LineSpacing="4">
             <StackPanel Name="RecordTools" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
               <ToggleButton Classes="rigTool" Name="MotionRecord" Content="{DynamicResource NV.RigAction.Record}" IsChecked="{Binding Recording, Mode=TwoWay}"/>
             </StackPanel>
@@ -122,6 +132,15 @@
               <Button Classes="tool" Name="ZoomIn" ToolTip.Tip="{DynamicResource NV.ZoomTimeline}" AutomationProperties.Name="{DynamicResource NV.ZoomTimeline}"><w:WorkbenchIcon Kind="ZoomIn"/></Button>
               <Button Classes="tool" Name="Fit" ToolTip.Tip="{DynamicResource NV.FitTimeline}" AutomationProperties.Name="{DynamicResource NV.FitTimeline}"><w:WorkbenchIcon Kind="Fit"/></Button>
             </StackPanel>
+            <Button Name="MoreTools" IsVisible="False" Classes="tool" ToolTip.Tip="{DynamicResource NV.RigAction.Tools}"
+                    AutomationProperties.Name="{DynamicResource NV.RigAction.Tools}">
+              <w:WorkbenchIcon Kind="More"/>
+              <Button.Flyout>
+                <Flyout>
+                  <StackPanel Name="OverflowTools" Spacing="6"/>
+                </Flyout>
+              </Button.Flyout>
+            </Button>
           </WrapPanel>
         </Border>
         <r:RigActionTimeline Name="Sheet" Grid.Row="1" HeaderWidth="{Binding #ChannelDivider.Bounds.Center.X}"

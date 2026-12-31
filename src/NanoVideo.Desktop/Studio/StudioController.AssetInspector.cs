@@ -167,25 +167,7 @@ internal sealed partial class StudioController
         }
         if (InspectDataAsset(row))
         {
-            if (row.Asset is { } score && File is { } project)
-            {
-                ShowMediaPreview(project, score);
-            }
             return;
-        }
-        void ShowMediaPreview(ProjectFile project, ProjectAsset asset)
-        {
-            var preview = new InspectorMediaPreview(project, asset, host.Settings.PreviewDecodeMode);
-            var session = ProjectId;
-            preview.Failed += (message, stack) =>
-            {
-                if (session == ProjectId && !closing)
-                {
-                    LogEditorMessage("Error", "Preview", message, asset.Id, path: asset.Path, stack: stack);
-                }
-            };
-            properties.Children.Add(preview.Metadata);
-            (buildingInspector?.Tool ?? MainInspector).ShowPreview(preview);
         }
         if (row.Resource is { Extension: ".asmdef" or ".asmref" } assembly)
         {
@@ -206,17 +188,12 @@ internal sealed partial class StudioController
         {
             properties.Children.Add(InspectorRow.Description(row.Warning));
         }
-        if (row.Asset is { } media && File is { } file)
+        if (row.Asset is { } media)
         {
             if (!row.ReadOnly)
             {
                 properties.Children.Add(MediaImportInspector([media]));
             }
-            ShowMediaPreview(file, media);
-        }
-        else if (row.Type == "Font")
-        {
-            (buildingInspector?.Tool ?? MainInspector).ShowPreview(StyleSample(new() { FontAssetId = row.Id }));
         }
         else if (row.Timeline && TimelineFiles.Capture(Document).Timelines.FirstOrDefault(t => t.Id == row.Id) is { } timeline)
         {

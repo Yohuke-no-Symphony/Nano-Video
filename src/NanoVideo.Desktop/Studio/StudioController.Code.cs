@@ -34,6 +34,7 @@ internal sealed partial class StudioController
         Window.Closed += (_, _) =>
         {
             compiling?.Cancel();
+            previewCheckpoints.Clear();
             ReleaseInspectorWorker();
         };
         Window.SetPanel(WorkbenchPanel.Code, code);
@@ -50,6 +51,7 @@ internal sealed partial class StudioController
             compiling?.Cancel();
             compilingInputs = null;
             currentVersion = workingVersion = null;
+            previewCheckpoints.Clear();
             previewFailure = null;
             componentSections.Clear();
             trust.Open(host.DirectoryPath, File!.Path);
@@ -122,6 +124,10 @@ internal sealed partial class StudioController
             }
         }
         code.Project = currentVersion?.EditorBuild;
+        if (!trust.IsTrusted || currentVersion is null)
+        {
+            previewCheckpoints.Clear();
+        }
         if (inspectorBuild != InspectorVersion?.AvailableEditors.CacheKey)
         {
             ReleaseInspectorWorker();
@@ -247,7 +253,10 @@ internal sealed partial class StudioController
         }
         StopEditorWindows();
         trust.Grant(result == 3);
+        previewCheckpoints.Clear();
         RefreshCode();
+        InspectSelection();
+        RefreshPinnedInspectors();
         RefreshEditorWindows();
         ScheduleImports();
         await ReloadAsync();

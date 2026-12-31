@@ -347,6 +347,10 @@ internal sealed partial class StudioController
             {
                 InspectAsset(item);
             }
+            if (!item.Missing && !item.IsFolder && File is { } file)
+            {
+                ShowAssetPreview(pin?.Tool ?? MainInspector, file, item);
+            }
         }
         catch (Exception ex) when (ex is JsonException or InvalidDataException or IOException or ArgumentException)
         {

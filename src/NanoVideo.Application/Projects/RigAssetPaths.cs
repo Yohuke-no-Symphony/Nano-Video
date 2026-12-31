@@ -1,4 +1,6 @@
+using System.Text.Unicode;
 using NanoVideo.Core.Projects;
+using NanoVideo.Localization;
 
 namespace NanoVideo.Application.Projects;
 
@@ -61,14 +63,24 @@ public static class RigAssetPaths
         {
             path += "/" + name;
         }
-        var category = extension switch
+        var key = extension switch
         {
-            ".nvanim" => chinese ? "动作" : "Actions",
-            ".nvasset" => chinese ? "遮罩" : "Masks",
+            ".nvanim" => "RigFolder.Actions",
+            ".nvasset" => "RigFolder.Masks",
             _ => throw AssetMetadata.Invalid(extension)
         };
+        // Folder names are part of the project, independent of the current editor language.
+        var language = chinese ? "zh-CN" : "en-US";
+        var category = LanguageCatalog.Packs.Single(pack => pack.LanguageID == language).Strings[key];
         return $"{path}/{category}";
     }
 
-    private static bool HasHan(string text) => text.Any(c => c is >= '\u3400' and <= '\u9fff');
+    private static bool HasHan(string text)
+    {
+        return text.Any(c => Contains(UnicodeRanges.CjkUnifiedIdeographs, c) ||
+                             Contains(UnicodeRanges.CjkUnifiedIdeographsExtensionA, c));
+
+        static bool Contains(UnicodeRange range, char c) =>
+            c >= range.FirstCodePoint && c < range.FirstCodePoint + range.Length;
+    }
 }

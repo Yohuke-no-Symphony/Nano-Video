@@ -443,7 +443,7 @@ public sealed class RigAnimatorTests : IDisposable
         await studio.ResourceCommandAsync("NewRigAnimator", null);
         var controller = Assert.Single(studio.MotionEditors).Value;
         var animationId = controller.State!.AnimationId;
-        await studio.ResourceCommandAsync("Open", animationId);
+        await studio.ResourceCommandAsync("PreviewMotion", animationId);
         var rig = Assert.Single(studio.RigEditors).Value;
         var rigBinding = Assert.IsType<RigBinding>(rig.Binding);
         var controllerBinding = Assert.IsType<RigBinding>(controller.Binding);

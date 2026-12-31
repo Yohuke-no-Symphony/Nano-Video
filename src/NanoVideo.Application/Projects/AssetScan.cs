@@ -165,7 +165,17 @@ internal sealed class AssetScan
             scanned.Add(resource.Id);
             resources[resource.Id] = resource with { Source = ScriptFiles.utf8.GetString(bytes), Missing = false };
         }
-        return Finish(opening, reloadDocuments);
+        if (file.PendingRigFiles is { } pending)
+        {
+            foreach (var id in pending.Keys)
+            {
+                if (resources.TryGetValue(id, out var current) && current.Revision is null)
+                {
+                    scanned.Add(id);
+                }
+            }
+        }
+        return LegacyRigAssets.Expand(Finish(opening, reloadDocuments));
     }
 
     private T ReadDocument<T>(string relative, string path, Dictionary<Guid, T> current, Func<T, Guid> key,

@@ -5,6 +5,8 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using AvaloniaEdit;
+using NanoVideo.Desktop.Editors;
+using NanoVideo.Desktop.Rigs;
 using NanoVideo.Desktop.Source;
 
 namespace NanoVideo.Desktop.Workbench;
@@ -73,7 +75,7 @@ internal sealed class WorkbenchShortcuts
         {
             return;
         }
-        if (ancestors.Any(control => control is TextBox or TextEditor or NumericUpDown or AutoCompleteBox)
+        if (ancestors.Any(control => control is TextBox or TextEditor or NumericUpDown or AutoCompleteBox or ScriptInspectorPreview)
             && ProtectInput(e))
         {
             return;
@@ -85,6 +87,24 @@ internal sealed class WorkbenchShortcuts
         }
         pressed.Add((window, e.Key));
         e.Handled = true;
+        if (action.Id == "Play")
+        {
+            if (ancestors.OfType<RigActionView>().FirstOrDefault() is { } editor)
+            {
+                editor.TogglePlayback();
+                return;
+            }
+            if (ancestors.OfType<InspectorSection>().FirstOrDefault(section => section.Name == "InspectorPreview")
+                is { IsExpanded: true, Body: { } body } && body.GetSelfAndVisualDescendants()
+                    .OfType<InspectorPlaybackBar>().FirstOrDefault() is { DataContext: IInspectorPlayback playback })
+            {
+                if (playback.CanPlay)
+                {
+                    playback.TogglePlayback();
+                }
+                return;
+            }
+        }
         Execute(action);
     }
 

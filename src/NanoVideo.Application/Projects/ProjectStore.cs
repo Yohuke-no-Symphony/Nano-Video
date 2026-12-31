@@ -143,7 +143,7 @@ public static class ProjectStore
         file = TimelineFiles.Save(ScriptFiles.Stage(file, plan), plan);
         AssetDatabase.WriteMetadata(file, null, plan);
         plan.WriteJson(file.Path, ProjectManifest.Capture(file.Document));
-        return file;
+        return file with { PendingRigFiles = null };
     }
 
     public static string Backup(ProjectFile file, int keep)

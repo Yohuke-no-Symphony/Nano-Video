@@ -68,6 +68,38 @@ internal sealed record LegacyRigAssets(ProjectResource Parent, ProjectResource[]
         return new(resource with { Source = source }, [.. files]);
     }
 
+    internal static ProjectFile Expand(ProjectFile file)
+    {
+        var document = file.Document;
+        var groups = document.Resources.Where(r => !r.Missing && r.Origin is null)
+            .Select(Read).OfType<LegacyRigAssets>().ToArray();
+        if (groups.Length == 0)
+        {
+            return file.PendingRigFiles is null ? file : file with { Document = AssetFolders.IncludePaths(document) };
+        }
+        var updated = document.Resources.ToDictionary(r => r.Id);
+        var reserved = updated.Values.Select(r => r.Path.Normalize()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var pending = file.PendingRigFiles?.ToDictionary() ?? [];
+        foreach (var group in groups)
+        {
+            updated[group.Parent.Id] = group.Parent;
+            var owner = Owner(group.Parent, updated);
+            foreach (var child in group.Files)
+            {
+                var path = RigAssetPaths.Unique(document, owner, child.Name, file.DirectoryPath, reserved);
+                var resource = child with { Path = path };
+                if (!updated.TryAdd(child.Id, resource))
+                {
+                    throw AssetMetadata.Invalid(group.Parent.Path);
+                }
+                pending.Add(child.Id, resource);
+            }
+        }
+        var expanded = AssetFolders.IncludePaths(document with { Resources = [.. updated.Values] });
+        AssetDatabase.ValidateIndex(file with { Document = expanded });
+        return file with { Document = expanded, PendingRigFiles = pending };
+    }
+
     internal static ProjectResource Owner(ProjectResource parent, IReadOnlyDictionary<Guid, ProjectResource> resources)
     {
         if (parent.Extension == ".nvrig")

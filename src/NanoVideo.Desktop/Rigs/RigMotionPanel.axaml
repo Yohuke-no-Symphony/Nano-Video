@@ -11,7 +11,7 @@
           <Button Classes="tool" Command="{Binding DiscardCommand}" IsEnabled="{Binding Dirty}" ToolTip.Tip="{DynamicResource NV.Discard}" AutomationProperties.Name="{DynamicResource NV.Discard}"><w:WorkbenchIcon Kind="Refresh" Width="16" Height="16"/></Button>
         </StackPanel>
         <UniformGrid Grid.Column="1" Rows="1" Margin="8,0">
-          <TextBlock Name="ControllerFileName" IsVisible="{Binding IsController}" Text="{Binding DraftName}"
+          <TextBlock Name="ControllerFileName" Text="{Binding DraftName}"
                      ToolTip.Tip="{Binding DraftName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
                      VerticalAlignment="Center" Margin="0,0,8,0"/>
           <TextBlock Name="BoundRigName" Text="{Binding RigName}" ToolTip.Tip="{Binding RigName}"

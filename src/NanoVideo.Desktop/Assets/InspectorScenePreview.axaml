@@ -1,0 +1,15 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:w="using:NanoVideo.Desktop.Workbench"
+             x:Class="NanoVideo.Desktop.Assets.InspectorScenePreview" Height="236" ClipToBounds="True">
+  <Grid RowDefinitions="*,Auto">
+    <Border Background="{DynamicResource WorkbenchBackground}" ClipToBounds="True">
+      <Grid>
+        <Image Name="Frame" Stretch="Uniform"/>
+        <ScrollViewer Name="Message" HorizontalScrollBarVisibility="Disabled">
+          <TextBlock Name="Status" TextWrapping="Wrap" Margin="6" VerticalAlignment="Center"/>
+        </ScrollViewer>
+      </Grid>
+    </Border>
+    <w:InspectorPlaybackBar Grid.Row="1" Name="Transport"/>
+  </Grid>
+</UserControl>

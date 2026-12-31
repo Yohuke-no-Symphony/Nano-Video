@@ -382,6 +382,10 @@ internal sealed partial class RigAnimatorViewModel : ObservableObject, IEditorHi
             var previousBinding = playback?.Binding;
             playback = null;
             Frame = null;
+            projection = null;
+            projectedFrame = null;
+            previewWarning = "";
+            blockedHandle = false;
             if (refreshDependencies)
             {
                 LoadMasks();
@@ -400,13 +404,7 @@ internal sealed partial class RigAnimatorViewModel : ObservableObject, IEditorHi
                 }
                 RefreshLayers();
             }
-            foreach (var id in built.Binding.Asset.Images())
-            {
-                if (!textures.ContainsKey(id))
-                {
-                    textures.Add(id, loadImage(id));
-                }
-            }
+            PreparePreview(built.Binding);
             playback = built;
             RefreshMask();
             preview = playback.CreateSession(instance);
@@ -415,6 +413,7 @@ internal sealed partial class RigAnimatorViewModel : ObservableObject, IEditorHi
         catch (Exception ex) when (ex is InvalidDataException or IOException or InvalidOperationException or UnauthorizedAccessException)
         {
             issue = ex.Message;
+            previewWarning = issue;
         }
         finally
         {
@@ -473,9 +472,8 @@ internal sealed partial class RigAnimatorViewModel : ObservableObject, IEditorHi
     {
         if (preview is not null)
         {
-            Frame = preview.Evaluate(previewTime);
+            SetFrame(preview.Evaluate(previewTime));
             OnPropertyChanged(nameof(Monitor));
-            Redraw?.Invoke();
         }
     }
 

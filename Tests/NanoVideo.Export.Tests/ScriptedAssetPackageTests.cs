@@ -139,6 +139,33 @@ public sealed class ScriptedAssetPackageTests : IDisposable
     }
 
     [Fact]
+    public async Task ExportWithoutDependenciesKeepsOnlyImporterOutputsWithTheirSource()
+    {
+        var source = await SourceAsync();
+        var input = source.Document.Resources.Single(item => item.Extension == ".palette");
+        var rig = new RigAsset(Guid.NewGuid(), 64, 64) { Bones = [new(Guid.NewGuid(), "Arm", default, 12)] };
+        var mask = new RigMask(Guid.NewGuid(), rig.Id);
+        var folder = Path.Combine(source.DirectoryPath, "Assets");
+        File.WriteAllText(Path.Combine(folder, "Actor.nvrig"), JsonSerializer.Serialize(rig));
+        File.WriteAllText(Path.Combine(folder, "Palette.nvasset"), RigResources.Write(mask));
+        source = AssetDatabase.Refresh(source);
+        var reader = AssetDatabase.Open(source);
+        Assert.Null(reader.GetAssetInfo(mask.Id)!.ParentAssetId);
+        var children = reader.GetSubAssets(input.Id);
+        Assert.Equal(2, children.Length);
+        AssetPackage.Export(source, [input.Id, rig.Id], Archive, includeDependencies: false);
+        var files = AssetPackage.Open(Archive).Manifest.Files;
+        Assert.Equal(4, files.Length);
+        Assert.DoesNotContain(files, file => file.Id == mask.Id);
+        foreach (var child in children)
+        {
+            var entry = Assert.Single(files, file => file.Id == child.Id);
+            Assert.True(entry.IsRoot);
+            Assert.Equal(input.Id, (entry.Origin ?? entry.Media?.Origin)!.ParentId);
+        }
+    }
+
+    [Fact]
     public async Task CopyingOnlyTheGeneratedChildrenExtractsIndependentVisibleFiles()
     {
         var source = await SourceAsync();

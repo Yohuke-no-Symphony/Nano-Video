@@ -17,6 +17,10 @@ internal sealed partial class CompiledProject(ScriptArtifact artifact) : IDispos
         {
             return new(null, [], artifact.Build.Diagnostics);
         }
+        if (request.Preview is { } preview)
+        {
+            return DrawPreview(id, preview, request.Frame.AssetDatabase);
+        }
         if (TryExecuteExtension(request, out var extensionResult))
         {
             return extensionResult;
@@ -88,6 +92,18 @@ internal sealed partial class CompiledProject(ScriptArtifact artifact) : IDispos
             }
         }
         nodes.Clear();
+        if (previewEditor is IDisposable disposable)
+        {
+            try
+            {
+                disposable.Dispose();
+            }
+            catch (Exception error)
+            {
+                (errors ??= []).Add(error);
+            }
+        }
+        previewEditor = null;
         window?.Dispose();
         window = null;
         assemblies.Clear();

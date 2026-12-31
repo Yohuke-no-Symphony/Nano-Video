@@ -6,6 +6,27 @@ namespace NanoVideo.Desktop.Assets;
 
 internal static partial class AssetOperations
 {
+    private static ImportedFiles? RetainDeletedResources(ProjectFile file, ProjectDocument next, AssetFileEdit transaction)
+    {
+        var current = file.Document;
+        if (current.Resources.Length <= next.Resources.Length || !current.Folders.SequenceEqual(next.Folders) ||
+            current.Assets != next.Assets || current.Scripts != next.Scripts || current.Graphs != next.Graphs ||
+            current.Timelines != next.Timelines)
+        {
+            return null;
+        }
+        var remaining = next.Resources.ToHashSet();
+        var removed = current.Resources.Where(resource => !remaining.Contains(resource)).ToArray();
+        if (removed.Length != current.Resources.Length - next.Resources.Length ||
+            removed.Any(resource => resource.Origin is not null || resource.Missing || !RigResources.Recognizes(resource)))
+        {
+            return null;
+        }
+        var history = new ImportedFiles(file, [], []);
+        history.RetainDeleted(file, removed, transaction);
+        return history;
+    }
+
     public static bool Restore(ProjectFile file, ProjectDocument target, HashSet<Guid> generated, bool undo)
     {
         var current = file.Document;
@@ -25,7 +46,7 @@ internal static partial class AssetOperations
                     throw new IOException(UiLanguage.Format("ProjectFileExternalChanges", path));
                 }
             }
-            Apply(file, target, restoring: true);
+            Apply(file, target, restoring: true, out _);
             return true;
         }
         var created = undo ? current : target;

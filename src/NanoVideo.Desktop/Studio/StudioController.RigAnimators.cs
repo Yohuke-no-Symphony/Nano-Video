@@ -133,9 +133,14 @@ internal sealed partial class StudioController
             RigAnimatorState.Restore(vm, owner.Recall(key, "closed:" + key));
             motionEditors.Add(id, vm);
             Changed += Refresh;
-            return vm.IsController
-                ? new RigAnimatorWindow(vm, (picker, mask) => RigDraftReference(vm, picker, mask))
-                : new RigActionView { DataContext = vm };
+            if (vm.IsController)
+            {
+                return new RigAnimatorWindow(vm, (picker, mask) => RigDraftReference(vm, picker, mask));
+            }
+            var view = new RigActionView { DataContext = vm };
+            ConnectRigTarget(id, () => vm.Draft.RigId, view.FindControl<RigPreviewTarget>("ActionPreviewTarget")!,
+                view.MotionPreview, vm.PreviewOn);
+            return view;
         }, () =>
         {
             Changed -= Refresh;

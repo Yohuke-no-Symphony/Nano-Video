@@ -12,6 +12,7 @@ public sealed class DesktopExtensionRegistry
     internal Dictionary<string, (string Menu, Func<DesktopEditorContext, Control> Create)> Windows { get; } = [];
     internal Dictionary<string, Action<DesktopEditorContext>> Commands { get; } = [];
     internal Dictionary<(string Target, string? Field), Func<DesktopInspectorContext, Control>> Inspectors { get; } = [];
+    internal Dictionary<string, Func<DesktopPreviewContext, Control>> Previews { get; } = [];
     internal List<Func<IStyle>> Styles { get; } = [];
 
     public void RegisterWindow(string id, string menuPath, Func<DesktopEditorContext, Control> create)
@@ -31,6 +32,14 @@ public sealed class DesktopExtensionRegistry
 
     public void RegisterInspector(string target, Func<DesktopInspectorContext, Control> create) =>
         Inspectors.Add((target, null), create);
+
+    /// <summary>Creates an independent preview per Inspector. The control owns playback until it is hidden or detached.</summary>
+    public void RegisterPreview(string target, Func<DesktopPreviewContext, Control> create)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(target);
+        ArgumentNullException.ThrowIfNull(create);
+        Previews.Add(target, create);
+    }
 
     public void RegisterDrawer(string target, string field, Func<DesktopInspectorContext, Control> create) =>
         Inspectors.Add((target, field), create);

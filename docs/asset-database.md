@@ -71,7 +71,7 @@ Here `db` means the `AssetDatabase` from any entry point. Logical paths start wi
 
 ### Find editable rig assets
 
-Expand a `.nvrig` or `.nvcontroller` in Project. Each editable child has its own GUID and a logical name with an extension. Query `db.GetSubAssets(parentId)` or `db.FindAssets("t:subasset ext:nvanim")`. Use `db.LoadAsset<RigAnimation>(id)` for a motion or a fixed pose. Keep the GUID when binding an individual child. The physical file returned by `db.GUIDToAssetPath(id)` belongs to its parent. Moving or renaming the parent preserves these references.
+Use `db.FindAssets("ext:nvanim")` for motions and static poses. Load either by GUID with `db.LoadAsset<RigAnimation>(id)`. An authored file has its own path, GUID and metadata. `db.GUIDToAssetPath(id)` returns its file path. Only outputs from an importer are grouped by `db.GetSubAssets(parentId)`. See [rig animation](rig-animation.md) for the legacy project upgrade.
 
 ### Resolve a generated child
 

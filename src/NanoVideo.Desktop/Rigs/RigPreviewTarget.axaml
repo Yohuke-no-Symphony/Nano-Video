@@ -1,0 +1,15 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:w="using:NanoVideo.Desktop.Workbench" x:Class="NanoVideo.Desktop.Rigs.RigPreviewTarget">
+  <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="4" Margin="0,0,0,3" ToolTip.Tip="{DynamicResource NV.RigPreview.Drop}">
+    <TextBlock Text="{DynamicResource NV.RigPreview.Target}" VerticalAlignment="Center"
+               Foreground="{DynamicResource WorkbenchMuted}" FontSize="11"/>
+    <Decorator Name="Reference" Grid.Column="1"/>
+    <Button Name="RigPreviewReset" Grid.Column="2" Classes="tool" ToolTip.Tip="{DynamicResource NV.RigPreview.UseOriginal}"
+            AutomationProperties.Name="{DynamicResource NV.RigPreview.UseOriginal}">
+      <w:WorkbenchIcon Kind="Refresh" Width="16" Height="16"/>
+    </Button>
+    <TextBlock Name="MissingTarget" Grid.Row="1" Grid.ColumnSpan="3" IsVisible="False" FontSize="11"
+               Text="{DynamicResource NV.RigPreview.TargetMissing}" ToolTip.Tip="{DynamicResource NV.RigPreview.TargetMissing}"
+               TextTrimming="CharacterEllipsis" Foreground="{DynamicResource WorkbenchMuted}"/>
+  </Grid>
+</UserControl>

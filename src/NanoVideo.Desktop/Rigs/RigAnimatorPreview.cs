@@ -93,12 +93,16 @@ internal sealed class RigAnimatorPreview : Decorator
         Point Screen(Vector2 value) => matrix.Transform(new(value.X, value.Y));
         var area = new Rect(origin, Screen(new(asset.Width, asset.Height)));
         var palette = new WorkbenchPalette(this);
-        context.DrawRectangle(null, new Pen(palette.Border, 1), area);
-        using var recorder = new SKPictureRecorder();
-        var rect = SKRect.Create(asset.Width, asset.Height);
-        renderer.Draw(recorder.BeginRecording(rect), rect, binding, frame, vm.Textures);
-        context.Custom(new RigPicture(new(Bounds.Size), recorder.EndRecording(), origin, scale));
-        if (vm.Skeleton || asset.Slots.Length == 0 || vm.ShowMask && vm.HasMask)
+        context.DrawRectangle(null, new Pen(Classes.Contains("rigDrop") ? palette.Accent : palette.Border, 1), area);
+        var missing = asset.Slots.Any(slot => frame.Opacity(slot) > 0 && !vm.Textures.ContainsKey(frame.Image(slot)));
+        if (!missing && asset.Slots.Length > 0)
+        {
+            using var recorder = new SKPictureRecorder();
+            var rect = SKRect.Create(asset.Width, asset.Height);
+            renderer.Draw(recorder.BeginRecording(rect), rect, binding, frame, vm.Textures);
+            context.Custom(new RigPicture(new(Bounds.Size), recorder.EndRecording(), origin, scale));
+        }
+        if (vm.Skeleton || missing || asset.Slots.Length == 0 || vm.ShowMask && vm.HasMask)
         {
             var outline = new Pen(palette.Background, 4);
             foreach (var bone in asset.Bones)

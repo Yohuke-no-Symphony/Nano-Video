@@ -66,12 +66,12 @@ internal sealed partial class RigAnimatorViewModel
 
     public RigHandles? ActionHandles(Size size)
     {
-        if (playback is null || Frame is null || IsDisposed || !Recording)
+        if (playback is null || ((IRigPreview)this).Frame is not { } frame || IsDisposed || !Recording)
         {
             return null;
         }
         var transform = ((IRigPreview)this).PreviewMatrix(size);
-        return transform.M11 <= 0 ? null : new(playback, Frame, transform);
+        return transform.M11 <= 0 ? null : new(projection?.Playback ?? playback, frame, transform);
     }
 
     public double PreviewZoom { get; set; } = 1;
@@ -128,8 +128,7 @@ internal sealed partial class RigAnimatorViewModel
         else if (Binding is { } binding && Channel is { } channel && Draft.Animation is { } animation)
         {
             PropertyValue sample = IsVector ? new(KeyX, KeyY) : new(KeyX);
-            Frame = binding.Evaluate(instance.With(channel, sample), PreviewTime, null, animation);
-            Redraw?.Invoke();
+            SetFrame(binding.Evaluate(instance.With(channel, sample), PreviewTime, null, animation), [channel]);
         }
     }
 
@@ -295,8 +294,7 @@ internal sealed partial class RigAnimatorViewModel
                 pose = pose.With(curve.Property, value);
             }
         }
-        Frame = binding.Evaluate(pose, anchor.Time + delta, null, animation);
-        Redraw?.Invoke();
+        SetFrame(binding.Evaluate(pose, anchor.Time + delta, null, animation), pose.Overrides.Keys);
         return delta;
     }
 

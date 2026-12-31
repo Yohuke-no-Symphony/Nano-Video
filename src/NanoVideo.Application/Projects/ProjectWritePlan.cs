@@ -58,7 +58,9 @@ public sealed partial class ProjectWritePlan : IDisposable
         {
             token.ThrowIfCancellationRequested();
             plan.GuardManifest();
-            plan.Result = resourcesOnly ? AssetDatabase.SaveResources(file, plan) : ProjectStore.Stage(file, plan);
+            plan.Result = resourcesOnly && file.PendingRigFiles is null
+                ? AssetDatabase.SaveResources(file, plan)
+                : ProjectStore.Stage(file, plan);
             plan.SetManifestRevision();
             plan.PrepareJournal();
             return plan;

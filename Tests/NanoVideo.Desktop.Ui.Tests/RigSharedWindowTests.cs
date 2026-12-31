@@ -185,7 +185,7 @@ public sealed class RigSharedWindowTests
         var action = studio.MotionEditors[actionId];
         var actionTool = bench.Editors[$"motion:{actionId:N}"];
         Assert.Same(action, Assert.IsType<RigActionView>(actionTool.Body.Content).DataContext);
-        Assert.EndsWith(action.DraftName, actionTool.Title);
+        Assert.Equal(UiLanguage.Get("RigAction.Title"), actionTool.Title);
         await studio.ResourceCommandAsync("Open", first.Draft.Id);
         Assert.Same(tool, bench.Editors[key]);
         Assert.Same(first, Assert.IsType<RigAnimatorWindow>(tool.Body.Content).DataContext);

@@ -1,0 +1,31 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:w="using:NanoVideo.Desktop.Workbench"
+             xmlns:e="using:NanoVideo.Desktop.Editors"
+             x:Class="NanoVideo.Desktop.Editors.ScriptInspectorPreview" x:DataType="e:ScriptPreviewSession"
+             Height="208">
+  <Grid RowDefinitions="*,Auto,Auto" ClipToBounds="True">
+    <e:EditorDrawingSurface Name="Surface"/>
+    <TextBlock Name="Status" VerticalAlignment="Center" FontSize="12" TextTrimming="CharacterEllipsis"
+               Foreground="{DynamicResource WorkbenchText}" ToolTip.Tip="{Binding #Status.Text}" IsVisible="False"/>
+    <TextBlock Name="FallbackStatus" Grid.Row="1" FontSize="11" TextTrimming="CharacterEllipsis"
+               Foreground="{DynamicResource WorkbenchMuted}" ToolTip.Tip="{Binding #FallbackStatus.Text}" IsVisible="False"/>
+    <Grid Name="Controls" Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="4">
+      <w:InspectorPlaybackBar Name="PreviewTransport"/>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="0,3,0,0">
+        <Button Name="ZoomOut" Classes="tool" ToolTip.Tip="{DynamicResource NV.ShrinkPreview}"
+                AutomationProperties.Name="{DynamicResource NV.ShrinkPreview}">
+          <w:WorkbenchIcon Kind="Minus" Width="16" Height="16"/>
+        </Button>
+        <Button Name="ZoomIn" Classes="tool" ToolTip.Tip="{DynamicResource NV.ZoomPreview}"
+                AutomationProperties.Name="{DynamicResource NV.ZoomPreview}">
+          <w:WorkbenchIcon Kind="Plus" Width="16" Height="16"/>
+        </Button>
+        <Button Name="Fit" Classes="tool" ToolTip.Tip="{DynamicResource NV.SequenceFit}"
+                AutomationProperties.Name="{DynamicResource NV.SequenceFit}">
+          <w:WorkbenchIcon Kind="Fit" Width="16" Height="16"/>
+        </Button>
+      </StackPanel>
+    </Grid>
+  </Grid>
+</UserControl>

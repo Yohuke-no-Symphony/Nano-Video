@@ -349,6 +349,10 @@ public sealed partial class EditorWindowTests
             var fresh = Assert.IsType<DesktopEditorContext>(tool.DataContext);
             Assert.Equal("bounds", fresh.LocalState);
             Assert.Contains(workbench.Capture().Floating, window => window.Content.EditorIds.Contains(restored.Key));
+            var browser = Assert.IsType<NanoVideo.Desktop.Assets.AssetTreeView>(workbench.Tools.Single(t => t.Panel == WorkbenchPanel.Assets).Body.Content);
+            browser.SelectResource(reopened.Document.TimelineId);
+            var section = Assert.IsType<InspectorSection>(workbench.Tools.Single(t => t.Panel == WorkbenchPanel.Properties).Preview.Content);
+            Assert.Equal(reopened.Document.TimelineId.ToString(), Assert.IsType<TextBlock>(section.Body).Text);
             var track = reopened.Document.Sequence.Tracks.Single();
             var timeline = Assert.IsType<TimelinePanel>(workbench.Tools.Single(item =>
                 item.Panel == WorkbenchPanel.Timeline).Body.Content);

@@ -4,7 +4,7 @@
              x:Class="NanoVideo.Desktop.Workbench.InspectorSection" x:Name="Section"
              x:DataType="w:InspectorSection">
   <UserControl.Content>
-    <StackPanel Spacing="4">
+    <Grid RowDefinitions="Auto,*">
       <Grid Name="Header" ColumnDefinitions="*,Auto">
         <ToggleButton Name="InspectorSectionToggle" HorizontalAlignment="Stretch" MinHeight="29"
                       AutomationProperties.Name="{Binding #Section.Title}">
@@ -18,7 +18,7 @@
           </Grid>
         </ToggleButton>
       </Grid>
-      <ContentControl Name="BodyHost" HorizontalContentAlignment="Stretch"/>
-    </StackPanel>
+      <ContentControl Name="BodyHost" Grid.Row="1" Margin="0,4,0,0" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+    </Grid>
   </UserControl.Content>
 </UserControl>

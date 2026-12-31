@@ -18,14 +18,13 @@ public sealed partial class InspectorPlaybackBar : UserControl
                 Playback?.Pause();
             }
         }, RoutingStrategies.Tunnel);
-        IsEffectivelyVisibleChanged += (_, _) =>
+        _ = new InspectorVisibility(this, visible =>
         {
-            if (!IsEffectivelyVisible)
+            if (!visible)
             {
                 Playback?.Pause();
             }
-        };
-        DetachedFromVisualTree += (_, _) => Playback?.Pause();
+        });
     }
 
     private IInspectorPlayback? Playback => DataContext as IInspectorPlayback;

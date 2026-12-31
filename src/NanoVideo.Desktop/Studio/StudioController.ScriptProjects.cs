@@ -52,6 +52,7 @@ internal sealed partial class StudioController
             // Compilation failure exits before pipeline creation. Clear the old frame and the previous inspector first.
             tracks.Clear();
             trust.Revoke();
+            previewCheckpoints.Clear();
             ScheduleImports();
             StopEditorWindows();
             inspectorViews.Clear();

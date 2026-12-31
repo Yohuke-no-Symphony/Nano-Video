@@ -6,9 +6,12 @@ namespace NanoVideo.Desktop.Assets;
 
 internal static partial class AssetOperations
 {
-    public static ProjectDocument Apply(ProjectFile file, ProjectDocument next) => Apply(file, next, restoring: false);
+    public static ProjectDocument Apply(ProjectFile file, ProjectDocument next) => Apply(file, next, restoring: false, out _);
 
-    private static ProjectDocument Apply(ProjectFile file, ProjectDocument next, bool restoring)
+    public static ProjectDocument Apply(ProjectFile file, ProjectDocument next, out ImportedFiles? removed) =>
+        Apply(file, next, restoring: false, out removed);
+
+    private static ProjectDocument Apply(ProjectFile file, ProjectDocument next, bool restoring, out ImportedFiles? removed)
     {
         var old = file.Document;
         AssetRelations.CheckRemoval(old, next);
@@ -125,6 +128,7 @@ internal static partial class AssetOperations
         }
         AssetDatabase.WriteMetadata(file);
         using var transaction = new AssetFileEdit(directory);
+        removed = restoring ? null : RetainDeletedResources(file, next, transaction);
         foreach (var (from, to) in changes)
         {
             if (changes.Any(parent => parent.From != from && from.StartsWith(parent.From + "/", StringComparison.Ordinal)))

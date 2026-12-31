@@ -23,8 +23,12 @@ public sealed class ProjectSubAssetTests
     {
         var rig = new RigAsset(Guid.NewGuid(), 320, 180) { Bones = [new(Guid.NewGuid(), "Root", default, 40)] };
         var parent = new ProjectResource(rig.Id, "Assets/Roles/Hero.nvrig", JsonSerializer.Serialize(rig));
-        var animation = new RigAnimation(Guid.NewGuid(), rig.Id, 0, []);
-        var member = SubAssetStorage.Attach(parent, new(animation.Id, "Idle.nvanim", RigResources.Write(animation)));
+        var origin = new AssetOrigin(parent.Id, "arm", "Arm.nvasset");
+        var mask = new RigMask(origin.StableId(), rig.Id);
+        var member = new ProjectResource(mask.Id, "Assets/.nvimport-arm.nvasset", RigResources.Write(mask))
+        {
+            Origin = origin
+        };
         var document = AssetFolders.Create(ProjectDocument.CreateDefault("Actors"), AssetFolders.Root, "Roles") with
         {
             Resources = [member, parent]
@@ -51,21 +55,16 @@ public sealed class ProjectSubAssetTests
             KeyPress(Key.Right);
             Assert.Same(child, model.Selected);
             Assert.Equal(folder, model.CurrentFolder);
-            Assert.Equal(owner.FilePath, child.FilePath);
-            Assert.Equal(".nvanim", child.Extension);
-            Assert.Equal("RigAnimation", child.Type);
-            Assert.True(child.Matches("RigPose"));
-            Assert.True(child.Matches("RigAnimation"));
-            Assert.True(model.CanRename && model.CanRemove);
+            Assert.Equal(member.Path, child.FilePath);
+            Assert.True(AssetDisk.IsImportOutput(child.FilePath!));
+            Assert.Equal(".nvasset", child.Extension);
+            Assert.Equal("DataAsset", child.Type);
+            Assert.True(child.IsRigMask);
+            Assert.True(child.ReadOnly);
+            Assert.False(model.CanRename || model.CanRemove);
             Assert.False(model.CanMoveSelection);
             Assert.Empty(model.Destinations([child]));
             Assert.Same(owner, Assert.Single(model.TopLevel([owner, child])));
-            var menu = view.CreateContextMenu().Items.OfType<MenuItem>().ToArray();
-            bool Enabled(string key) => menu.Single(item => Equals(item.Header, UiLanguage.Get(key))).IsEnabled;
-            Assert.False(Enabled("StringTextFlyoutCutText"));
-            Assert.False(Enabled("Move"));
-            Assert.True(Enabled("Rename"));
-            Assert.True(Enabled("ProjectDelete"));
             KeyPress(Key.Left);
             Assert.Same(owner, model.Selected);
             KeyPress(Key.Left);
@@ -73,9 +72,9 @@ public sealed class ProjectSubAssetTests
             view.Ping(child);
             Assert.True(child.IsPinged && owner.Expanded);
             Assert.Same(owner, model.Selected);
-            model.Search = "Idle t:subasset ext:nvanim";
+            model.Search = "Arm t:subasset ext:nvasset";
             Assert.Contains(child, model.Visible);
-            model.Search = "t:subasset -ext:nvanim";
+            model.Search = "t:subasset -ext:nvasset";
             Assert.DoesNotContain(child, model.Visible);
             view.SelectResource(child.Id);
             Assert.Null(model.Search);
@@ -100,7 +99,7 @@ public sealed class ProjectSubAssetTests
     }
 
     [AvaloniaFact]
-    public async Task ChildEditsAndParentMovesRestoreThroughProjectHistoryWithOnePhysicalFile()
+    public async Task ActionsMoveIndependentlyAndRestoreThroughProjectHistory()
     {
         await using var app = new McpStudioFixture();
         var studio = app.Studio;
@@ -115,7 +114,8 @@ public sealed class ProjectSubAssetTests
         var owner = rig.Draft.Id;
         var original = model.Find(id)!.Name;
         var originalParent = model.Find(owner)!.Name;
-        Assert.Equal(owner, model.Find(id)!.ParentAssetId);
+        Assert.Null(model.Find(id)!.ParentAssetId);
+        var originalPath = model.Find(id)!.Resource!.Path;
         Verify(original);
         await History("UndoProject");
         Verify(null);
@@ -123,7 +123,7 @@ public sealed class ProjectSubAssetTests
         Verify(original);
         model.Rename(model.Find(id)!, "Reach.v2");
         Verify("Reach.v2.nvanim");
-        Assert.EndsWith("Reach.v2.nvanim", window.Workbench.Editors[$"motion:{id:N}"].Title);
+        Assert.Equal("Reach.v2.nvanim", action.DraftName);
         model.Rename(model.Find(owner)!, "Renamed");
         Assert.Equal("Renamed.nvrig", rig.DraftName);
         Verify("Reach.v2.nvanim");
@@ -136,7 +136,7 @@ public sealed class ProjectSubAssetTests
         model.Move(model.Find(owner)!, destination);
         Verify(original);
         model.Rename(model.Find(destination)!, "Moved");
-        Assert.Equal($"Assets/Moved/{originalParent}/{original}", model.Find(id)!.Resource!.Path);
+        Assert.Equal(originalPath, model.Find(id)!.Resource!.Path);
         Verify(original);
         await History("UndoProject");
         await History("UndoProject");
@@ -156,18 +156,69 @@ public sealed class ProjectSubAssetTests
             var parent = model.Find(owner)!;
             var path = parent.FilePath!;
             Assert.True(File.Exists(path + ".meta"));
-            var contents = SubAssetStorage.Unpack(parent.Resource! with { Source = File.ReadAllText(path) });
+            Assert.DoesNotContain("SubAssets", File.ReadAllText(path));
             if (name is null)
             {
                 Assert.Null(model.Find(id));
-                Assert.Single(contents);
+                Assert.False(File.Exists(Path.Combine(studio.File!.DirectoryPath, originalPath)));
                 return;
             }
-            var item = Assert.Single(contents, item => item.Id == id);
+            var item = model.Find(id)!;
             Assert.Equal(name, item.Name);
-            Assert.Equal(item.Path, model.Find(id)!.Resource!.Path);
-            Assert.Equal(path, model.Find(id)!.FilePath);
-            Assert.False(File.Exists(Path.Combine(studio.File!.DirectoryPath, item.Path)));
+            Assert.NotEqual(path, item.FilePath);
+            Assert.True(File.Exists(item.FilePath + ".meta"));
+            Assert.Equal(item.Resource!.Source, File.ReadAllText(item.FilePath!));
+        }
+    }
+
+    [Fact]
+    public void DeletingIndependentMasksPreservesMetadataAndRejectsConflictsInBothDirections()
+    {
+        var root = Directory.CreateTempSubdirectory("nv-mask-delete-");
+        try
+        {
+            var original = RigEditorFixture.Create(root.FullName);
+            var rig = Assert.Single(original.Document.Resources);
+            var mask = new RigMask(Guid.NewGuid(), rig.Id);
+            var resource = new ProjectResource(mask.Id, "Assets/Arm.nvasset", RigResources.Write(mask));
+            var document = original.Document with { Resources = [rig, resource] };
+            var file = ProjectStore.Open(ProjectStore.Persist(original with { Document = document }).Path);
+            var path = AssetDisk.Resolve(root.FullName, resource.Path);
+            var meta = path + ".meta";
+            var bytes = File.ReadAllBytes(path);
+            var metadata = File.ReadAllBytes(meta);
+            var next = file.Document with { Resources = file.Document.Resources.Where(item => item.Id != mask.Id).ToArray() };
+            File.AppendAllText(path, " ");
+            Assert.Throws<IOException>(() => AssetOperations.Apply(file, next, out _));
+            Assert.Equal(resource.Source + " ", File.ReadAllText(path));
+            File.WriteAllBytes(path, bytes);
+            var removed = file with { Document = AssetOperations.Apply(file, next, out var history) };
+            Assert.NotNull(history);
+            Assert.False(File.Exists(path));
+            Assert.False(File.Exists(meta));
+            File.WriteAllText(meta, "occupied");
+            Assert.Throws<IOException>(() => history.Restore(file, undo: true));
+            Assert.False(File.Exists(path));
+            Assert.Equal("occupied", File.ReadAllText(meta));
+            File.Delete(meta);
+            history.Restore(file, undo: true);
+            Assert.Equal(bytes, File.ReadAllBytes(path));
+            Assert.Equal(metadata, File.ReadAllBytes(meta));
+            File.AppendAllText(meta, " ");
+            Assert.Throws<IOException>(() => history.Restore(removed, undo: false));
+            Assert.Equal(bytes, File.ReadAllBytes(path));
+            File.WriteAllBytes(meta, metadata);
+            File.AppendAllText(path, " ");
+            Assert.Throws<IOException>(() => history.Restore(removed, undo: false));
+            Assert.Equal(resource.Source + " ", File.ReadAllText(path));
+            File.WriteAllBytes(path, bytes);
+            history.Restore(removed, undo: false);
+            Assert.False(File.Exists(path));
+            Assert.False(File.Exists(meta));
+        }
+        finally
+        {
+            root.Delete(true);
         }
     }
 
@@ -222,7 +273,7 @@ public sealed class ProjectSubAssetTests
     }
 
     [AvaloniaFact]
-    public async Task ZeroDurationChildCanBeDroppedIntoPoseAndMotionFields()
+    public async Task ZeroDurationActionCanBeDroppedIntoPoseAndMotionFields()
     {
         await using var app = new McpStudioFixture();
         var studio = app.Studio;
@@ -237,6 +288,9 @@ public sealed class ProjectSubAssetTests
         await studio.ResourceCommandAsync("InsertRig", rig);
         window.ShowPanel(WorkbenchPanel.Properties);
         var tree = Assert.IsType<AssetTreeView>(window.Workbench.Tools.Single(t => t.Panel == WorkbenchPanel.Assets).Body.Content);
+        var row = tree.Model.Find(action.Draft.Id)!;
+        Assert.True(row.Matches("RigPose"));
+        Assert.True(row.Matches("RigAnimation"));
         await Drop("RigPose");
         Assert.Equal(action.Draft.Id, studio.Document.Sequence.Tracks[0].Clips[0].Rig!.PoseId);
         await Drop("RigMotion");

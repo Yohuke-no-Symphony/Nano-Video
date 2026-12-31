@@ -431,13 +431,14 @@ internal sealed partial class StudioController
     private void EditAssetTree(ProjectDocument next)
     {
         var removed = false;
+        ImportedFiles? historyFiles = null;
         if (File is { } current)
         {
             if (pendingDocuments)
             {
                 throw new InvalidDataException(UiLanguage.Get("RefreshFilesFirst"));
             }
-            next = AssetOperations.Apply(current, next);
+            next = AssetOperations.Apply(current, next, out historyFiles);
             var previous = current.Document;
             removed = previous.Folders.Length > next.Folders.Length || previous.Scripts.Length > next.Scripts.Length ||
                 previous.Assets.Length > next.Assets.Length || previous.Timelines.Length > next.Timelines.Length ||
@@ -448,7 +449,7 @@ internal sealed partial class StudioController
             }
         }
         var action = next.Folders.Length > Document.Folders.Length ? "ProjectFolder" : "HistoryOrganize";
-        Edit(next, action, record: !removed);
+        Edit(next, action, historyFiles, record: !removed || historyFiles is not null);
         RememberAssetState();
     }
 }

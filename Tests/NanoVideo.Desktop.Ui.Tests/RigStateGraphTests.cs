@@ -269,8 +269,10 @@ public sealed class RigStateGraphTests : IDisposable
         Assert.Single(asset.Layers[0].Transitions[0].Conditions);
         Assert.NotNull(asset.Layers[0].States[0].BlendTree!.Children[2].BlendTree);
         Assert.Equal(second, asset.Layers[0].MaskId);
-        Assert.Equal(vm.Draft.RigId, doc.Resources.Single(r => r.Id == first).SubAsset?.ParentId);
-        Assert.Equal(vm.Draft.Id, doc.Resources.Single(r => r.Id == second).SubAsset?.ParentId);
+        var masks = doc.Resources.Where(r => r.Id == first || r.Id == second).ToArray();
+        Assert.Equal(2, masks.Length);
+        Assert.All(masks, mask => Assert.True(File.Exists(Path.Combine(app.Studio.File!.DirectoryPath, mask.Path))));
+        Assert.Single(masks.Select(r => Path.GetDirectoryName(r.Path)).Distinct());
         vm.ShowMask = false;
         await app.Studio.ResourceCommandAsync("Open", second);
         Assert.True(vm.IsLayer && vm.ShowMask);

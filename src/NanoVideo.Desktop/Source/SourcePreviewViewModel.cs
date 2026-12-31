@@ -12,7 +12,7 @@ namespace NanoVideo.Desktop.Source;
 internal sealed partial class SourcePreviewViewModel : ObservableObject, IDisposable
 {
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(1d / 60) };
-    private readonly string localDirectory;
+    private readonly string? localDirectory;
     private CancellationTokenSource? session;
     private string? stateFile;
     private (long Size, long Modified) mediaRevision;
@@ -23,7 +23,7 @@ internal sealed partial class SourcePreviewViewModel : ObservableObject, IDispos
     private long stepRequest;
     private bool disposed;
 
-    public SourcePreviewViewModel(string localDirectory)
+    public SourcePreviewViewModel(string? localDirectory = null)
     {
         this.localDirectory = localDirectory;
         timer.Tick += Tick;
@@ -129,8 +129,9 @@ internal sealed partial class SourcePreviewViewModel : ObservableObject, IDispos
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         var revision = Revision(file, asset);
-        if (Player is { } existing && existing.Asset == asset && mediaRevision == revision &&
-            stateFile == SourceViewState.Location(localDirectory, file, asset.Id))
+        // Transient previews must not read or overwrite the source monitor's playhead and marked range.
+        var location = localDirectory is null ? null : SourceViewState.Location(localDirectory, file, asset.Id);
+        if (Player is { } existing && existing.Asset == asset && mediaRevision == revision && stateFile == location)
         {
             Pause();
             UpdateSubclips(file.Document);
@@ -171,7 +172,7 @@ internal sealed partial class SourcePreviewViewModel : ObservableObject, IDispos
             Player = player;
             mediaRevision = revision;
             opening = null;
-            stateFile = SourceViewState.Location(localDirectory, file, asset.Id);
+            stateFile = location;
             var state = SourceViewState.Read(stateFile, player);
             Scale = state.Scale;
             Spectrum = state.Spectrum;

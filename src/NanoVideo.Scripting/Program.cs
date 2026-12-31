@@ -109,7 +109,8 @@ internal static class Program
         if (following is { Length: > 0 })
         {
             if (request.ScriptId is not { } script || request.Component is not { } inputs || project is null ||
-                request.Simulation is not null || request.Editor is not null || request.Inspector is not null)
+                request.Simulation is not null || request.Editor is not null || request.Inspector is not null ||
+                request.Preview is not null)
             {
                 throw new InvalidDataException(LanguageCatalog.Get("ScriptWorkerInvalidResponse"));
             }

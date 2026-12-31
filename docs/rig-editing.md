@@ -2,11 +2,11 @@
 
 English · [简体中文](rig-editing.zh-CN.md)
 
-Open a character’s `.nvrig` asset to edit its shared binding. Use **Edit motion** on a `.nvanim` asset to open the animation editor. Each workspace has one 2D Rig Editor and one Animator editor. Open another rig or controller in Project to switch the corresponding panel in place, even when it floats. Reopen an asset to resume its draft and undo history. Closing a panel reviews all its unsaved drafts. Motion editors keep separate tabs. The [character animation guide](rig-animation.md) covers importing artwork, mapping channels between characters and playing actions through controllers.
+Double-click a `.nvrig` to edit its binding or a `.nvanim` to edit its keys. Each workspace reuses one rig editor, one animation editor and one controller editor. The tab stays in place while its filename changes inside the panel. Each asset retains its draft and undo history. Closing the panel prompts for all unsaved drafts. See [rig animation](rig-animation.md) for importing artwork and applying controllers.
 
-A pose is a zero-duration `.nvanim`. Every keyed channel holds its value from time zero. An empty pose leaves the binding unchanged. A timed motion can animate the same channels. Double-click either to preview it on the rig. The base pose applies before the motion or controller.
+A pose is a zero-duration `.nvanim`. Its keyed channels hold the values at zero. An empty pose preserves the binding. Select a file to [preview it in the Inspector](inspector-previews.md). Drop a different rig to audition the matched channels. Double-clicking the motion keeps that preview rig while editing the source keys.
 
-Expand the rig in Project to find its motions and poses. Expand a controller to see the masks used only by that controller. Double-click a referenced mask to select its layer. The rig and controller tabs show the editor names. The active filename appears inside each panel.
+Use the character folder to find its actions, poses and masks. Double-click an assigned mask to locate it on its controller layer. In the animation editor, search channels on the left and edit the current key on the right. Use the bottom transport or Space for local playback. Compact windows move secondary tools into **⋯**. Zoom in on dense runs to edit individual keys.
 
 Use the top tabs to switch between Bone, Mesh, Weights, Constraints and Test pose. Choose tools above the canvas on the left and toggle artwork, wireframe and diagnostics on the right. The Inspector shows settings for the current mode. Expand **Layer slots** in Bone, Mesh or Weights to change images and alternatives. Drag the divider between the two lists to change their heights.
 

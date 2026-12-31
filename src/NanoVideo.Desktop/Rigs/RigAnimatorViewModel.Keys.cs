@@ -8,11 +8,60 @@ internal sealed partial class RigAnimatorViewModel
 {
     private string[] channels = [];
     private int channelIndex;
+    private int[]? filteredIndices;
     private AnimationCurve? listed;
     private Keyframe? previousKey;
     private VideoTime[] times = [];
 
     public RigActionChannel[] ChannelNames { get; private set; } = [];
+    public RigActionChannel[] VisibleChannels { get; private set; } = [];
+    public string ChannelFilter
+    {
+        get;
+        set
+        {
+            if (SetProperty(ref field, value ?? ""))
+            {
+                FilterChannels();
+                if (filteredIndices is [var first, ..])
+                {
+                    ChannelIndex = first;
+                }
+            }
+        }
+    } = "";
+
+    public int VisibleChannelIndex
+    {
+        get => filteredIndices is null ? ChannelIndex : Array.IndexOf(filteredIndices, ChannelIndex);
+        set
+        {
+            if ((uint)value < VisibleChannels.Length)
+            {
+                ChannelIndex = filteredIndices is null ? value : filteredIndices[value];
+            }
+        }
+    }
+
+    private void FilterChannels()
+    {
+        var filter = ChannelFilter.Trim();
+        filteredIndices = filter.Length == 0 ? null : Enumerable.Range(0, channels.Length).Where(index =>
+            ChannelNames[index].Name.Contains(filter, StringComparison.CurrentCultureIgnoreCase) ||
+            channels[index].AsSpan(37).Contains(filter, StringComparison.OrdinalIgnoreCase)).ToArray();
+        VisibleChannels = filteredIndices is null ? ChannelNames : filteredIndices.Select(i => ChannelNames[i]).ToArray();
+        OnPropertyChanged(nameof(VisibleChannels));
+        OnPropertyChanged(nameof(VisibleChannelIndex));
+    }
+
+    [RelayCommand]
+    private void PreviousChannel() => VisibleChannelIndex--;
+
+    [RelayCommand]
+    private void NextChannel() => VisibleChannelIndex++;
+
+    [RelayCommand]
+    private void ClearChannelFilter() => ChannelFilter = "";
     public string[] KeyNames => listed?.Keys.Select(k => $"{k.Time:0.###} s   ·   {k.NumericValue}").ToArray() ?? [];
     public string[] InterpolationNames => Enum.GetNames<InterpolationKind>().Select(t => UiLanguage.Get("Interpolation" + t)).ToArray();
     public string? Channel => channels.ElementAtOrDefault(channelIndex);
@@ -27,7 +76,15 @@ internal sealed partial class RigAnimatorViewModel
     public double KeyY { get; set => Stage(ref field, value); }
     public int InterpolationIndex { get; set => Stage(ref field, value); }
 
-    public void SelectChannel(string property) => ChannelIndex = Array.IndexOf(channels, property);
+    public void SelectChannel(string property)
+    {
+        var index = Array.IndexOf(channels, property);
+        if (index >= 0 && filteredIndices is not null && !filteredIndices.Contains(index))
+        {
+            ClearChannelFilter();
+        }
+        ChannelIndex = index;
+    }
 
     public int ChannelIndex
     {
@@ -93,7 +150,12 @@ internal sealed partial class RigAnimatorViewModel
                 "Target" or "Weight" => "RigPose",
                 _ => "Image"
             }, keyed.Contains(c))).ToArray();
-        channelIndex = Math.Max(0, Array.IndexOf(channels, previous));
+        channelIndex = Array.IndexOf(channels, previous);
+        if (channelIndex < 0)
+        {
+            channelIndex = Math.Max(0, Array.FindIndex(channels, keyed.Contains));
+        }
+        FilterChannels();
         UpdateRows(animation);
     }
 
@@ -139,6 +201,7 @@ internal sealed partial class RigAnimatorViewModel
             OnPropertyChanged(nameof(CanOutSlopeY));
             OnPropertyChanged(nameof(ChannelLabel));
             OnPropertyChanged(nameof(ChannelIndex));
+            OnPropertyChanged(nameof(VisibleChannelIndex));
             OnPropertyChanged(nameof(IsVector));
             OnPropertyChanged(nameof(KeyX));
             OnPropertyChanged(nameof(KeyY));
