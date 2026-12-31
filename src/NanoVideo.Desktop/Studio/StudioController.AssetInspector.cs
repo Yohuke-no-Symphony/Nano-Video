@@ -88,19 +88,13 @@ internal sealed partial class StudioController
         {
             header.AddMenu("Reveal", "InspectorLocate", () => LocateAsset(id));
         }
-        Links("ProjectReferences", item.ReferencedBy);
-        Links("ProjectDependencies", item.Dependencies);
-        void Links(string key, List<AssetTreeRow> rows)
+        if (item.ReferencedBy.Count > 0)
         {
-            if (rows.Count == 0)
-            {
-                return;
-            }
-            var menu = header.AddMenu("Link", key, null, rows.Count);
-            foreach (var row in rows)
-            {
-                menu.Items.Add(WorkbenchMenu.Item(row.Icon, row.Name, () => LocateAsset(row.Id), asset: true));
-            }
+            header.AddMenu("Link", "ProjectReferences", () => OpenAssetDependencies(id, showReferences: true), item.ReferencedBy.Count);
+        }
+        if (item.Dependencies.Count > 0)
+        {
+            header.AddMenu("Link", "ProjectDependencies", () => OpenAssetDependencies(id, showReferences: false), item.Dependencies.Count);
         }
     }
 

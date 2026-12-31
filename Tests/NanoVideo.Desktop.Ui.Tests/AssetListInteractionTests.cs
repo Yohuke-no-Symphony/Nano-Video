@@ -263,8 +263,13 @@ public sealed class AssetListInteractionTests
             Render(window);
             var menu = tree.CreateContextMenu().Items.OfType<MenuItem>().ToArray();
             var references = Assert.Single(menu, item => Equals(item.Header, UiLanguage.Format("ProjectReferences", 1)));
-            var target = Assert.Single(references.Items.OfType<MenuItem>());
-            target.Command!.Execute(null);
+            Assert.Empty(references.Items);
+            (Guid Id, bool References) request = default;
+            tree.DependenciesRequested += (id, incoming) => request = (id, incoming);
+            references.Command!.Execute(null);
+            Assert.Equal((model.Selected!.Id, true), request);
+            Assert.Equal(".hlsL", model.Search);
+            tree.FollowReference(Assert.Single(model.Selected.ReferencedBy).Id);
             Render(window);
             Assert.Null(model.Search);
             Assert.Equal("Glow.nvmat", model.Selected!.Name);

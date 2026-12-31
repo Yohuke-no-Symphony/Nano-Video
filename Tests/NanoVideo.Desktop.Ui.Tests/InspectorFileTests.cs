@@ -76,7 +76,21 @@ public sealed class InspectorFileTests
                 var row = Assert.IsType<AssetTreeRow>(assets.Model.Find(id));
                 assets.SelectResource(id);
                 await Render();
-                Assert.Equal(row.Name, Title(panel));
+                Assert.Equal(row.DisplayName, Title(panel));
+                foreach (var (key, count) in new[]
+                    { ("ProjectDependencies", row.Dependencies.Count), ("ProjectReferences", row.ReferencedBy.Count) })
+                {
+                    if (count == 0)
+                    {
+                        continue;
+                    }
+                    var trigger = panel.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "InspectorMenu");
+                    var menu = Assert.IsType<MenuFlyout>(trigger.Flyout);
+                    var link = Assert.Single(menu.Items.OfType<MenuItem>(), item => item.Name == key);
+                    Assert.NotNull(link.Command);
+                    Assert.Empty(link.Items);
+                    Assert.Equal(UiLanguage.Format(key, count), link.Header);
+                }
                 Assert.Empty(inspector.Body.GetVisualDescendants().OfType<InspectorMediaPreview>());
                 var previews = inspector.Preview.GetVisualDescendants().OfType<InspectorMediaPreview>();
                 if (row.Asset is not null && !row.Missing)

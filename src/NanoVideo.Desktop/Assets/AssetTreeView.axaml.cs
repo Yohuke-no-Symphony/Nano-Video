@@ -290,7 +290,7 @@ public sealed partial class AssetTreeView : UserControl
         }
     }
 
-    private void FollowReference(Guid id)
+    internal void FollowReference(Guid id)
     {
         SelectResource(id);
         Dispatcher.UIThread.Post(() =>

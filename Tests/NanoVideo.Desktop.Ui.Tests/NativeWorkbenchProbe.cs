@@ -2603,11 +2603,69 @@ internal static class NativeWorkbenchProbe
                 Save(window, output, $"project-console-{pack.LanguageID}.png");
                 studio.Edit(before);
             }
+            await CaptureAssetDependencies(studio, assets, preset.Id, output, token);
         }
         finally
         {
             UiLanguage.Use("zh-CN");
         }
+    }
+
+    private static async Task CaptureAssetDependencies(StudioController studio, AssetTreeView assets, Guid styleId,
+        string output, CancellationToken token)
+    {
+        var window = studio.Window;
+        window.ShowPanel(WorkbenchPanel.Assets);
+        assets.SelectResource(studio.Document.TimelineId);
+        var count = assets.Model.Selected!.Dependencies.Count;
+        var command = assets.CreateContextMenu().Items.OfType<MenuItem>()
+            .Single(item => Equals(item.Header, UiLanguage.Format("ProjectDependencies", count)));
+        command.Command!.Execute(null);
+        var dependencies = window.Workbench.Editors.Single(pair => pair.Value.Body.Content is AssetDependencyWindow);
+        var browser = (AssetDependencyWindow)dependencies.Value.Body.Content!;
+        foreach (var pack in UiLanguage.Packs)
+        {
+            UiLanguage.Use(pack.LanguageID);
+            await Task.Delay(180, token);
+            if (!browser.IsEffectivelyVisible || browser.RelatedAssets.Items.Count != count ||
+                dependencies.Value.Title != UiLanguage.Get("AssetDependencies.Title"))
+            {
+                throw new InvalidOperationException($"Asset dependencies missing · {pack.LanguageID}");
+            }
+            Save(browser, output, $"project-dependencies-{pack.LanguageID}.png");
+            if (pack.LanguageID == "zh-CN")
+            {
+                Save(window, output, "project-asset-dependencies.png");
+            }
+        }
+        window.Workbench.FloatEditor(dependencies.Key);
+        assets.SelectResource(styleId);
+        if (((AssetDependencyViewModel)browser.DataContext!).Target?.Asset.Id != styleId)
+        {
+            throw new InvalidOperationException("Floating dependency window did not follow the style selection.");
+        }
+        assets.ReferencesButton.RaiseEvent(new(Button.ClickEvent));
+        await Task.Delay(180, token);
+        if (browser.Direction.SelectedIndex != 1 || !browser.RelatedAssets.Items.OfType<AssetDependencyItem>()
+            .Any(row => row.Asset.Id == studio.Document.TimelineId))
+        {
+            throw new InvalidOperationException("The style's references did not include the current timeline.");
+        }
+        var floating = Assert.IsType<FloatingWorkbenchWindow>(TopLevel.GetTopLevel(browser));
+        floating.Width = floating.MinWidth;
+        floating.Height = 250;
+        foreach (var pack in UiLanguage.Packs)
+        {
+            UiLanguage.Use(pack.LanguageID);
+            await Task.Delay(180, token);
+            Assert.Equal(UiLanguage.Get("AssetDependencies.Title"), floating.Title);
+            Assert.Equal(1, browser.Direction.SelectedIndex);
+            var tab = Assert.IsType<TabItem>(browser.Direction.Items[1]);
+            Assert.True(tab.TranslatePoint(new Point(tab.Bounds.Width, 0), browser)!.Value.X <= browser.Bounds.Width);
+            Save(floating, output, $"project-references-floating-{pack.LanguageID}.png");
+        }
+        window.Workbench.DockEditor(dependencies.Key);
+        window.Workbench.CloseEditor(dependencies.Key);
     }
 
     private static async Task CaptureClipMenu(MainWindow window, string output, CancellationToken token)

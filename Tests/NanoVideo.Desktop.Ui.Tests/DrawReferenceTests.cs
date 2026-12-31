@@ -1,5 +1,8 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Threading;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Graph;
@@ -66,40 +69,55 @@ public sealed class DrawReferenceTests
     }
 
     [AvaloniaFact]
-    public void TheFileMenuLocatesTheDrawScriptAndReturnsToItsDeclaredAsset()
+    public async Task DependencyWindowLocatesTheDrawScriptAndReturnsToItsDeclaredAsset()
     {
         var image = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "Assets/Backdrop.png");
         var script = new ScriptAsset(Guid.NewGuid(), "Draw", "Title",
             $"// @resource {image.Id}\nreturn new DrawCommand(0, 0, 10, 10, 1);", []);
         var project = ProjectDocument.CreateDefault("Poster") with { Scripts = [script], Assets = [image] };
-        var view = new AssetTreeView();
-        view.Model.SetContext(project, null);
-        var window = new Window { Content = view, Width = 320, Height = 500 };
-        try
-        {
-            window.Show();
-            view.Filter.Text = "Backdrop";
-            view.Model.Selected = Assert.Single(view.Model.Visible, row => row.Id == image.Id);
-            Dispatcher.UIThread.RunJobs();
-            var remove = Assert.Single(view.CreateContextMenu().Items.OfType<MenuItem>(),
-                item => Equals(item.Header, UiLanguage.Get("ProjectDelete")));
-            Assert.False(remove.IsEnabled);
-            Follow("ProjectReferences", script.Id);
-            Follow("ProjectDependencies", image.Id);
-        }
-        finally
-        {
-            window.Close();
-        }
+        await using var app = new McpStudioFixture(project);
+        var window = app.Studio.Window;
+        window.ShowPanel(WorkbenchPanel.Assets);
+        var view = Assert.IsType<AssetTreeView>(window.Workbench.Tools.Single(t => t.Panel == WorkbenchPanel.Assets).Body.Content);
+        view.Filter.Text = "Backdrop";
+        view.Model.Selected = Assert.Single(view.Model.Visible, row => row.Id == image.Id);
+        Dispatcher.UIThread.RunJobs();
+        var remove = Assert.Single(view.CreateContextMenu().Items.OfType<MenuItem>(),
+            item => Equals(item.Header, UiLanguage.Get("ProjectDelete")));
+        Assert.False(remove.IsEnabled);
+        Follow("ProjectReferences", script.Id);
+        var editor = Assert.Single(window.Workbench.Editors).Value;
+        Follow("ProjectDependencies", image.Id);
+        Assert.Same(editor, Assert.Single(window.Workbench.Editors).Value);
+        Assert.False(app.Studio.Modified);
 
         void Follow(string key, Guid id)
         {
-            var group = Assert.Single(view.CreateContextMenu().Items.OfType<MenuItem>(),
+            var command = Assert.Single(view.CreateContextMenu().Items.OfType<MenuItem>(),
                 item => Equals(item.Header, UiLanguage.Format(key, 1)));
-            Assert.Single(group.Items.OfType<MenuItem>()).Command!.Execute(null);
+            Assert.Empty(command.Items);
+            command.Command!.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            var content = Assert.IsType<AssetDependencyWindow>(Assert.Single(window.Workbench.Editors).Value.Body.Content);
+            var list = content.RelatedAssets;
+            Assert.Equal(id, Assert.IsType<AssetDependencyItem>(Assert.Single(list.Items)).Asset.Id);
+            var item = Assert.IsType<ListBoxItem>(list.ContainerFromIndex(0));
+            if (key == "ProjectReferences")
+            {
+                var point = item.TranslatePoint(new Rect(item.Bounds.Size).Center, window)!.Value;
+                window.MouseDown(point, MouseButton.Left);
+                window.MouseUp(point, MouseButton.Left);
+            }
+            else
+            {
+                list.SelectedIndex = 0;
+                Assert.True(item.Focus());
+                window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+            }
             Dispatcher.UIThread.RunJobs();
             Assert.Null(view.Model.Search);
-            Assert.Equal(id, view.Model.Selected!.Id);
+            Assert.Equal(id, view.Model.Selected?.Id);
             Assert.True(view.Tree.IsKeyboardFocusWithin);
         }
     }

@@ -1,0 +1,41 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="using:NanoVideo.Desktop.Assets" xmlns:wb="using:NanoVideo.Desktop.Workbench"
+             x:Class="NanoVideo.Desktop.Assets.AssetDependencyWindow" x:DataType="local:AssetDependencyViewModel"
+             Classes="editorPanel" Background="{DynamicResource WorkbenchBackground}">
+  <UserControl.Resources>
+    <DataTemplate x:Key="AssetEntry" x:DataType="local:AssetDependencyItem">
+      <Grid ColumnDefinitions="16,3*,2*,Auto" ColumnSpacing="{DynamicResource EditorCaptionGap}"
+            Background="Transparent" ToolTip.Tip="{Binding Tooltip}" Margin="2,0"
+            MinHeight="{DynamicResource EditorRowHeight}"
+            AutomationProperties.Name="{Binding Asset.DisplayName}" AutomationProperties.HelpText="{Binding Folder}">
+        <wb:WorkbenchIcon Classes="asset" Kind="{Binding Asset.Icon}" Width="16" Height="16" VerticalAlignment="Center"/>
+        <TextBlock Grid.Column="1" Text="{Binding Asset.DisplayName}" FontSize="12"
+                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+        <TextBlock Grid.Column="2" Text="{Binding Folder}" FontSize="11" Foreground="{DynamicResource WorkbenchMuted}"
+                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+        <wb:WorkbenchIcon Grid.Column="3" Kind="Warning" Width="14" Height="14" IsVisible="{Binding Asset.HasWarning}"
+                          ToolTip.Tip="{Binding Asset.Warning}" AutomationProperties.Name="{Binding Asset.Warning}"/>
+      </Grid>
+    </DataTemplate>
+  </UserControl.Resources>
+  <Grid>
+    <TextBlock IsVisible="{Binding !HasTarget}" Text="{DynamicResource NV.AssetDependencies.Select}"
+               HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap"
+               Margin="12" Foreground="{DynamicResource WorkbenchMuted}"/>
+    <Grid IsVisible="{Binding HasTarget}" RowDefinitions="Auto,Auto,*">
+      <Border Background="{DynamicResource WorkbenchSurface}" Padding="8,3,13,3">
+        <ContentControl Content="{Binding Target}" ContentTemplate="{StaticResource AssetEntry}"
+                        HorizontalContentAlignment="Stretch"/>
+      </Border>
+      <TabControl Grid.Row="1" x:Name="Direction" Classes="workbenchTabs" Margin="4,0"
+                  SelectedIndex="{Binding TabIndex, Mode=TwoWay}">
+        <TabItem Header="{Binding DependenciesTitle}"/>
+        <TabItem Header="{Binding ReferencesTitle}"/>
+      </TabControl>
+      <ListBox Grid.Row="2" x:Name="RelatedAssets" Margin="4,0,4,4" ItemsSource="{Binding Rows}"
+               ItemTemplate="{StaticResource AssetEntry}" Tapped="OnTapped"/>
+      <TextBlock Grid.Row="2" IsVisible="{Binding Empty}" Text="{DynamicResource NV.AssetDependencies.Empty}"
+                 HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource WorkbenchMuted}"/>
+    </Grid>
+  </Grid>
+</UserControl>

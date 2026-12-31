@@ -16,6 +16,7 @@ public sealed partial class AssetTreeView
     internal event Action<Guid[]>? ExportAssetPackageRequested;
     internal event Action<Guid[]>? ReimportRequested;
     internal event Action<AssetTreeRow>? ExtractAssetRequested;
+    internal event Action<Guid, bool>? DependenciesRequested;
 
     internal Guid[] PackageSelection() => Rows().Where(row => !row.ReadOnly).Select(row => row.Id).ToArray();
 
@@ -110,26 +111,9 @@ public sealed partial class AssetTreeView
 
     private void OnReferences(object? sender, RoutedEventArgs e)
     {
-        if (Model.DetailRow is { ReferencedBy.Count: > 0 } row)
+        if (Model.DetailRow is { IsFolder: false } row)
         {
-            var menu = new MenuFlyout();
-            foreach (var item in RelatedItems(row.ReferencedBy))
-            {
-                menu.Items.Add(item);
-            }
-            menu.ShowAt(ReferencesButton);
-        }
-    }
-
-    private IEnumerable<MenuItem> RelatedItems(List<AssetTreeRow> rows)
-    {
-        var names = rows.ToLookup(row => row.Name, StringComparer.CurrentCultureIgnoreCase);
-        foreach (var row in rows)
-        {
-            var label = names[row.Name].Count() > 1 ? Model.PathOf(row) : row.Name;
-            var item = WorkbenchMenu.Item(row.Icon, label, () => FollowReference(row.Id), asset: true);
-            ToolTip.SetTip(item, row.Tooltip);
-            yield return item;
+            DependenciesRequested?.Invoke(row.Id, row.ReferencedBy.Count > 0);
         }
     }
 
@@ -354,10 +338,12 @@ public sealed partial class AssetTreeView
                 Break();
                 if (row is { IsFolder: false })
                 {
-                    References("ProjectReferences", row.ReferencedBy);
+                    menu.Items.Add(WorkbenchMenu.Item("Link", UiLanguage.Format("ProjectReferences", row.ReferencedBy.Count),
+                        () => DependenciesRequested?.Invoke(row.Id, true), row.ReferencedBy.Count > 0));
                     if (row.Dependencies.Count > 0)
                     {
-                        References("ProjectDependencies", row.Dependencies);
+                        menu.Items.Add(WorkbenchMenu.Item("Link", UiLanguage.Format("ProjectDependencies", row.Dependencies.Count),
+                            () => DependenciesRequested?.Invoke(row.Id, false)));
                     }
                 }
                 if (referenced.Length == 1 && row?.Type != "File")
@@ -387,15 +373,5 @@ public sealed partial class AssetTreeView
         }
         AppendScriptMenus?.Invoke(menu, row);
         return menu;
-
-        void References(string key, List<AssetTreeRow> items)
-        {
-            var group = WorkbenchMenu.Item("Link", UiLanguage.Format(key, items.Count), enabled: items.Count != 0);
-            foreach (var item in RelatedItems(items))
-            {
-                group.Items.Add(item);
-            }
-            menu.Items.Add(group);
-        }
     }
 }

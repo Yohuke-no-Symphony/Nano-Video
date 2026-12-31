@@ -33,6 +33,7 @@ internal sealed partial class StudioController
             windowMenuVersion = null;
             windowSnapshot = null;
         };
+        InitializeAssetDependencies();
         Window.Closed += (_, _) =>
         {
             UiLanguage.Changed -= RefreshEditorMenu;
@@ -93,6 +94,7 @@ internal sealed partial class StudioController
                 workspace.Remember(key, window.Context.LocalState);
             }
             RememberRigViews(workspace);
+            workspace.Remember(ASSET_DEPENDENCIES, assetDependencies?.ViewState);
             var active = layout.EditorIds.ToHashSet();
             foreach (var key in workspace.States.Keys.Where(key => !key.StartsWith("closed:", StringComparison.Ordinal) &&
                          !active.Contains(key)).ToArray())
@@ -146,6 +148,7 @@ internal sealed partial class StudioController
                 () => _ = RunAsync(() => OpenScriptWindowAsync(schema.Id, create: true))));
         }
         AddRigMenu(commands);
+        AddAssetDependencyMenu(commands);
         AddNativeMenus(commands);
         Window.SetEditorMenu(commands);
     }

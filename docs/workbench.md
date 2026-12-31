@@ -75,7 +75,9 @@ External imports including audio are copied into `Assets/`. Files placed directl
 | Graph | Drop generators onto visual tracks, filters onto clips or groups and transitions onto joins. Drop graphs into another graph when published ports and nodes are compatible |
 | Scripts and shaders | Double-click opens the external IDE by default. Right-click Open With for the built-in editor. Add to Node Graph creates an instance. Removing it preserves source. See [Script development](script-projects.md) |
 | Materials and text styles | Double-click to edit. Apply a material or link a style by dropping it on a compatible clip. You can update a style from selected text |
-| Project files | View references and dependencies, copy paths and open containing folders. Select a reference to navigate |
+| Project files | Right-click to show references or dependencies, copy paths and open containing folders |
+
+Open **View → Editor windows → Asset dependencies** or use the link button at the bottom of the Project panel. **Show dependencies** and **Show references** in the file and Inspector menus open the same window. It follows a single selection in Project. **Dependencies** lists files the selection uses directly. **Used by** lists files that use it directly. Click a row or select it and press Enter to locate that file in Project. Dock or float the window. Its layout, current file and tab are saved locally for each project.
 
 Ctrl/⌘-click for multiple selections, Shift for ranges or drag a rectangle from empty space. F2 renames. Drag or use Move to Folder to relocate. Ctrl/⌘ with X, C, V or D cuts, copies, pastes or duplicates. Removing a directory can move its contents up one level or trash the entire directory. Resolve references from other assets before deletion.
 
