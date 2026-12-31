@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using NanoVideo.Core.Projects;
@@ -13,6 +14,36 @@ namespace NanoVideo.Desktop.Ui.Tests;
 
 public sealed class InspectorAlignmentTests
 {
+    [AvaloniaFact]
+    public void ComponentCardAndDescriptionsFollowTheWindowsThemeAfterAttachment()
+    {
+        var label = InspectorRow.Description("Selected asset");
+        var card = new InspectorCard(Guid.NewGuid(), "Content", "Layers", "Content", "", true,
+            body => body.Children.Add(label));
+        var window = new Window { Width = 310, Height = 150, Content = card };
+        try
+        {
+            window.Show();
+            var surface = card.FindControl<Border>("Frame")!;
+            var heading = card.FindControl<TextBlock>("Caption")!;
+            foreach (var theme in new[] { ThemeVariant.Dark, ThemeVariant.Light, ThemeVariant.Dark })
+            {
+                window.RequestedThemeVariant = theme;
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var palette = new WorkbenchPalette(card);
+                Assert.Equal(palette.Surface.ToString(), surface.Background?.ToString());
+                Assert.Equal(palette.Text.ToString(), label.Foreground?.ToString());
+                Assert.Equal(palette.Text.ToString(), heading.Foreground?.ToString());
+                Assert.NotEqual(palette.Text.ToString(), palette.Surface.ToString());
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     [AvaloniaFact]
     public void GroupedActionsReflowWithoutChangingTheColumnsInsideADirectVectorEditor()
     {

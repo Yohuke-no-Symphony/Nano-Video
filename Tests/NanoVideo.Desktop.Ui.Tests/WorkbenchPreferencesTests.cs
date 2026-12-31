@@ -312,6 +312,32 @@ public sealed class WorkbenchPreferencesTests
         }
     }
 
+    [AvaloniaFact]
+    public void ChangingLanguagePublishesACompleteResourceSetWithoutInvalidatingEachString()
+    {
+        var app = Avalonia.Application.Current!;
+        var host = (IResourceHost)app;
+        var original = UiLanguage.Current;
+        var changes = 0;
+        void Changed(object? sender, ResourcesChangedEventArgs e) => changes++;
+        host.ResourcesChanged += Changed;
+        try
+        {
+            var next = original == "en-US" ? "zh-CN" : "en-US";
+            UiLanguage.Use(next);
+            Assert.True(app.TryGetResource("NV.Play", null, out var play));
+            Assert.Equal(UiLanguage.Get("Play"), play);
+            Assert.True(app.TryGetResource("NV.CurrentLanguage", null, out var language));
+            Assert.Equal(next, language);
+            Assert.InRange(changes, 1, 2);
+        }
+        finally
+        {
+            host.ResourcesChanged -= Changed;
+            UiLanguage.Use(original);
+        }
+    }
+
     [Fact]
     public void LanguageFilesCoverTheSameKeys()
     {

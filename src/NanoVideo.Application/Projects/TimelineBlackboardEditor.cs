@@ -297,10 +297,39 @@ public static class TimelineBlackboardEditor
         }
     }
 
+    public static IEnumerable<(Track Track, Clip Clip, SuspendedRig? Saved, Guid ParameterId)> RigUses(
+        TimelineSequence sequence, Guid variableId)
+    {
+        foreach (var track in sequence.Tracks)
+        {
+            foreach (var clip in track.Clips)
+            {
+                foreach (var input in clip.Rig?.Parameters ?? [])
+                {
+                    if (input.Source == RigParameterSource.Blackboard && input.SourceId == variableId)
+                    {
+                        yield return (track, clip, null, input.ParameterId);
+                    }
+                }
+                foreach (var saved in clip.SuspendedRigs ?? [])
+                {
+                    foreach (var input in saved.Instance.Parameters)
+                    {
+                        if (input.Source == RigParameterSource.Blackboard && input.SourceId == variableId)
+                        {
+                            yield return (track, clip, saved, input.ParameterId);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private static void RequireUnused(ProjectDocument document, Guid id, bool externalOnly = false)
     {
         var key = TimelineBlackboard.Key(id);
-        if (!externalOnly && document.Sequence.Blackboard.Bindings.Any(b => b.VariableId == id) ||
+        if (!externalOnly && (document.Sequence.Blackboard.Bindings.Any(b => b.VariableId == id) ||
+            RigUses(document.Sequence, id).Any()) ||
             ProjectReferences.Sequences(document).Any(s =>
                 s.Tracks.SelectMany(t => t.Clips).Any(c => c.CompositionId == document.TimelineId &&
                     (c.BlackboardInputs.ContainsKey(id) || c.Curves.Any(k => k.Property == key) || c.Drivers.ContainsKey(key) ||

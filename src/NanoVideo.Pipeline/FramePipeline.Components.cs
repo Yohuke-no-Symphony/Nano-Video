@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Assets;
@@ -14,6 +15,7 @@ internal sealed partial class FramePipeline
 {
     private ScriptWorkerClient? componentWorker;
     private IReadOnlyDictionary<Guid, ComponentSchema>? componentSchemas;
+    private ConcurrentDictionary<(string? Path, Guid Component, Guid Target), byte>? ignoredAnimatorTargets;
     internal long ComponentRequestCount => componentWorker?.ComponentRequestCount ?? 0;
 
     private FrameContext Describe(FrameContext frame, TimelineEngine current) => frame with
@@ -240,6 +242,28 @@ internal sealed partial class FramePipeline
                 CollectPings(result);
             }
             values.Record(item.Inputs, result);
+            if (result.AnimatorWrites is { Length: > 0 } writes && ScriptLogged is not null && result.Success)
+            {
+                foreach (var write in writes)
+                {
+                    // The mixer validates parameter names, types and values when the target samples its history.
+                    if (rigs.TryGetValue(write.TargetId, out var rig) && rig.Animator is { Parameters.Length: > 0 })
+                    {
+                        continue;
+                    }
+                    var key = (item.Inputs.InstancePath, item.Inputs.InstanceId, write.TargetId);
+                    if (!LazyInitializer.EnsureInitialized(ref ignoredAnimatorTargets).TryAdd(key, 0))
+                    {
+                        continue;
+                    }
+                    var warning = IgnoredAnimatorWrite(inputs.Sequence, write);
+                    Log(new("Warning", warning, componentSchemas[item.ScriptId].Path, 0, 0, "", item.ScriptId,
+                        ComponentId: item.Inputs.InstanceId, ObjectId: item.Inputs.ObjectId)
+                    {
+                        Compilation = result.Compilation, WorkerProcessId = result.WorkerProcessId
+                    });
+                }
+            }
             if (!result.Success)
             {
                 if (publishResult)
@@ -260,6 +284,14 @@ internal sealed partial class FramePipeline
                     $"{schema.MenuPath} ({error.Line},{error.Column}) {error.Message}")));
             }
         }
+    }
+
+    private static string IgnoredAnimatorWrite(TimelineSequence sequence, RigParameterWrite write)
+    {
+        var name = sequence.Tracks.FirstOrDefault(track => track.Id == write.TargetId)?.Name ??
+            sequence.Tracks.SelectMany(track => track.Clips).FirstOrDefault(clip => clip.Id == write.TargetId)?.Name;
+        var target = name is null ? write.TargetId.ToString() : $"{name} ({write.TargetId})";
+        return LanguageCatalog.Format("Rig.AnimatorWriteIgnored", write.Name ?? write.ParameterId.ToString(), target);
     }
 
     private ComponentInputs ResolveInputs(ComponentSchema schema, ScriptComponent component, Guid owner, VideoTime time,

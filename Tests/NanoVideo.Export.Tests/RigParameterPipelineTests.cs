@@ -150,6 +150,86 @@ public sealed class RigParameterPipelineTests(ITestOutputHelper output) : IDispo
         Assert.Equal(1, requests);
     }
 
+    [Fact]
+    public async Task IgnoredAnimatorWritesWarnOncePerComponentAndTargetWithoutBlockingPlaybackOrExport()
+    {
+        var file = Create();
+        var document = file.Document;
+        var script = Assert.Single(document.Scripts);
+        var original = Assert.Single(document.Sequence.Tracks);
+        var actor = Assert.Single(original.Clips);
+        var controller = RigResources.Read<RigAnimator>(document.Resources.Single(RigResources.IsAnimator));
+        var empty = controller with
+        {
+            Id = Guid.NewGuid(), Parameters = [], Layers = [controller.Layers[0] with { Transitions = [] }]
+        };
+        var shape = new Clip(Guid.NewGuid(), "Backdrop", ClipKind.Shape, 0, 2) { Shape = new() };
+        var writer = actor.Components[0] with { Objects = new() { ["actor"] = shape.Id } };
+        var trackWriter = new ScriptComponent(Guid.NewGuid(), script.Id) { Objects = new() { ["actor"] = shape.Id } };
+        Clip Character(string name, Guid? animation) => new(Guid.NewGuid(), name, ClipKind.Rig, 0, 2)
+        {
+            Rig = new(controller.RigId) { AnimationId = animation }, Components = [new(Guid.NewGuid(), script.Id)]
+        };
+        var unbound = Character("Unbound", null);
+        var noInputs = Character("No inputs", empty.Id);
+        Track Row(Clip clip) => new(Guid.NewGuid(), clip.Name, TrackKind.Standard) { Clips = [clip] };
+        document = document with
+        {
+            Resources = [.. document.Resources, new(empty.Id, "Assets/Empty.nvcontroller", RigResources.Write(empty))],
+            Sequence = document.Sequence with
+            {
+                Tracks = [original with { Components = [trackWriter], Clips = [actor with { Components = [writer] }] },
+                    Row(shape), Row(unbound), Row(noInputs)]
+            }
+        };
+        using var pipeline = await FramePipeline.LoadAsync(file with { Document = document }, default, true);
+        List<ScriptLog> logs = [];
+        pipeline.ScriptLogged += logs.Add;
+        await pipeline.EvaluatePreviewAsync(new(0, new(10)), default, null);
+        Assert.Empty(logs);
+        foreach (var tick in new[] { 1, 2, 4, 1, 4 })
+        {
+            await pipeline.EvaluatePreviewAsync(new(tick, new(10)), default, null);
+        }
+        Assert.Equal(on, pipeline.RigFrameAt(owner, .4)!.Layers[0].Path.Single());
+        await pipeline.EvaluateExportAsync(new(4, new(10)), false, default);
+        Assert.Equal(5, logs.Count);
+        Check(trackWriter, original.Id, original.Id, 1);
+        Check(trackWriter, original.Id, shape.Id, 4);
+        Check(unbound.Components[0], unbound.Id, unbound.Id, 1);
+        Check(noInputs.Components[0], noInputs.Id, noInputs.Id, 1);
+        Check(writer, owner, shape.Id, 4);
+
+        void Check(ScriptComponent component, Guid source, Guid target, long tick)
+        {
+            var warning = Assert.Single(logs, log => log.ComponentId == component.Id && log.Message.Contains(target.ToString()));
+            Assert.Equal("Warning", warning.Level);
+            Assert.Equal(document.TimelineId, warning.TimelineId);
+            Assert.Equal(script.Id, warning.ScriptId);
+            Assert.EndsWith("Step.cs", warning.Path);
+            Assert.Equal(source, warning.ObjectId);
+            Assert.Equal(tick, warning.FrameIndex);
+            Assert.Contains("Hit", warning.Message);
+        }
+    }
+
+    [Theory]
+    [InlineData("SetInteger(\"Unknown\", 7)", "Unknown")]
+    [InlineData("SetBool(\"Index\", true)", "Index")]
+    public async Task ActiveAnimatorStillRejectsMissingOrMistypedParameters(string command, string parameter)
+    {
+        var file = Create();
+        var script = Assert.Single(file.Document.Scripts);
+        var updated = script with { Source = DRIVER.Replace("SetInteger(\"Index\", 7)", command) };
+        using var pipeline = await FramePipeline.LoadAsync(file with { Document = file.Document with { Scripts = [updated] } }, default, true);
+        List<ScriptLog> logs = [];
+        pipeline.ScriptLogged += logs.Add;
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() =>
+            pipeline.EvaluatePreviewAsync(new(1, new(10)), default, null));
+        Assert.Contains(parameter, error.Message);
+        Assert.DoesNotContain(logs, log => log.Level == "Warning");
+    }
+
     [Theory]
     [InlineData(true, false)]
     [InlineData(false, true)]

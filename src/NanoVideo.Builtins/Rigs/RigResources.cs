@@ -79,7 +79,7 @@ public static class RigResources
     }
 
     // Asset previews scrub the source without constructing a timeline playback.
-    private static bool ValidAnimation(RigAnimation animation)
+    internal static bool ValidAnimation(RigAnimation animation)
     {
         if (!double.IsFinite(animation.Duration) || animation.Duration <= 0 || animation.Curves is null)
         {

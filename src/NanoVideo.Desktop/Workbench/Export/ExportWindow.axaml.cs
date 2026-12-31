@@ -117,11 +117,12 @@ internal sealed partial class ExportWindow : Window
         }
     }
 
-    private async Task<byte[]> RenderAsync(VideoExportSettings settings, CancellationToken token)
+    internal async Task<byte[]> RenderAsync(VideoExportSettings settings, CancellationToken token)
     {
         var document = TimelineFiles.Capture(source.Document with { FrameRate = settings.FrameRate, Range = settings.Range });
         using var session = await FramePipeline.LoadAsync(source with { Document = document }, token, trusted,
-            decodeMode: settings.DecodeMode, fontIssue: issue => throw new InvalidDataException(issue.Message)).ConfigureAwait(false);
+            decodeMode: settings.DecodeMode, fontIssue: issue => throw new InvalidDataException(issue.Message),
+            animatorRate: source.Document.FrameRate).ConfigureAwait(false);
         var local = position - settings.Range.Start;
         var index = settings.FrameRate.FrameAt(local >= session.Duration ? 0 : local, settings.Range.Start, session.Duration);
         var render = await session.EvaluateExportAsync(new(index, settings.FrameRate), settings.Alpha, token).ConfigureAwait(false);

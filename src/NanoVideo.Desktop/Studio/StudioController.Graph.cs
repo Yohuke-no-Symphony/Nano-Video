@@ -28,7 +28,8 @@ internal sealed partial class StudioController
     private Guid? selectedNode;
     private Guid? committingNodeField;
 
-    private NodeGraph GraphData => Subgraphs.Refresh(CurrentDefinition?.Graph ?? new([], []), Document.Graphs);
+    private NodeGraph GraphData => NavigatedGraph ??
+        Subgraphs.Refresh(CurrentDefinition?.Graph ?? emptyGraph.Graph, Document.Graphs);
 
     private void InitializeGraph()
     {
@@ -106,10 +107,12 @@ internal sealed partial class StudioController
     private void RefreshGraph(bool inspect = true)
     {
         var switched = SwitchGraphContext();
-        RefreshNavigation();
         editor.Canvas.Scripts = Document.Scripts;
         editor.Canvas.TimeRate = Document.FrameRate;
-        editor.SetGraph(IsPreset ? GraphPresets.Localize(CurrentDefinition!).Graph : GraphData);
+        if (NavigatedGraph is null)
+        {
+            editor.SetGraph(RefreshNavigation());
+        }
         if (switched)
         {
             RestoreView();

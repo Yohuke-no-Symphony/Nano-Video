@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.Input;
+using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Workbench;
 
@@ -10,6 +11,8 @@ internal sealed partial class RigAnimatorViewModel
     private int conditionIndex;
     private readonly Dictionary<Guid, double> overrides = [];
     private readonly Dictionary<Guid, SortedSet<double>> pulses = [];
+    private readonly HashSet<Guid> boundParameters = [];
+    private (Guid Active, Track[] Tracks, TimelineDocument[] Timelines)? bindingInputs;
 
     public RigParameter[] Parameters => Draft.Controller?.Parameters ?? [];
     public RigParameter? Parameter => Parameters.ElementAtOrDefault(parameterIndex);
@@ -81,9 +84,45 @@ internal sealed partial class RigAnimatorViewModel
         bool Contains(RigState[] nodes, RigTransition[] edges) =>
             edges.Any(t => t.Conditions.Any(c => c.ParameterId == id)) ||
             nodes.Any(s => s.BlendTree is { } t && Uses(t) || s.SubMachine is { } m && Contains(m.States, m.Transitions));
-        return Draft.Controller!.Layers.Any(l => Contains(l.States, l.Transitions)) ||
-            document.Sequence.Tracks.SelectMany(t => t.Clips).Any(c => c.Rig?.AnimationId == Draft.Id &&
-                c.Rig.Parameters.Any(b => b.ParameterId == id));
+        return Draft.Controller!.Layers.Any(l => Contains(l.States, l.Transitions)) || IsBound(id);
+    }
+
+    private static (Guid Active, Track[] Tracks, TimelineDocument[] Timelines) BindingInputs(ProjectDocument current) =>
+        (current.TimelineId, current.Sequence.Tracks, current.Timelines);
+
+    private bool IsBound(Guid id)
+    {
+        var current = project();
+        var inputs = BindingInputs(current);
+        if (bindingInputs != inputs)
+        {
+            // Parameter selection and draft edits can query this repeatedly without changing any clips.
+            boundParameters.Clear();
+            foreach (var sequence in ProjectReferences.Sequences(current))
+            {
+                foreach (var clip in sequence.Tracks.SelectMany(track => track.Clips))
+                {
+                    Add(clip.Rig);
+                    foreach (var saved in clip.SuspendedRigs ?? [])
+                    {
+                        Add(saved.Instance);
+                    }
+                }
+            }
+            bindingInputs = inputs;
+        }
+        return boundParameters.Contains(id);
+
+        void Add(RigInstance? rig)
+        {
+            if (rig?.AnimationId == Draft.Id)
+            {
+                foreach (var binding in rig.Parameters)
+                {
+                    boundParameters.Add(binding.ParameterId);
+                }
+            }
+        }
     }
 
     private void SetParameter(RigParameter next)
@@ -107,11 +146,13 @@ internal sealed partial class RigAnimatorViewModel
     }
 
     [RelayCommand]
-    public void AddParameter()
+    public void AddParameter() => AddParameter(RigParameterKind.Float);
+
+    public void AddParameter(RigParameterKind kind)
     {
         if (Draft.Controller is { } controller)
         {
-            var p = MakeParameter();
+            var p = MakeParameter() with { Kind = kind };
             parameterIndex = Parameters.Length;
             Edit(Draft with { Controller = controller with { Parameters = [.. Parameters, p] } });
         }

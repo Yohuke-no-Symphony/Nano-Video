@@ -15,6 +15,10 @@ internal sealed class RigStateGraph : RigMotionCanvas
 
     private readonly HashSet<Guid> selected = [];
     private readonly List<(Point A, Point B, int[] Events)> segments = [];
+    private RigState[]? indexedStates;
+    private RigTransition[]? indexedTransitions;
+    private Dictionary<Guid, int> stateIndices = [];
+    private Dictionary<(Guid From, Guid To), int[]> transitionGroups = [];
     private Guid? machine;
     private Point press;
     private Point cursor;
@@ -93,17 +97,36 @@ internal sealed class RigStateGraph : RigMotionCanvas
 
     private void Sync()
     {
-        var id = Editor.InMachine ? Editor.MachinePath[^1] : Layer.Id;
+        var layer = Layer;
+        if (indexedStates != layer.States)
+        {
+            stateIndices = layer.States.Select((s, i) => (s.Id, i)).ToDictionary(p => p.Id, p => p.i);
+            indexedStates = layer.States;
+        }
+        if (indexedTransitions != layer.Transitions)
+        {
+            transitionGroups = Enumerable.Range(0, layer.Transitions.Length)
+                .GroupBy(i => (layer.Transitions[i].From, layer.Transitions[i].To))
+                .ToDictionary(group => group.Key, group => group.ToArray());
+            indexedTransitions = layer.Transitions;
+        }
+        var id = Editor.InMachine ? Editor.MachinePath[^1] : layer.Id;
         if (linking is { } link && (machine != id || link.States != Layer.States))
         {
             linking = null;
         }
-        selected.RemoveWhere(x => !Layer.States.Any(s => s.Id == x));
+        if (!Editor.IsState && !marquee)
+        {
+            selected.Clear();
+            machine = id;
+            return;
+        }
+        selected.RemoveWhere(x => !stateIndices.ContainsKey(x));
         if (id != machine || Editor.State is { } state && !selected.Contains(state.Id) && !marquee)
         {
             selected.Clear();
             machine = id;
-            if (!Editor.IsEdge && Editor.State is { } item)
+            if (Editor.IsState && Editor.State is { } item)
             {
                 selected.Add(item.Id);
             }
@@ -133,25 +156,41 @@ internal sealed class RigStateGraph : RigMotionCanvas
         }
         using var transform = context.PushTransform(Matrix.CreateScale(Zoom, Zoom) * Matrix.CreateTranslation(Offset.X, Offset.Y));
         var live = Editor.Live;
-        var index = layer.States.Select((s, i) => (s.Id, i)).ToDictionary(p => p.Id, p => p.i);
-        DrawEdge(context, ENTRY, index[layer.InitialState], [], palette.Accent);
-        foreach (var group in layer.Transitions.Select((t, i) => (t, i)).GroupBy(x => (x.t.From, x.t.To)))
+        bool HasReverse(int from, int? to) => from >= 0 && to is >= 0 &&
+            transitionGroups.ContainsKey((layer.States[to.Value].Id, layer.States[from].Id));
+        DrawEdge(context, ENTRY, stateIndices[layer.InitialState], [], palette.Accent);
+        var selectedEdge = Editor.SelectedEdgeIndex;
+        foreach (var (pair, events) in transitionGroups)
         {
-            var active = group.Any(x => x.t.Id != Guid.Empty && x.t.Id == live?.TransitionId ||
-                Editor.IsEdge && Editor.TransitionIndex == x.i);
-            DrawEdge(context, index.GetValueOrDefault(group.Key.From, ANY), index.GetValueOrDefault(group.Key.To, EXIT),
-                group.Select(x => x.i).ToArray(), active ? palette.Accent : palette.Muted);
+            var active = false;
+            foreach (var index in events)
+            {
+                var id = layer.Transitions[index].Id;
+                if (index == selectedEdge || id != Guid.Empty && id == live?.TransitionId)
+                {
+                    active = true;
+                    break;
+                }
+            }
+            var from = stateIndices.GetValueOrDefault(pair.From, ANY);
+            var to = stateIndices.GetValueOrDefault(pair.To, EXIT);
+            DrawEdge(context, from, to, events, active ? palette.Accent : palette.Muted, HasReverse(from, to));
         }
         int? target = null;
         if (linking is { } pending)
         {
             target = LinkTarget(pending.Source, World(cursor));
-            DrawEdge(context, pending.Source, target, [], palette.Accent);
+            DrawEdge(context, pending.Source, target, [], palette.Accent, HasReverse(pending.Source, target));
         }
+        var viewport = new Rect(World(default), World(new(Bounds.Width, Bounds.Height)));
         foreach (var i in Nodes)
         {
             var shape = Shape(i);
             var box = shape.Rect;
+            if (!viewport.Intersects(box.Inflate(2)))
+            {
+                continue;
+            }
             var node = layer.States.ElementAtOrDefault(i);
             var active = node is not null && live?.Path.Contains(node.Id) == true;
             var source = node is not null && live?.FromPath.Contains(node.Id) == true;
@@ -163,20 +202,23 @@ internal sealed class RigStateGraph : RigMotionCanvas
                 EXIT => UiLanguage.Get("Animator.Exit"),
                 _ => node!.Name
             };
-            var highlighted = active || i == target || i == linking?.Source;
-            var outline = highlighted || source ? palette.Accent : chosen ? palette.Text : palette.Border;
-            context.DrawRectangle(chosen ? palette.Selection : palette.Surface, new Pen(outline, highlighted || chosen ? 2 : 1), shape);
+            var highlighted = i == target || i == linking?.Source;
+            var outline = chosen || highlighted ? palette.Accent : palette.Border;
+            context.DrawRectangle(chosen ? palette.Selection : palette.Surface, new Pen(outline, chosen || highlighted ? 2 : 1), shape);
             Label(context, box.Center - new Point(0, i < 0 ? 0 : 8), title, palette.Text, box.Width - 18);
             if (node is not null)
             {
                 var detail = node.SubMachine is { } sub ? $"{UiLanguage.Get("Animator.Machine")}  ·  {sub.States.Length}" :
-                    node.BlendTree is { } tree ? RigAnimatorViewModel.BlendLabel(tree.Mode) : $"{node.Speed:0.##}×";
+                    node.BlendTree is { } tree ? $"{UiLanguage.Get("Animator.Blend")} · {tree.Children.Length}" : $"{node.Speed:0.##}×";
                 Label(context, box.Center + new Point(0, 9), detail, palette.Muted, 145, 10);
                 if (active || source)
                 {
                     var progress = source ? 1 - live!.TransitionWeight :
                         node.Loop ? live!.NormalizedTime % 1 : Math.Clamp(live!.NormalizedTime, 0, 1);
-                    context.DrawLine(new Pen(palette.Accent, 3), box.BottomLeft, box.BottomLeft + new Point(box.Width * progress, 0));
+                    var start = box.BottomLeft + new Point(7, -5);
+                    context.DrawLine(new Pen(palette.Border, 2), start, start + new Point(box.Width - 14, 0));
+                    context.DrawLine(new Pen(palette.Accent, 2), start, start + new Point((box.Width - 14) * progress, 0));
+                    context.DrawEllipse(palette.Accent, null, box.TopLeft + new Point(9, 9), 3, 3);
                 }
             }
         }
@@ -206,7 +248,7 @@ internal sealed class RigStateGraph : RigMotionCanvas
         return near;
     }
 
-    private void DrawEdge(DrawingContext context, int from, int? to, int[] events, IBrush brush)
+    private void DrawEdge(DrawingContext context, int from, int? to, int[] events, IBrush brush, bool reverse = false)
     {
         var a = Shape(from);
         var b = to is { } target ? Shape(target) : default;
@@ -235,8 +277,6 @@ internal sealed class RigStateGraph : RigMotionCanvas
         var normal = new Point(-d.Y, d.X);
         if (from != to)
         {
-            var reverse = from >= 0 && to is >= 0 && Layer.Transitions.Any(t =>
-                t.From == Layer.States[to.Value].Id && t.To == Layer.States[from].Id);
             var offset = reverse ? normal * 6 : default;
             var start = DistanceToBorder(a, p + offset, d);
             var end = to.HasValue ? DistanceToBorder(b, q + offset, d * -1) : 0;
@@ -352,6 +392,10 @@ internal sealed class RigStateGraph : RigMotionCanvas
                     return;
                 }
             }
+            else
+            {
+                Editor.SelectLayer();
+            }
             moving = i;
         }
         else
@@ -423,9 +467,17 @@ internal sealed class RigStateGraph : RigMotionCanvas
             followSize = false;
             Editor.MoveNodes(i < 0 ? new Dictionary<int, Vector2> { [i] = Position(i) } : Chosen.ToDictionary(n => n, Position));
         }
-        else if (marquee && selected.Count > 0)
+        else if (marquee)
         {
-            Editor.SelectNode(Chosen.First());
+            if (press == cursor || selected.Count == 0)
+            {
+                selected.Clear();
+                Editor.SelectLayer();
+            }
+            else
+            {
+                Editor.SelectNode(Chosen.First());
+            }
         }
         e.Pointer.Capture(null);
         e.Handled = true;
@@ -454,6 +506,35 @@ internal sealed class RigStateGraph : RigMotionCanvas
 
     public void Group() => Editor.GroupNodes(selected);
 
+    internal IEnumerable<MenuItem> CreationItems(RigAnimatorViewModel vm, Func<RigState[]?> scope, Point? at = null)
+    {
+        MenuItem Create(bool blend, string key)
+        {
+            var item = WorkbenchMenu.Item(blend ? "RigAnimator" : "RigAnimation", UiLanguage.Get(key), () =>
+            {
+                if (Model is not { IsDisposed: false, Layer: { } current } || current.States != scope() || Editor.EditingBlend)
+                {
+                    return;
+                }
+                Editor.AddNode(blend, at is { } p ? new(p.X, p.Y) : null);
+                if (at is null && !new Rect(World(default), World(new(Bounds.Width, Bounds.Height))).Contains(Box(Editor.StateIndex)))
+                {
+                    Fit();
+                }
+            }, at is null || vm.CanAddState);
+            item.Name = key;
+            UiLanguage.Bind(item, MenuItem.HeaderProperty, key);
+            if (blend)
+            {
+                item.AttachedToVisualTree += (_, _) =>
+                    ToolTip.SetTip(item, vm.NeedsBlendParameter ? UiLanguage.Get("Animator.FloatHint") : null);
+            }
+            return item;
+        }
+        yield return Create(false, "RigAnimator.AddState");
+        yield return Create(true, "Animator.NewBlend");
+    }
+
     private void Menu(int? hit)
     {
         if (hit is >= 0)
@@ -480,9 +561,31 @@ internal sealed class RigStateGraph : RigMotionCanvas
         }
         if (hit is >= 0)
         {
+            var node = Layer.States[hit.Value];
             Item("Play", "RigAnimator.SetEntry", () => Editor.InitialStateIndex = hit.Value);
+            if (node.BlendTree is not null)
+            {
+                Item("RigAnimator", "Animator.EditBlend", Editor.OpenNode);
+            }
+            else if (node.SubMachine is null)
+            {
+                Item("RigAnimator", "Animator.ConvertBlend", () =>
+                {
+                    if (Model is { IsDisposed: false, IsState: true } && Editor.State == node)
+                    {
+                        Editor.CreateBlend();
+                    }
+                }, Editor.CanEditAction);
+            }
         }
-        Item("Plus", "RigAnimator.AddState", Editor.AddState, Editor.CanAddState);
+        if (hit is null)
+        {
+            var states = Layer.States;
+            foreach (var item in CreationItems(Editor, () => states, World(press)))
+            {
+                menu.Items.Add(item);
+            }
+        }
         Item("Group", "Animator.Group", Group, selected.Count > 0);
         Item("MoveRange", "Animator.Align", () =>
         {

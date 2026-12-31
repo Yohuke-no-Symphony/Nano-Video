@@ -105,6 +105,12 @@ internal sealed partial class StudioController
         Window.SetShortcuts(host.Settings.Shortcuts);
         UpdateHistoryLabels();
         assets.Model.OpenScriptsExternally = host.Settings.OpenScriptsExternally;
+        if (assets.Model.ShowFileExtensions != host.Settings.ShowFileExtensions)
+        {
+            assets.Model.ShowFileExtensions = host.Settings.ShowFileExtensions;
+            RefreshRigFileNames();
+            RefreshAssetTitles();
+        }
         if (previewDecodeMode != host.Settings.PreviewDecodeMode)
         {
             previewDecodeMode = host.Settings.PreviewDecodeMode;

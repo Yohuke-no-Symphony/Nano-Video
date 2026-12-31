@@ -40,8 +40,11 @@ internal sealed partial class StudioController
         foreach (var effect in InspectorEffects(track, clip))
         {
             var transition = cut?.Effect.Id == effect.Id ? cut : null;
+            var generator = clip?.Generator?.Id == effect.Id;
             var graph = SequenceEditor.Graph(effect.GraphId);
             var descriptor = ComponentCatalog.Get(effect.Role);
+            var graphKind = UsesOnlyMaterial(effect) ? null : generator ? GraphKind.Generator :
+                transition is not null ? GraphKind.Transition : descriptor.Graph;
             var icon = transition is not null || effect.Stage == ComponentStage.Transition
                 ? "Transition" : effect.Material is not null ? "SourceGrid" : "Effect";
             var materialSlot = effect.Role is EffectRole.ContentMaterial or EffectRole.MaterialEffect;
@@ -51,13 +54,12 @@ internal sealed partial class StudioController
                 : effect.Parameters.Count > 0 ? $"{effect.Parameters.First().Value:0.###}"
                 : TimelineRange.Format(transition?.Duration ?? effect.Duration ?? (clip?.Duration ?? SequenceEditor.End) - effect.Start);
             var card = CreateCard(effect.Id, "Effect", icon, title, summary,
-                () => InspectEffect(track, clip, effect, transition, graph));
+                () => InspectEffect(track, clip, effect, transition, graph, graphKind));
             if (!effect.MissingDependency)
             {
                 ToggleCard(card, effect.Enabled, value => SequenceEditor.Commit(sequence =>
                     TimelineProperties.ChangeEffect(sequence, effect.Id, item => item with { Enabled = value })), "EffectEnabled");
             }
-            var generator = clip?.Generator?.Id == effect.Id;
             if (clip is not null && effect.MissingDependency)
             {
                 AddInspectorMenu(card, "Relink", "MaterialRebind", () =>
@@ -66,9 +68,9 @@ internal sealed partial class StudioController
             }
             else
             {
-                if (descriptor.Graph.HasValue && graph is not null && !UsesOnlyMaterial(effect))
+                if (graphKind is { } kind)
                 {
-                    ComponentGraphActions(card, effect, graph, editable);
+                    ComponentGraphActions(card, effect, graph, kind, editable);
                 }
                 if (effect.Duration.HasValue && (UsesOnlyMaterial(effect) ||
                     !generator && transition is null && effect.Role is not (EffectRole.Entrance or EffectRole.Exit)))
@@ -100,7 +102,8 @@ internal sealed partial class StudioController
         graph?.Graph.Nodes.Any(n => n.Kind.StartsWith("TextCue", StringComparison.Ordinal) ||
             n.Kind is "TextTiming" or "Shader" or "ApplyMaterial" or "Code" or "Draw" or "Subgraph") == true;
 
-    private void InspectEffect(Track track, Clip? clip, EffectInstance effect, Transition? transition, GraphAsset? graph)
+    private void InspectEffect(Track track, Clip? clip, EffectInstance effect, Transition? transition, GraphAsset? graph,
+        GraphKind? graphKind)
     {
         void Update(Func<EffectInstance, EffectInstance> change) =>
             SequenceEditor.Commit(s => TimelineProperties.ChangeEffect(s, effect.Id, change));
@@ -123,7 +126,7 @@ internal sealed partial class StudioController
         {
             effects.Children.Add(MaterialSlot(effect.Id, nameof(MaterialInstance.MaterialId), "ComponentMaterial"));
         }
-        if (descriptor.Graph is { } kind && !UsesOnlyMaterial(effect))
+        if (graphKind is { } kind)
         {
             InspectComponentGraph(effect, graph, graph?.Kind ?? kind);
         }

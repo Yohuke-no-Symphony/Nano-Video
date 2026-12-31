@@ -6,12 +6,14 @@ Open a character’s `.nvrig` asset to edit its shared binding. Use **Edit motio
 
 ## Set up the draw order
 
-1. Select a bone and choose a source image in the slot Inspector. Use **+** above the slots to add a new layer. Lower rows draw over higher rows. Make the instrument, torso, hands and hair separate layers when they must move independently.
+1. Select a bone and drag a project image onto the slot’s image field or click its circle to choose one. Use the checkmark to replace the base image, or **+** beside the alternatives to add the candidate there. Use **+** above the slots to add a new layer. Lower rows draw over higher rows. Make the instrument, torso, hands and hair separate layers when they must move independently.
 2. Drag a row by the grip on its left. Hold Ctrl or Command to extend a selection, or Shift to select a range. Dragging a selected grip moves the group while keeping its internal order. Alt+Up and Alt+Down move a selected row from the keyboard. Bone sorting stays within siblings. To change the hierarchy, use **Parent** in the Inspector. This preserves the bone’s world pose.
 3. Search once to filter both lists. A matching bone keeps its ancestors in view. Clear the search to restore collapsed branches. The eye and lock controls operate on all selected rows when the row you click belongs to the selection. Use either filter icon to isolate the selected bones or layers.
 4. The eye changes editor visibility locally. **Visible by default** sets the saved layer visibility. Use **Apply** to commit the shared binding after reviewing affected clips. Local preferences remember the selected IDs, zoom, mode, closed branches, panel widths, visibility and locks. The editor rearranges the panels below the preview in narrow windows.
 
 ## Check a pose
+
+Release the pointer to finish a rotation. Each drag adds one undo step. In a docked or floating rig, motion or controller editor, **Edit → Undo** and **Redo** use that editor’s history. The default shortcuts are Command+Z and Shift+Command+Z on macOS, or Ctrl+Z and Ctrl+Shift+Z on Windows and Linux. **Test pose** keeps a separate, temporary history. Resetting the pose clears that history and leaves the binding edits intact.
 
 **Free transform** moves a joint when dragged at the base and adjusts length and rotation at the tip. **Move**, **Rotation** and **Scale** constrain the operation to one property. Scale changes bone length. Select a child to add a two-bone IK constraint. In **Test pose**, move an IK target or rotate a free bone to inspect the deformation. Reset to the bind pose to clear temporary overrides.
 

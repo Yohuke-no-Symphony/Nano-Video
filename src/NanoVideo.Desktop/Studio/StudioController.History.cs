@@ -1,3 +1,4 @@
+using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using NanoVideo.Application.Projects;
@@ -13,23 +14,37 @@ internal sealed partial class StudioController
     private readonly Stack<AssetHistoryEntry> projectRedo = new();
     private bool projectScope;
     private bool historyNeedsRebase;
+    private WorkbenchTool? historyEditor;
 
     private void InitializeHistory()
     {
-        Menu("Edit", "Undo", () => RestoreHistory(true), Key.Z);
-        Menu("Edit", "Redo", () => RestoreHistory(false), Key.Z, true);
+        Menu("Edit", "Undo", () => RestoreFocusedHistory(true), Key.Z);
+        Menu("Edit", "Redo", () => RestoreFocusedHistory(false), Key.Z, true);
         Menu("Edit", "UndoProject", () => RestoreHistory(true, true));
         Menu("Edit", "RedoProject", () => RestoreHistory(false, true));
         Opened += () =>
         {
             projectUndo.Clear();
             projectRedo.Clear();
+            historyEditor = null;
             projectScope = historyNeedsRebase = false;
         };
+        Window.Workbench.EditorOpened += Observe;
         foreach (var tool in Window.Workbench.Tools)
+        {
+            Observe(tool);
+        }
+        void Observe(WorkbenchTool tool)
         {
             void Focus()
             {
+                historyEditor = tool.EditorId is not null && tool.Body.Content is Control { DataContext: IEditorHistory }
+                    ? tool : null;
+                if (tool.EditorId is not null)
+                {
+                    UpdateHistoryLabels();
+                    return;
+                }
                 switch (tool.Panel)
                 {
                     case WorkbenchPanel.Assets or WorkbenchPanel.Graph or WorkbenchPanel.Code or WorkbenchPanel.Source:
@@ -50,10 +65,36 @@ internal sealed partial class StudioController
             }
             tool.DockHost.AddHandler(InputElement.PointerPressedEvent, (_, _) => Focus(), RoutingStrategies.Tunnel, true);
             tool.DockHost.GotFocus += (_, _) => Focus();
+            tool.DockHost.DetachedFromVisualTree += (_, _) =>
+            {
+                if (historyEditor == tool)
+                {
+                    historyEditor = null;
+                    UpdateHistoryLabels();
+                }
+            };
         }
         Changed += UpdateHistoryLabels;
         UiLanguage.Changed += UpdateHistoryLabels;
         Window.Closed += (_, _) => UiLanguage.Changed -= UpdateHistoryLabels;
+    }
+
+    private Task RestoreFocusedHistory(bool undo)
+    {
+        if (historyEditor?.Body.Content is not Control { IsEffectivelyVisible: true, DataContext: IEditorHistory editor })
+        {
+            return RestoreHistory(undo);
+        }
+        // An empty local stack must never fall through to a different document.
+        if (undo)
+        {
+            editor.Undo();
+        }
+        else
+        {
+            editor.Redo();
+        }
+        return Task.CompletedTask;
     }
 
     private void UpdateHistoryLabels()
@@ -67,6 +108,11 @@ internal sealed partial class StudioController
             var entry = stack.TryPeek(out var item) ? UiLanguage.Get(item.Action).TrimEnd('…') : null;
             var label = UiLanguage.Get(project);
             Window.SetCommandLabel(project, entry is null ? label : $"{label} · {entry}");
+            if (historyEditor is { } editor)
+            {
+                Window.SetCommandLabel(command, $"{UiLanguage.Get(command)} · {editor.Title}");
+                return;
+            }
             var name = projectScope ? entry : history.ActionName(undo) is { } action ? UiLanguage.Get(action) : null;
             var scope = UiLanguage.Get(projectScope ? "Panel.Assets" : "Panel.Timeline");
             Window.SetCommandLabel(command, $"{UiLanguage.Get(command)} · {scope}" + (name is null ? "" : $" / {name}"));

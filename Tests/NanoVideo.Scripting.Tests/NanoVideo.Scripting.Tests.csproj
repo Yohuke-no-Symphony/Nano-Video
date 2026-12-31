@@ -7,6 +7,8 @@
     <EmbeddedResource Include="../../docs/inspector-api.zh-CN.md" WithCulture="false" LogicalName="InspectorApi.zh-CN.md" />
     <EmbeddedResource Include="../../docs/asset-scripts.md" LogicalName="AssetScripts.md" />
     <EmbeddedResource Include="../../docs/asset-scripts.zh-CN.md" WithCulture="false" LogicalName="AssetScripts.zh-CN.md" />
+    <EmbeddedResource Include="../../docs/rig-animation.md" LogicalName="RigAnimation.md" />
+    <EmbeddedResource Include="../../docs/rig-animation.zh-CN.md" WithCulture="false" LogicalName="RigAnimation.zh-CN.md" />
     <Using Include="Xunit" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />

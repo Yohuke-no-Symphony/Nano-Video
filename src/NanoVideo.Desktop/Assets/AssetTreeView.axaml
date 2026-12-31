@@ -153,7 +153,7 @@
       <ListBox.ItemTemplate>
         <DataTemplate x:DataType="local:AssetTreeRow">
           <Grid ColumnDefinitions="Auto,16,17,*" Height="26" Background="Transparent" ToolTip.Tip="{Binding Tooltip}"
-                AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Summary}">
+                AutomationProperties.Name="{Binding DisplayName}" AutomationProperties.HelpText="{Binding Summary}">
             <Border Width="{Binding Indent}" MaxWidth="54" />
             <Button Grid.Column="1" Classes="flat" Click="OnExpand" AutomationProperties.Name="{DynamicResource NV.ExpandFolder}">
               <Panel>
@@ -162,7 +162,7 @@
               </Panel>
             </Button>
             <wb:WorkbenchIcon Grid.Column="2" Kind="{Binding Icon}" Width="16" Height="16" Classes="asset" />
-            <TextBlock Grid.Column="3" Text="{Binding Name}" Margin="4,0,0,0" />
+            <TextBlock Grid.Column="3" Text="{Binding DisplayName}" Margin="4,0,0,0" />
           </Grid>
         </DataTemplate>
       </ListBox.ItemTemplate>
@@ -178,7 +178,7 @@
         </ItemsPanelTemplate>
         <DataTemplate x:Key="AssetTile" x:DataType="local:AssetTreeRow">
           <Grid RowDefinitions="*,20" Classes="asset" Classes.pinged="{Binding IsPinged}" ToolTip.Tip="{Binding Tooltip}"
-                AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Summary}">
+                AutomationProperties.Name="{Binding DisplayName}" AutomationProperties.HelpText="{Binding Summary}">
             <Panel MaxWidth="{Binding IconSize, RelativeSource={RelativeSource FindAncestor, AncestorType=local:AssetGridPanel}}">
               <Border CornerRadius="4" Background="#121517" ClipToBounds="True"
                       IsVisible="{Binding Preview, Converter={x:Static ObjectConverters.IsNotNull}}">
@@ -201,14 +201,14 @@
                                   AutomationProperties.Name="{Binding Warning}" />
               </Border>
             </Panel>
-            <TextBlock Grid.Row="1" Text="{Binding Name}" TextAlignment="Center" Classes.folder="{Binding IsFolder}"
+            <TextBlock Grid.Row="1" Text="{Binding DisplayName}" TextAlignment="Center" Classes.folder="{Binding IsFolder}"
                        Classes.missing="{Binding HasWarning}" />
             <Border Grid.RowSpan="2" Classes="assetPing" Margin="-3" />
           </Grid>
         </DataTemplate>
         <DataTemplate x:Key="AssetListRow" x:DataType="local:AssetTreeRow">
           <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" MinHeight="26" Classes="asset" Classes.pinged="{Binding IsPinged}" ToolTip.Tip="{Binding Tooltip}"
-                AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Summary}">
+                AutomationProperties.Name="{Binding DisplayName}" AutomationProperties.HelpText="{Binding Summary}">
             <Border Width="{Binding TreeIndent}" MaxWidth="90" />
             <Button Grid.Column="1" Classes="flat" Width="18" IsVisible="{Binding ShowExpander}" Click="OnExpand" AutomationProperties.Name="{DynamicResource NV.ExpandFolder}">
               <Panel>
@@ -217,7 +217,7 @@
               </Panel>
             </Button>
             <wb:WorkbenchIcon Grid.Column="2" Classes="asset" Kind="{Binding Icon}" Width="16" Height="16" Margin="2,3" />
-            <TextBlock Grid.Column="3" Text="{Binding Name}" Classes.folder="{Binding IsFolder}"
+            <TextBlock Grid.Column="3" Text="{Binding DisplayName}" Classes.folder="{Binding IsFolder}"
                        Classes.missing="{Binding HasWarning}" Margin="4,0,3,0" />
             <wb:WorkbenchIcon Grid.Column="4" Kind="Warning" Width="14" Height="14" IsVisible="{Binding HasWarning}"
                               Foreground="#F7AF83" ToolTip.Tip="{Binding Warning}" AutomationProperties.Name="{Binding Warning}" />

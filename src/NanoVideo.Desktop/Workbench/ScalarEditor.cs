@@ -3,7 +3,9 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Data;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
+using Avalonia.VisualTree;
 
 namespace NanoVideo.Desktop.Workbench;
 
@@ -21,9 +23,22 @@ internal class ScalarEditor : Grid
         AvaloniaProperty.Register<ScalarEditor, bool>(nameof(Integer));
 
     private readonly TextBox input;
-    private readonly NumericDragLabel handle;
+    private IPointer? pending;
+    private Point pressed;
     private double original;
     private string? displayed;
+
+    internal NumericDragLabel Drag { get; }
+    internal NumericDragLabel? DragCaption
+    {
+        get;
+        set
+        {
+            field = value;
+            pending = null;
+            RefreshCursor();
+        }
+    }
 
     public ScalarEditor() : this(new TextBox { FontSize = 12, MinWidth = 0, VerticalContentAlignment = VerticalAlignment.Center })
     {
@@ -32,10 +47,10 @@ internal class ScalarEditor : Grid
     protected ScalarEditor(TextBox input)
     {
         this.input = input;
-        ColumnDefinitions = new("Auto,*");
-        handle = new(input, Step)
+        Focusable = true;
+        IsTabStop = false;
+        Drag = new(input, Step)
         {
-            Text = "↔",
             ExactValue = () => Draft == displayed ? Value : null,
             Fallback = () => Value,
             Started = () =>
@@ -53,17 +68,21 @@ internal class ScalarEditor : Grid
         };
         if (input is VideoTimeDrawer drawer)
         {
-            drawer.Drag = handle;
+            drawer.Drag = Drag;
         }
         else
         {
             input.GotFocus += (_, _) => ShowValue();
         }
-        Children.Add(handle);
         Children.Add(input);
-        SetColumn(input, 1);
+        input.AddHandler(PointerPressedEvent, PrepareDrag, RoutingStrategies.Tunnel);
+        input.AddHandler(PointerMovedEvent, StartDrag, RoutingStrategies.Tunnel);
+        input.AddHandler(PointerReleasedEvent, (_, _) => pending = null, RoutingStrategies.Tunnel);
+        input.PointerCaptureLost += (_, _) => pending = null;
+        input.GotFocus += (_, _) => RefreshCursor();
         input.LostFocus += (_, _) =>
         {
+            RefreshCursor();
             if (input is not VideoTimeDrawer { SelectingFormat: true })
             {
                 Commit();
@@ -82,7 +101,89 @@ internal class ScalarEditor : Grid
                 e.Handled = true;
             }
         };
+        RefreshCursor();
         Refresh();
+    }
+
+    private void RefreshCursor()
+    {
+        if (DragCaption is null && !input.IsFocused && input is not VideoTimeDrawer)
+        {
+            input.Cursor = Drag.Cursor;
+        }
+        else
+        {
+            input.ClearValue(CursorProperty);
+        }
+    }
+
+    private void PrepareDrag(object? sender, PointerPressedEventArgs e)
+    {
+        // Once the user has clicked into the field, leave selection and editing to the text box.
+        pending = null;
+        if (DragCaption is not null || input.IsFocused || input.IsReadOnly || e.KeyModifiers != KeyModifiers.None ||
+            !e.GetCurrentPoint(input).Properties.IsLeftButtonPressed ||
+            input is VideoTimeDrawer && (input.Text?.Contains(':') == true ||
+                (e.Source as Visual)?.FindAncestorOfType<Button>(includeSelf: true) is not null))
+        {
+            return;
+        }
+        pending = e.Pointer;
+        pressed = e.GetPosition(TopLevel.GetTopLevel(this));
+    }
+
+    private void StartDrag(object? sender, PointerEventArgs e)
+    {
+        if (e.Pointer != pending)
+        {
+            return;
+        }
+        var delta = e.GetPosition(TopLevel.GetTopLevel(this)) - pressed;
+        if (Math.Abs(delta.X) < 4 || Math.Abs(delta.X) < Math.Abs(delta.Y))
+        {
+            return;
+        }
+        pending = null;
+        Drag.Begin(this, e, pressed.X);
+        Drag.Move(e);
+    }
+
+    protected override void OnPointerMoved(PointerEventArgs e)
+    {
+        base.OnPointerMoved(e);
+        Drag.Move(e);
+    }
+
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        base.OnPointerReleased(e);
+        Drag.Release(e);
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && Drag.IsDragging)
+        {
+            Drag.CancelDrag();
+            e.Handled = true;
+        }
+        base.OnKeyDown(e);
+    }
+
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    {
+        if (ReferenceEquals(e.Source, this))
+        {
+            Drag.CancelDrag();
+        }
+        base.OnPointerCaptureLost(e);
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        pending = null;
+        Drag.CancelDrag();
+        base.OnDetachedFromVisualTree(e);
     }
 
     public double Value { get => GetValue(ValueProperty); set => SetValue(ValueProperty, value); }
@@ -97,19 +198,29 @@ internal class ScalarEditor : Grid
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (handle is not null && (change.Property == ValueProperty || change.Property == MinimumProperty ||
-            change.Property == MaximumProperty || change.Property == StepProperty || change.Property == IntegerProperty))
+        if (Drag is null)
+        {
+            return;
+        }
+        if (change.Property == ValueProperty || change.Property == MinimumProperty ||
+            change.Property == MaximumProperty || change.Property == StepProperty || change.Property == IntegerProperty)
         {
             Refresh();
+        }
+        else if (change.Property == DataContextProperty || change.Property == IsVisibleProperty && !IsVisible ||
+            change.Property == IsEnabledProperty && !IsEnabled)
+        {
+            pending = null;
+            Drag.CancelDrag();
         }
     }
 
     private void Refresh()
     {
-        handle.Minimum = Minimum;
-        handle.Maximum = Math.Max(Minimum, Maximum);
-        handle.Step = Integer ? Math.Max(1, Step) : Step;
-        handle.SnapToStep = Integer;
+        Drag.Minimum = Minimum;
+        Drag.Maximum = Math.Max(Minimum, Maximum);
+        Drag.Step = Integer ? Math.Max(1, Step) : Step;
+        Drag.SnapToStep = Integer;
         ShowValue();
     }
 

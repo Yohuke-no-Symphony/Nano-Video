@@ -81,13 +81,8 @@ internal sealed partial class StudioController
                 expandedDrivers.Remove(address);
             }
         }
-        string Describe(PropertyDriver driver) => driver switch
-        {
-            { Operation: DriverOperation.Clamp } => $"{driver.Minimum} … {driver.Maximum}",
-            { Source: null, ControllerId: null } => driver.Value.ToString(),
-            _ => DriverSources().FirstOrDefault(s => s.Matches(driver))?.Label ?? UiLanguage.Get("MusicMissing")
-        };
-        var model = new DriverStackViewModel(drivers, expandedDrivers.Contains(address), Remember, Describe, Change, Edit)
+        var labels = new DriverSourceLabels(drivers, DriverSources);
+        var model = new DriverStackViewModel(drivers, expandedDrivers.Contains(address), Remember, labels.Describe, Change, Edit)
         {
             IsBaked = baked, CanBake = drivers.Any(d => d.Enabled),
             Bake = new(() => _ = RunAsync(() => BakeAsync(row, title, address, drivers.Length))),
@@ -98,7 +93,6 @@ internal sealed partial class StudioController
         button.Command = model.Expand;
         button.Classes.Add("primary");
         void Refresh() => model.Update(SequenceEditor.Result(row, out var error, materialValue), error);
-        Refresh();
         FollowPlayhead(view, Refresh);
         view.AttachedToVisualTree += (_, _) =>
         {
@@ -124,7 +118,7 @@ internal sealed partial class StudioController
         {
             yield return source;
         }
-        var defaults = SequenceEditor.PropertyDefaults().ToLookup(p => p.Key.ObjectId);
+        ILookup<Guid, KeyValuePair<PropertyReference, PropertyValue>>? defaults = null;
         IEnumerable<DriverSource> Channels(string owner, Guid id, Clip? clip)
         {
             var keys = clip is null ? TransformChannels.Properties.AsEnumerable()
@@ -147,6 +141,7 @@ internal sealed partial class StudioController
             }
             if (effect.Material is not null)
             {
+                defaults ??= SequenceEditor.PropertyDefaults().ToLookup(p => p.Key.ObjectId);
                 foreach (var (address, value) in defaults[effect.Id])
                 {
                     yield return new($"{name} · {address.Property}", value.Count, address);

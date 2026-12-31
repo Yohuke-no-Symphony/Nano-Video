@@ -22,7 +22,7 @@ Right-click the rig and choose **Insert character**. Select the clip and drag a 
 
 Expand the clip's channels on the timeline or select a **Rig channel** in the main content Inspector. Use **Image index** zero for the base image and one onward for alternatives. Use step interpolation for discrete switches. Opacity and IK weight range from zero to one. A slot can appear between other character layers. To put an independent foreground object over part of a character, place it on a higher timeline track.
 
-**Save current pose** captures the evaluated controls. **Extract animation** saves the clip's local rig curves and constant overrides over its duration. Double-click either asset to inspect it in the rig editor. Scrub the animation slider or reset to the bind pose. Select a pose or animation on another clip to reuse it. For a different rig, the mapping window proposes stable IDs or unambiguous names within each type. Assign a distinct target for every referenced bone, constraint and slot. The mapping preserves numeric values in rig pixels and angles, so check the result when proportions differ.
+In **Content ⋯**, **Save current pose** captures the evaluated controls. **Extract animation** saves the clip's local rig curves and constant overrides over its duration. Double-click either asset in the Project panel to preview it in the rig editor. Double-click the clip’s **Animation** reference to edit a motion or controller directly. Scrub the animation slider or reset to the bind pose. Select a pose or animation on another clip to reuse it. For a different rig, the mapping window proposes stable IDs or unambiguous names within each type. Assign a distinct target for every referenced bone, constraint and slot. The mapping preserves numeric values in rig pixels and angles, so check the result when proportions differ.
 
 The evaluation order is bind defaults, pose, motion or controller, instance overrides, clip keys and bound property edits. IK solves after those controls are sampled. If a shared motion seems to have no effect, check the clip for overrides and keys on the same channel. Changing primary content saves edited rig channels, timing and references so they can be restored or discarded from the Inspector.
 
@@ -31,10 +31,10 @@ The evaluation order is bind defaults, pose, motion or controller, instance over
 Assign a motion directly to a clip for a single set of curves. To switch between two arm motions while the body keeps breathing, create a controller.
 
 1. Right-click the character and choose **New motion**. Set **Duration**, select a channel and scrub or enter the local time. Set **Value** and **Interpolation**, then choose **Set keyframe**. Repeat for the remaining keys and click **Save**. Create three motions on the same character named Rest, Raise and Breathe. To revise a motion, right-click it and choose **Edit motion**, or double-click to preview it and choose **Edit**.
-2. Right-click Rest and choose **New controller**. In **Rig Animator**, set the duration to 4 seconds. The first layer has a state that uses Rest. Select this as the **Entry state**. Use **+** in the state list and select Raise as its **Animation**. You can also start a controller from a character. If it has no available motion, the editor creates an empty one.
+2. Right-click Rest and choose **New controller**. In **Rig Animator**, set the duration to 4 seconds. The first layer has a state that uses Rest. Select this as the **Entry state**. Choose **+ → Add state** above the graph and select Raise as its **Animation**. You can also start a controller from a character. If it has no available motion, the editor creates an empty one.
 3. Move the playhead to 1 second and use **+** in the transition list. Set **From** and **To** to the states using Rest and Raise, respectively. Set **Blend (s)** to 0.2. Preview the arm movement from 1 to 1.2 seconds.
-4. Use **+** in the controller layer list, assign Breathe to its entry state and enable **Loop animation** on that state. Enable **Additive** on this layer and set **Weight** to 0.25. Use **Mute** to compare results and drag the handle to change mixing order. Use **−** to remove a layer.
-5. Scrub or play the preview and check the active state of each layer. Click **Save**, select a character clip on the timeline and choose **Apply to selected clip**. The clip Inspector also lists motions and controllers under **Animation**. The editor has its own undo history. If external changes conflict with your draft, the editor keeps the draft. Use **Discard changes** to reload when you no longer need it.
+4. Use **+** in the controller layer list, assign Breathe to its entry state and enable **Loop animation** on that state. Click empty graph space to return to layer settings. Enable **Additive** on this layer and set **Weight** to 0.25. Use **Mute** to compare results and drag the handle to change mixing order. Use **−** to remove a layer.
+5. Scrub or play the preview and check the active state of each layer. Click **Save**, select a character clip on the timeline and choose **Apply to selected clip**. You can also drop a motion or controller onto **Animation** in the clip Inspector or click its circle to browse. The editor has its own undo history. If external changes conflict with your draft, the editor keeps the draft. Use **Discard changes** to reload when you no longer need it.
 
 Each layer selects its own state. Layers mix from top to bottom in list order. A regular layer moves the current values toward the motion's values by its weight. An additive layer applies a weighted difference from the bind defaults. For example, a 4-pixel downward offset in Breathe at weight 0.25 moves the previous result down one more pixel. **Image index** switches at the halfway point of a blend. Muted and zero-weight layers contribute no movement but still require their referenced motions.
 
@@ -47,15 +47,19 @@ Each layer selects its own state. Layers mix from top to bottom in list order. A
 ## Drive a controller from a clip
 
 1. Create a Float, Int, Bool or Trigger parameter in the [Animator editor](animator-editor.md). Give it a unique name. Clips and transitions refer to its GUID so renaming it leaves bindings intact.
-2. Select a character clip and open **Controller parameters**. Choose a constant, curve, timeline blackboard variable or scalar component output. Use **+** to add a key at the current controller time and **−** to remove the selected key. Set the time, value and interpolation for Float keys. Discrete parameters hold the previous value. A curve uses its fallback before the first key. Inactive components use the fallback too.
+2. Select a character clip and open **Controller parameters**. Editing an inherited value creates a constant override on this clip. Expand a curve or external binding to edit its details. The collapsed row summarizes the source or key count. Choose a constant, curve, timeline blackboard variable or scalar component output. Use **+** to add a key at the current controller time and **−** to remove the selected key. Set the time, value and interpolation for Float keys. Discrete parameters hold the previous value. A curve uses its fallback before the first key. Inactive components use the fallback too.
 3. Supply whole numbers for Int, and 0 or 1 for Bool and Trigger. A rising input edge queues one Trigger. It stays pending until a matching transition consumes it or a component resets it. Holding the input high does not repeat the event. Use **Reset to controller default** to remove an override. Missing sources can be reassigned in place. Switching to another controller clears the previous controller's bindings on that clip.
 
-For word-driven motion, expose a number from a component reading `frame.Text` or `inputs.GetTextTiming(key)`, then select its output in the Inspector. Components can also issue commands during `Evaluate(FrameContext frame, ComponentInputs inputs)`. This example assumes three parameters named `Energy`, `Section` and `Accent`.
+For word-driven motion, expose a number from a component reading `frame.Text` or `inputs.GetTextTiming(key)`, then select its output in the Inspector. Components can also issue commands during `Evaluate(FrameContext frame, ComponentInputs inputs)`. This example uses Float `Energy`, Int `Section`, Bool `InChorus` and Trigger `Accent`. It reads the Boolean variable `Chorus` from the current timeline instance's [blackboard](motion.md).
 
 ```csharp
 inputs.Animator.SetFloat("Energy", frame.SourceProgress);
 inputs.Animator.SetInteger("Section", frame.Chapter.Index);
-if (frame.ClipSeconds is >= 0.1 and < 0.2)
+if (frame.Blackboard.TryGetBoolean("Chorus", out var chorus))
+{
+    inputs.Animator.SetBool("InChorus", chorus);
+}
+if (frame.ClipSeconds.TotalSeconds is >= 0.1 and < 0.2)
 {
     inputs.Animator.SetTrigger("Accent");
 }
@@ -65,7 +69,13 @@ else
 }
 ```
 
-Each call accepts a GUID or a name. `SetBool` writes a boolean. Use `inputs.Animator.For(inputs.Objects["actor"])` to target another bound clip. The default target is the component's own clip. Commands run in component order after clip bindings. Numeric and boolean writes persist until replaced. Repeated `SetTrigger` calls issue repeated events. Keep stateful simulation in `Initialize` and `Advance`, and write controller parameters in `Evaluate`.
+Each call accepts a parameter GUID or a case-insensitive name. The default target is the component's own clip. Use `inputs.Animator.For(inputs.Objects["actor"])` to target another bound character clip. In stateful components, run the simulation in `Initialize` and `Advance` and issue commands in `Evaluate`.
+
+For a track component, always select a character clip with `For`. If the target has no active controller with parameters, the player ignores the write and reports the first occurrence for that component and target in each composition instance. Preview and export continue. When a controller has parameters, a missing parameter or a type mismatch still causes an error during evaluation.
+
+At each controller tick the player starts with controller defaults, samples the clip bindings and applies commands in component order. The last write to a parameter wins. Float, Int and Bool writes override the binding until another write or a new controller cycle. `SetTrigger` sets a pending event and `ResetTrigger` clears it. Calling `SetTrigger` again on a later tick can retrigger a consumed event.
+
+`frame.Blackboard` is a read-only snapshot. Use `TryGetNumber`, `TryGetBoolean` or `TryGetEnum` with a variable name or GUID. `inputs.Animator` accepts writes only. To check the final value after transitions, use the clip Inspector or read `RigFrame.Parameters` by parameter GUID after evaluation.
 
 ## Conditional layers and nested graphs
 

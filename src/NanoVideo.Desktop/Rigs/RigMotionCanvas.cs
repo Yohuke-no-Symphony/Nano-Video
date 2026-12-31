@@ -33,7 +33,7 @@ internal abstract class RigMotionCanvas : Control
         DragDrop.SetAllowDrop(this, true);
         AddHandler(DragDrop.DragOverEvent, (_, e) =>
         {
-            e.DragEffects = e.DataTransfer.TryGetValue(AssetTreeView.RowFormat) is { } row && Model?.AcceptsAction(row.Id) == true
+            e.DragEffects = e.DataTransfer.TryGetValue(AssetTreeView.RowFormat) is { } row && CanDropAction(row.Id, e.GetPosition(this))
                 ? DragDropEffects.Copy : DragDropEffects.None;
             e.Handled = true;
         });
@@ -46,6 +46,8 @@ internal abstract class RigMotionCanvas : Control
             }
         });
     }
+
+    protected virtual bool CanDropAction(Guid id, Point point) => Model?.AcceptsAction(id) == true;
 
     protected abstract void DropAction(Guid id, Point point);
 

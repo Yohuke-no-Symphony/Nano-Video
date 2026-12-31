@@ -1,7 +1,9 @@
+using System.Collections.Specialized;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
+using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using Avalonia.Metadata;
 
@@ -13,6 +15,8 @@ public sealed partial class InspectorRow : UserControl
         AvaloniaProperty.Register<InspectorRow, string>(nameof(Title), "");
     public static readonly StyledProperty<Control?> EditorProperty =
         AvaloniaProperty.Register<InspectorRow, Control?>(nameof(Editor));
+    public static readonly StyledProperty<double> MinimumInlineWidthProperty =
+        AvaloniaProperty.Register<InspectorRow, double>(nameof(MinimumInlineWidth), 210, validate: value => double.IsFinite(value) && value >= 0);
     public static readonly StyledProperty<double> MinimumEditorWidthProperty =
         AvaloniaProperty.Register<InspectorRow, double>(nameof(MinimumEditorWidth), validate: value => double.IsFinite(value) && value >= 0);
 
@@ -22,10 +26,19 @@ public sealed partial class InspectorRow : UserControl
     private Button? variableAction;
     private VectorEditor? axes;
     private Control? editor;
+    private ScalarEditor[] scalars = [];
+    private ScalarEditor? dragEditor;
+    private readonly UiLabel? captionTip;
 
     static InspectorRow()
     {
-        AffectsMeasure<InspectorRow>(MinimumEditorWidthProperty);
+        AffectsMeasure<InspectorRow>(MinimumEditorWidthProperty, MinimumInlineWidthProperty);
+    }
+
+    public double MinimumInlineWidth
+    {
+        get => GetValue(MinimumInlineWidthProperty);
+        set => SetValue(MinimumInlineWidthProperty, value);
     }
 
     public double MinimumEditorWidth
@@ -72,6 +85,10 @@ public sealed partial class InspectorRow : UserControl
         base.OnPropertyChanged(change);
         if (change.Property == EditorProperty)
         {
+            if (change.OldValue is Panel previous and not (VectorEditor or ScalarEditor))
+            {
+                previous.Children.CollectionChanged -= EditorChildrenChanged;
+            }
             if (editor is not null)
             {
                 Fields.Children.Remove(editor);
@@ -83,12 +100,96 @@ public sealed partial class InspectorRow : UserControl
                 Grid.SetColumn(editor, 1);
                 Fields.Children.Add(editor);
                 Describe(editor);
+                if (editor is Panel panel and not (VectorEditor or ScalarEditor))
+                {
+                    // XAML may assign the wrapper before creating its numeric children.
+                    panel.Children.CollectionChanged += EditorChildrenChanged;
+                }
             }
+            ObserveScalars();
         }
         else if (change.Property == TitleProperty && Editor is { } input)
         {
             Describe(input);
+            RefreshDragCaption();
         }
+    }
+
+    private void EditorChildrenChanged(object? sender, NotifyCollectionChangedEventArgs e) => ObserveScalars();
+
+    private void ObserveScalars()
+    {
+        foreach (var scalar in scalars)
+        {
+            scalar.PropertyChanged -= ScalarChanged;
+        }
+        scalars = Editor switch
+        {
+            ScalarEditor field => [field],
+            Panel panel when panel is not VectorEditor => [.. panel.Children.OfType<ScalarEditor>()],
+            _ => []
+        };
+        foreach (var scalar in scalars)
+        {
+            scalar.PropertyChanged += ScalarChanged;
+        }
+        RefreshDragCaption();
+    }
+
+    private void ScalarChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    {
+        if (e.Property == IsVisibleProperty)
+        {
+            RefreshDragCaption();
+        }
+    }
+
+    private void RefreshDragCaption()
+    {
+        // A shared title must not adjust an arbitrary axis when multiple fields are visible.
+        ScalarEditor? target = null;
+        if (!bound && !string.IsNullOrWhiteSpace(Title))
+        {
+            foreach (var scalar in scalars)
+            {
+                if (scalar.IsVisible)
+                {
+                    if (target is not null)
+                    {
+                        target = null;
+                        break;
+                    }
+                    target = scalar;
+                }
+            }
+        }
+        if (dragEditor == target)
+        {
+            return;
+        }
+        if (dragEditor is { } previous)
+        {
+            previous.DragCaption = null;
+            previous.Drag.ClearValue(TextBlock.TextProperty);
+            previous.Drag.ClearValue(ToolTip.TipProperty);
+        }
+        dragEditor = target;
+        caption = Caption;
+        if (target is not null)
+        {
+            caption = target.DragCaption = target.Drag;
+            caption.TextTrimming = TextTrimming.CharacterEllipsis;
+            caption[!TextBlock.TextProperty] = this[!TitleProperty];
+            if (captionTip is { } tip)
+            {
+                tip.Bind(caption, ToolTip.TipProperty);
+            }
+            else
+            {
+                caption[!ToolTip.TipProperty] = this[!TitleProperty];
+            }
+        }
+        Fields.Children[0] = caption;
     }
 
     private void Describe(Control input)
@@ -104,6 +205,7 @@ public sealed partial class InspectorRow : UserControl
         int vectorWidth = 2, double minimumEditorWidth = 0, bool stacked = false) : this()
     {
         this.stacked = stacked;
+        captionTip = tip;
         title.Bind(this, TitleProperty);
         if (drag is not null)
         {
@@ -171,7 +273,7 @@ public sealed partial class InspectorRow : UserControl
         {
             return;
         }
-        if (editor is not Grid fields || editor is VectorEditor)
+        if (editor is not Grid fields || editor is VectorEditor or ScalarEditor)
         {
             Fields.Children.Remove(value);
             Grid.SetColumn(value, 0);
@@ -235,7 +337,7 @@ public sealed partial class InspectorRow : UserControl
                 }
             }
             var required = (axes?.MinimumLineWidth ?? Math.Max(minimum, input?.MinWidth ?? 0)) + actions;
-            var stack = stacked || width < 210 || (width - Fields.ColumnSpacing) * .70 < required;
+            var stack = stacked || width < MinimumInlineWidth || (width - Fields.ColumnSpacing) * .70 < required;
             var separate = actions > 0 && width < required;
             if (input is not null && fields is not null && fields != axes && (separate || fields.RowDefinitions.Count == 2))
             {
@@ -274,9 +376,10 @@ public sealed partial class InspectorRow : UserControl
     {
         var label = new TextBlock
         {
-            FontSize = 12, Foreground = Brush.Parse("#E1E5E7"),
+            FontSize = 12,
             VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis
         };
+        label.Bind(TextBlock.ForegroundProperty, new DynamicResourceExtension("WorkbenchText"));
         value.Bind(label, TextBlock.TextProperty);
         value.Bind(label, ToolTip.TipProperty);
         return label;

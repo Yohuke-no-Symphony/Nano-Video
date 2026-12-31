@@ -80,7 +80,7 @@ internal sealed partial class RigAnimatorViewModel
     public double FrameStep => (double)document.FrameRate.Denominator / document.FrameRate.Numerator;
     public IReadOnlySet<RigActionKey> SelectedKeys => selection;
     public string[] ActionRows { get; private set; } = [];
-    public string DraftName => source.Name;
+    public string DraftName => Assets.AssetNames.Display(source, ShowFileExtensions);
     public string ChannelLabel => ChannelNames.ElementAtOrDefault(ChannelIndex)?.Name ?? "";
     public int InterpolationYIndex { get; set => Stage(ref field, value); }
     public double InSlope { get; set => Stage(ref field, value); }

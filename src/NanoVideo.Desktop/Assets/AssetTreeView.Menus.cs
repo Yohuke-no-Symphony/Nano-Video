@@ -15,6 +15,7 @@ public sealed partial class AssetTreeView
 
     internal event Action<Guid[]>? ExportAssetPackageRequested;
     internal event Action<Guid[]>? ReimportRequested;
+    internal event Action<AssetTreeRow>? ExtractAssetRequested;
 
     internal Guid[] PackageSelection() => Rows().Where(row => !row.ReadOnly).Select(row => row.Id).ToArray();
 
@@ -202,6 +203,10 @@ public sealed partial class AssetTreeView
                 }
             }
             ActionItem("Open", OpenLabel(row), () => Model.Activate(row), !row.Missing, UiLanguage.Get("Missing"));
+            if (!row.Missing && row.Origin is not null && (row.Asset is not null || row.Extension == ".nvasset"))
+            {
+                ActionItem("Copy", "DataAsset.Extract", () => ExtractAssetRequested?.Invoke(row));
+            }
             if (!row.Missing && row.Type == "Rig")
             {
                 ActionItem("Plus", "Rig.Insert", () => ResourceCommandRequested?.Invoke("InsertRig", row.Id));

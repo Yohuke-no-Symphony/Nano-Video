@@ -151,7 +151,7 @@ public sealed class DataAssetUiTests
     }
 
     [AvaloniaFact]
-    public async Task GeneratedNotesRemainReadableAndExtractionCreatesAnIndependentEditableCopy()
+    public async Task GeneratedNotesRemainReadableAndProjectMenuExtractsIndependentDataAndMedia()
     {
         var root = Directory.CreateTempSubdirectory("nv-score-extract-");
         try
@@ -173,6 +173,7 @@ public sealed class DataAssetUiTests
                             TrackNames = [Name], DurationSeconds = 1,
                             Notes = [new(0, .2, 0, 60, 1), new(.5, 1, 0, 72, .5f)]
                         }, Name, "Assets/Chip.png");
+                        context.AddMedia("sprite", "png", context.Source.ToArray(), "Sprite");
                         context.SetMainObject("notes");
                     }
                 }
@@ -184,7 +185,8 @@ public sealed class DataAssetUiTests
                 await File.WriteAllBytesAsync(Path.Combine(folder, "Chip.png"), png.ToArray(), TestContext.Current.CancellationToken);
             }
             var input = Path.Combine(folder, "song.sequence");
-            await File.WriteAllTextAsync(input, "source", TestContext.Current.CancellationToken);
+            var image = await File.ReadAllBytesAsync(Path.Combine(folder, "Chip.png"), TestContext.Current.CancellationToken);
+            await File.WriteAllBytesAsync(input, image, TestContext.Current.CancellationToken);
             await using var app = new McpStudioFixture(existing: AssetDatabase.Refresh(file), trustFixture: true);
             app.Host.Configure(app.Host.Settings with { AutoRefreshAssets = false });
             var studio = app.Studio;
@@ -196,13 +198,17 @@ public sealed class DataAssetUiTests
                 await Task.Delay(30, deadline.Token);
             }
             var source = studio.Document.Resources.Single(item => item.Extension == ".sequence");
-            var generated = Assert.Single(studio.Document.Assets, asset => asset.Origin is not null);
+            var generated = Assert.Single(studio.Document.Assets, asset => asset.Origin?.Key == "notes");
+            var sprite = Assert.Single(studio.Document.Assets, asset => asset.Origin?.Key == "sprite");
             var original = AssetCatalog.Resolve(studio.File!, generated);
             var bytes = await File.ReadAllBytesAsync(original, deadline.Token);
             var tree = Tool<AssetTreeView>(studio, WorkbenchPanel.Assets);
             var inspector = Tool<ScrollViewer>(studio, WorkbenchPanel.Properties);
+            IEnumerable<MenuItem> Extraction() => tree.CreateContextMenu().Items.OfType<MenuItem>()
+                .Where(item => Equals(item.Header, UiLanguage.Get("DataAsset.Extract")));
             tree.SelectResource(source.Id);
             Render(studio);
+            Assert.Empty(Extraction());
             var field = Find<Grid>(inspector, "ComponentInput-name");
             Assert.Equal("Excerpt", Assert.Single(field.GetVisualDescendants().OfType<TextBox>()).Text);
             tree.SelectResource(generated.Id);
@@ -211,8 +217,13 @@ public sealed class DataAssetUiTests
             Assert.True(notes.IsEffectivelyEnabled);
             notes.SelectedIndex = 1;
             Assert.False(Find<Button>(inspector, "DataAssetAddNote").IsEffectivelyEnabled);
-            Find<Button>(inspector, "DataAssetExtract").Command!.Execute(null);
+            Assert.DoesNotContain(inspector.GetVisualDescendants().OfType<Button>(),
+                button => AutomationProperties.GetAutomationId(button) == "DataAssetExtract");
+            var extract = Assert.Single(Extraction());
+            extract.Command!.Execute(null);
             Render(studio);
+            Assert.Empty(Extraction());
+            extract.Command!.Execute(null);
             var copy = studio.Document.Assets.Single(item => item.Origin is null && item.Kind == AssetKind.Midi);
             Assert.EndsWith("Excerpt.nvasset", copy.Path);
             Assert.Equal("Assets/Chip.png", copy.Icon);
@@ -225,7 +236,22 @@ public sealed class DataAssetUiTests
             Assert.Equal(3, Find<ListBox>(inspector, "DataAssetNotes").ItemCount);
             Assert.StartsWith("image:", tree.Model.Find(copy.Id)!.Icon);
             Assert.Equal(bytes, await File.ReadAllBytesAsync(original, deadline.Token));
-            Assert.Equal("source", await File.ReadAllTextAsync(input, deadline.Token));
+            tree.SelectResource(sprite.Id);
+            Render(studio);
+            Assert.True(tree.Model.Find(sprite.Id)!.ReadOnly);
+            var spriteSource = AssetCatalog.Resolve(studio.File!, sprite);
+            Assert.Single(Extraction()).Command!.Execute(null);
+            await app.Host.Tasks.DrainAsync(deadline.Token);
+            Render(studio);
+            var clone = Assert.Single(studio.Document.Assets, asset => asset.Origin is null && asset.Name == "Sprite.png");
+            Assert.NotEqual(sprite.Id, clone.Id);
+            var path = AssetCatalog.Resolve(studio.File!, clone);
+            Assert.Equal(image, await File.ReadAllBytesAsync(path, deadline.Token));
+            await History(studio, "UndoProject");
+            Assert.DoesNotContain(studio.Document.Assets, asset => asset.Id == clone.Id);
+            Assert.Contains(studio.Document.Assets, asset => asset.Id == sprite.Id);
+            Assert.Equal(image, await File.ReadAllBytesAsync(spriteSource, deadline.Token));
+            Assert.Equal(image, await File.ReadAllBytesAsync(input, deadline.Token));
         }
         finally
         {

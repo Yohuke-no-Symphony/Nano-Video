@@ -73,6 +73,26 @@ internal sealed partial class TimelineBoard : Control
 
     private double Top(TimelineRow row) => row.Top - offset;
 
+    internal bool HasVisibleChannels
+    {
+        get
+        {
+            if (!editor.HasChannels || Bounds.Height <= 0)
+            {
+                return false;
+            }
+            var rows = editor.Rows;
+            for (var i = editor.RowAt(offset); i < rows.Count && Top(rows[i]) < Bounds.Height; i++)
+            {
+                if (rows[i].Property is not null)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+
     public override void Render(DrawingContext context)
     {
         editor.AudioView?.BeginFrame();
@@ -330,13 +350,10 @@ internal sealed partial class TimelineBoard : Control
         if (row.SummaryKeys.Length > 0)
         {
             var last = double.NegativeInfinity;
-            foreach (var time in row.SummaryKeys)
+            var (first, end) = TimelineDrawing.KeyWindow(row.SummaryKeys, HEADER, Bounds.Width, time => Pixel(row.Start + time));
+            for (var i = first; i < end; i++)
             {
-                var x = Pixel(row.Start + time);
-                if (x > Bounds.Width)
-                {
-                    break;
-                }
+                var x = Pixel(row.Start + row.SummaryKeys[i]);
                 if (x >= HEADER && x - last >= 6)
                 {
                     last = x;
@@ -350,8 +367,10 @@ internal sealed partial class TimelineBoard : Control
     {
         var curve = keyPreview is null ? row.Curve : TimelineEditorViewModel.SelectedCurve(keyPreview, row.Selection);
         var y = Top(row);
-        var start = Math.Max(HEADER, Pixel(row.Start));
-        var finish = Math.Min(Bounds.Width, Pixel(row.Start + row.Duration(editor.End)));
+        var origin = row.Start;
+        var originX = Pixel(origin);
+        var start = Math.Max(HEADER, originX);
+        var finish = Math.Min(Bounds.Width, Pixel(origin + row.Duration(editor.End)));
         if (start >= finish)
         {
             return;
@@ -361,12 +380,14 @@ internal sealed partial class TimelineBoard : Control
             context.DrawLine(TimelinePaint.Edge, new(start, y + row.Height / 2), new(finish, y + row.Height / 2));
             return;
         }
-        var (min, span) = TimelineDrawing.ValueRange(curve);
+        var metrics = TimelineDrawing.Metrics(curve);
+        var (min, span) = metrics.Values;
         double Y(double value) => y + 45 - 36 * (value - min) / span;
         Span<Point> previous = stackalloc Point[3];
+        var units = Units;
         for (var x = start; x <= finish; x += 2)
         {
-            var time = (x - Pixel(row.Start)) * Units;
+            var time = (x - originX) * units;
             var value = curve.EvaluateValue(time);
             for (var axis = 0; axis < value.Count; axis++)
             {
@@ -379,9 +400,11 @@ internal sealed partial class TimelineBoard : Control
                 previous[axis] = next;
             }
         }
-        foreach (var key in curve.Keys)
+        var (first, end) = TimelineDrawing.KeyWindow(curve.Keys, start, finish, key => Pixel(origin + key.Time), metrics.Ordered);
+        for (var i = first; i < end; i++)
         {
-            var x = Pixel(row.Start + key.Time);
+            var key = curve.Keys[i];
+            var x = Pixel(origin + key.Time);
             if (x >= start && x <= finish)
             {
                 TimelinePaint.Diamond(context, new(x, key.IsVector ? y + 27 : Y(key.Value)),

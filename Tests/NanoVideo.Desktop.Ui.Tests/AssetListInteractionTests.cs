@@ -209,6 +209,12 @@ public sealed class AssetListInteractionTests
                 Assert.Equal(UiLanguage.Format("AssetItems", folder.Count), summary.Text);
                 var timeline = model.Visible.Single(row => row.ActiveTimeline);
                 VerifyRow(timeline);
+                Assert.Equal(timeline.Name + ".nvtimeline", timeline.DisplayName);
+                model.ShowFileExtensions = false;
+                Render(window);
+                VerifyRow(timeline);
+                Assert.Equal(timeline.Name, timeline.DisplayName);
+                model.ShowFileExtensions = true;
                 model.Selected = timeline;
                 Assert.False(model.CanRemove);
                 var shader = model.Visible.Single(row => row.Script);
@@ -235,7 +241,7 @@ public sealed class AssetListInteractionTests
         {
             var container = Assert.IsType<ListBoxItem>(tree.Tree.ContainerFromItem(row));
             var title = Assert.Single(container.GetVisualDescendants().OfType<TextBlock>(), text => text.IsEffectivelyVisible);
-            Assert.Equal(row.Name, title.Text);
+            Assert.Equal(row.DisplayName, title.Text);
             Assert.DoesNotContain(Icons(row), icon => icon.IsEffectivelyVisible && icon.Kind == "Check");
         }
     }

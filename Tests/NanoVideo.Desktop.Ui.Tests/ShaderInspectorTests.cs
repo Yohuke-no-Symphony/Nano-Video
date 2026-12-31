@@ -43,6 +43,11 @@ public sealed class ShaderInspectorTests
         studio.Window.ShowPanel(WorkbenchPanel.Properties);
         tree.SelectResource(graph.Id);
         Render(studio);
+        var stages = Assert.Single(main.GetVisualDescendants().OfType<InspectorCard>(), card => card.Slot == "ShaderStages");
+        Assert.Empty(stages.FindControl<StackPanel>("Actions")!.Children);
+        Assert.Contains(stages.GetVisualDescendants().OfType<Button>(), button => button.Name == "ShaderSelectNode");
+        var menu = Assert.IsType<MenuFlyout>(Button(main, "InspectorMenu").Flyout);
+        Assert.Single(menu.Items.OfType<MenuItem>(), item => item.Name == "ProjectOpen");
         PropertyValue Value(Guid id) => Default(studio.Document.Graphs.Single(g => g.Id == id), property.Id);
         var original = Field(main, "ShaderDefaultR");
         Assert.NotNull(Field(main, "ShaderDefaultColor"));

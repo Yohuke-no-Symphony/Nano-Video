@@ -17,6 +17,7 @@ internal sealed partial class PreferencesViewModel : ObservableObject
         Backup = settings.BackupMinutes;
         Keep = settings.BackupCount;
         ConcurrentTasks = settings.MaximumConcurrentTasks;
+        ShowFileExtensions = settings.ShowFileExtensions;
         Refresh = settings.AutoRefreshAssets ? 0 : 1;
         Language = Math.Max(0, Array.IndexOf(LanguageIds, settings.Language));
         ScriptMode = settings.OpenScriptsExternally ? 1 : 0;
@@ -38,6 +39,7 @@ internal sealed partial class PreferencesViewModel : ObservableObject
     public RenderPreferencesViewModel Rendering { get; }
     public int Language { get; set; }
     public int Refresh { get; set; }
+    public bool ShowFileExtensions { get; set; }
     public int ScriptMode { get; set; }
     public decimal? AutoSave { get; set; }
     public decimal? Backup { get; set; }
@@ -180,6 +182,7 @@ internal sealed partial class PreferencesViewModel : ObservableObject
             MaximumConcurrentTasks = ConcurrentTasks <= StudioTaskService.MAX_CONCURRENCY ? ReadNumber(ConcurrentTasks)
                 : throw new InvalidDataException(UiLanguage.Get("Tasks.InvalidLimit")),
             Language = LanguageIds[Language], Shortcuts = map,
+            ShowFileExtensions = ShowFileExtensions,
             OpenScriptsExternally = ScriptMode == 1, ExternalEditor = path, AutoRefreshAssets = Refresh == 0
         };
     }

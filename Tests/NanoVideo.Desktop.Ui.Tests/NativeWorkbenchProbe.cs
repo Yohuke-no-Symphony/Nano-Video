@@ -330,6 +330,17 @@ internal static class NativeWorkbenchProbe
         var window = studio.Window;
         var rig = studio.Document.Resources.Single(r => r.Extension == ".nvrig");
         var key = "rig:" + rig.Id.ToString("N");
+        async Task WaitForEditor(bool floating = false)
+        {
+            var control = window.Workbench.Editors[key].DockHost;
+            await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Loaded, token);
+            while (TopLevel.GetTopLevel(control) is not Window host || (host != window) != floating ||
+                !control.IsEffectivelyVisible || control.Bounds.Width < 1 || control.Bounds.Height < 1 ||
+                control.Bounds.Width > host.ClientSize.Width || control.Bounds.Height > host.ClientSize.Height)
+            {
+                await Task.Delay(40, token);
+            }
+        }
         foreach (var (locale, mode) in new[] { ("en-US", 1), ("ja-JP", 2), ("zh-CN", 4) })
         {
             UiLanguage.Use(locale);
@@ -337,7 +348,7 @@ internal static class NativeWorkbenchProbe
             var model = studio.RigEditors[rig.Id];
             model.BoneIndex = 1;
             model.Mode = mode;
-            await Task.Delay(250, token);
+            await WaitForEditor();
             var tool = window.Workbench.Editors[key];
             if (model.Dirty || model.Binding is null || model.Textures.Count != 1)
             {
@@ -346,7 +357,7 @@ internal static class NativeWorkbenchProbe
             Save(tool.DockHost, output, $"rig-{locale}.png");
         }
         window.Workbench.FloatEditor(key);
-        await Task.Delay(200, token);
+        await WaitForEditor(floating: true);
         Save(window.Workbench.Editors[key].DockHost, output, "rig-floating.png");
         window.Workbench.DockEditor(key);
         window.Workbench.CloseEditor(key);
@@ -756,10 +767,12 @@ internal static class NativeWorkbenchProbe
         {
             UiLanguage.Use(locale);
             Assert.True(await studio.SwitchTimelineAsync(childId));
+            await WaitForPreview(timeline, token);
             editor.ClearSelection();
             window.ShowPanel(WorkbenchPanel.Properties);
             await Task.Delay(160, token);
-            var section = inspector.GetVisualDescendants().OfType<InspectorSection>().Single(s => s.Name == "TimelineBlackboard");
+            inspector.UpdateLayout();
+            var section = Assert.Single(inspector.GetVisualDescendants().OfType<InspectorSection>(), s => s.Name == "TimelineBlackboard");
             section.IsExpanded = true;
             section.BringIntoView();
             await Task.Delay(130, token);
@@ -768,6 +781,7 @@ internal static class NativeWorkbenchProbe
             Assert.All(variables, item => Assert.True(item.Bounds.Width >= 30));
             Save(tool.DockHost, output, $"blackboard-{locale}.png");
             Assert.True(await studio.SwitchTimelineAsync(parentId));
+            await WaitForPreview(timeline, token);
             editor.Select(new(track.Id, clip.Id));
             window.ShowPanel(WorkbenchPanel.Properties);
             await Task.Delay(180, token);
@@ -1069,11 +1083,11 @@ internal static class NativeWorkbenchProbe
         await Add(EffectRole.TextMotion);
         Save(window, output, "stack-motion.png");
         var slot = await Add(EffectRole.VisualEffect);
-        if (slot.GraphId != Guid.Empty || !window.GetVisualDescendants().OfType<Button>()
-            .Any(item => item.Name == "CreateComponentGraph" && item.IsEffectivelyVisible))
-        {
-            throw new InvalidOperationException("Expected a new empty graph slot.");
-        }
+        Assert.Equal(Guid.Empty, slot.GraphId);
+        var slotCard = inspector.GetVisualDescendants().OfType<InspectorCard>()
+            .Single(card => card.Slot == "Effect" && card.Id == slot.Id);
+        Assert.DoesNotContain(slotCard.GetVisualDescendants().OfType<Button>(), item => item.Name == "CreateComponentGraph");
+        var slotMenu = slotCard.GetVisualDescendants().OfType<Button>().Single(item => item.Name == "InspectorCardMenu");
         Save(window, output, "stack-empty-slot.png");
         foreach (var card in inspector.GetVisualDescendants().OfType<InspectorCard>().ToArray())
         {
@@ -1082,6 +1096,17 @@ internal static class NativeWorkbenchProbe
         await Task.Delay(180, token);
         Save(inspectorTool.DockHost, output, "stack-components-folded.png");
         Card("Transform").IsExpanded = true;
+        slotMenu.BringIntoView();
+        var create = await CheckMenu("ComponentCreateGraph", "stack-create-graph.png", slotMenu);
+        create.Command!.Execute(null);
+        var graphDialog = Assert.Single(window.OwnedWindows.OfType<NameDialog>());
+        graphDialog.Model.Text = "Slot graph";
+        graphDialog.Close(true);
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+        await studio.Operations.DrainAsync();
+        var created = Assert.Single(studio.Document.Graphs, graph => graph.Name == "Slot graph");
+        Assert.Equal(GraphKind.Vfx, created.Kind);
+        Assert.Equal(created.Id, Current().Effects.Single(effect => effect.Id == slot.Id).GraphId);
         var snow = VfxPresets.All[0];
         var bound = studio.SetReference(studio.Document, slot.Id, nameof(EffectInstance.GraphId), snow.Id);
         editor.Commit(_ => bound.Sequence);
@@ -1148,7 +1173,7 @@ internal static class NativeWorkbenchProbe
                      (GraphKind.Vfx, "VfxEmit", "VfxAsset", "VfxEmit", "vfx")
                  })
         {
-            var graph = studio.Document.Graphs.Single(item => item.Kind == kind);
+            var graph = studio.Document.Graphs.Single(item => item.Kind == kind && item.Id != created.Id);
             studio.OpenGraphFile(graph.Id);
             var node = graph.Graph.Nodes.Single(item => item.Kind == target);
             view.SelectNode(node.Id);
@@ -1210,9 +1235,9 @@ internal static class NativeWorkbenchProbe
             Save(inspectorTool.DockHost, output, $"stack-{name}-texture.png");
         }
 
-        async Task<MenuItem> CheckMenu(string key, string fileName)
+        async Task<MenuItem> CheckMenu(string key, string fileName, Button? trigger = null)
         {
-            var trigger = inspector.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "InspectorMenu");
+            trigger ??= inspector.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "InspectorMenu");
             if (!trigger.IsEffectivelyVisible || !trigger.IsEffectivelyEnabled ||
                 inspector.GetVisualDescendants().OfType<Button>().Any(button => Equals(button.Content, UiLanguage.Get(key))))
             {

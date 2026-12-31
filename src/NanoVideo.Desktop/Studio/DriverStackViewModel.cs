@@ -7,9 +7,13 @@ namespace NanoVideo.Desktop.Studio;
 
 internal sealed partial class DriverStackViewModel : ObservableObject
 {
+    private readonly Lazy<DriverStepViewModel[]> details;
+    private DriverStep[]? pending;
+
     public DriverStackViewModel(PropertyDriver[] drivers, bool expanded, Action<bool> remember,
         Func<PropertyDriver, string> describe, Action<PropertyDriver[]> change, Action<PropertyDriver?> edit)
     {
+        details = new(() => drivers.Select((_, i) => new DriverStepViewModel(drivers, i, describe, change, edit)).ToArray());
         Expanded = expanded;
         Expand = new(() =>
         {
@@ -17,10 +21,9 @@ internal sealed partial class DriverStackViewModel : ObservableObject
             remember(Expanded);
         });
         Add = new(() => edit(null));
-        Steps = drivers.Select((_, i) => new DriverStepViewModel(drivers, i, describe, change, edit)).ToArray();
     }
 
-    public DriverStepViewModel[] Steps { get; }
+    public DriverStepViewModel[] Steps => RefreshSteps();
     public RelayCommand Add { get; }
     public RelayCommand Expand { get; }
     public bool IsBaked { get; init; }
@@ -34,6 +37,14 @@ internal sealed partial class DriverStackViewModel : ObservableObject
     private bool expanded;
 
     public string Icon => Expanded ? "ChevronDown" : "ChevronRight";
+
+    partial void OnExpandedChanged(bool value)
+    {
+        if (value)
+        {
+            RefreshSteps();
+        }
+    }
 
     [ObservableProperty]
     private string result = "";
@@ -49,9 +60,26 @@ internal sealed partial class DriverStackViewModel : ObservableObject
         Manual = result.Base.ToString();
         Result = result.Value.ToString();
         Error = error;
-        for (var i = 0; i < Steps.Length; i++)
+        // Keep just the latest frame while folded. Explicit access to Steps must also see that frame.
+        pending = result.Steps;
+        if (Expanded)
         {
-            Steps[i].Update(i < result.Steps.Length ? result.Steps[i] : null);
+            RefreshSteps();
         }
+    }
+
+    private DriverStepViewModel[] RefreshSteps()
+    {
+        var rows = details.Value;
+        if (pending is not { } latest)
+        {
+            return rows;
+        }
+        pending = null;
+        for (var i = 0; i < rows.Length; i++)
+        {
+            rows[i].Update(i < latest.Length ? latest[i] : null);
+        }
+        return rows;
     }
 }

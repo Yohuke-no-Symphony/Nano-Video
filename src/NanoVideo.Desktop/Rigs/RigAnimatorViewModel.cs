@@ -1,12 +1,13 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Assets;
 using NanoVideo.Desktop.Workbench;
 using SkiaSharp;
 
 namespace NanoVideo.Desktop.Rigs;
 
-internal sealed partial class RigAnimatorViewModel : ObservableObject, IDisposable
+internal sealed partial class RigAnimatorViewModel : ObservableObject, IEditorHistory, IDisposable
 {
     private readonly Func<ProjectDocument> project;
     private readonly Func<Guid, SKImage> loadImage;
@@ -19,6 +20,7 @@ internal sealed partial class RigAnimatorViewModel : ObservableObject, IDisposab
     private ProjectDocument document;
     private RigMotionDraft baseline;
     private RigPlayback? playback;
+    private ProjectResource? boundRig;
     private RigPlaybackSession? preview;
     private RigMotionDraft? gesture;
     private RigInstance instance;
@@ -38,8 +40,7 @@ internal sealed partial class RigAnimatorViewModel : ObservableObject, IDisposab
         document = project();
         Draft = baseline = RigMotionDraft.Read(resource);
         instance = new(Draft.RigId) { AnimationId = Draft.Id };
-        RefreshDependencies();
-        Update();
+        Update(refreshDependencies: true);
         UiLanguage.Changed += RefreshLanguage;
     }
 
@@ -51,7 +52,25 @@ internal sealed partial class RigAnimatorViewModel : ObservableObject, IDisposab
     public bool CanUndo => undo.Count > 0;
     public bool CanRedo => redo.Count > 0;
     public bool IsDisposed { get; private set; }
-    public string RigName { get; private set; } = "";
+    public bool ShowFileExtensions
+    {
+        get;
+        set
+        {
+            if (SetProperty(ref field, value))
+            {
+                OnPropertyChanged(nameof(RigName));
+                OnPropertyChanged(nameof(DraftName));
+                OnPropertyChanged(nameof(ChildNames));
+                OnPropertyChanged(nameof(ChildIndex));
+                OnPropertyChanged(nameof(Monitor));
+                Redraw?.Invoke();
+            }
+        }
+    } = true;
+    public string RigName => boundRig is null ? Draft.RigId.ToString() : AssetNames.Display(boundRig, ShowFileExtensions);
+    private string MotionName(Guid id) => available.FirstOrDefault(a => a.Id == id) is { } resource
+        ? AssetNames.Display(resource, ShowFileExtensions) : UiLanguage.Get("Missing");
     public string Status { get; private set; } = "";
     public RigBinding? Binding => playback?.Binding;
     public RigFrame? Frame { get; private set; }
@@ -168,9 +187,6 @@ internal sealed partial class RigAnimatorViewModel : ObservableObject, IDisposab
     }
 
     [RelayCommand]
-    public void NewAction() => invoke("NewRigAnimation", Draft.RigId);
-
-    [RelayCommand]
     public void EditAction()
     {
         if (State is { } state && available.Any(r => r.Id == state.AnimationId))
@@ -216,8 +232,7 @@ internal sealed partial class RigAnimatorViewModel : ObservableObject, IDisposab
                 var saved = document.Resources.Single(r => r.Id == change.Id);
                 maskSources[change.Id] = (maskSources[change.Id].Initial, saved.Source);
             }
-            RefreshDependencies();
-            Update();
+            Update(refreshDependencies: true);
         }
         catch (Exception ex) when (ex is InvalidOperationException or InvalidDataException or IOException or UnauthorizedAccessException)
         {
@@ -248,7 +263,16 @@ internal sealed partial class RigAnimatorViewModel : ObservableObject, IDisposab
         var next = project();
         if (!force && next.Resources == document.Resources && next.Assets == document.Assets)
         {
+            if (IsController && BindingInputs(next) != BindingInputs(document))
+            {
+                document = next;
+                OnPropertyChanged(nameof(CanRemoveParameter));
+            }
             return;
+        }
+        if (force)
+        {
+            bindingInputs = null;
         }
         var reloadImages = force || next.Assets != document.Assets;
         document = next;
@@ -279,15 +303,7 @@ internal sealed partial class RigAnimatorViewModel : ObservableObject, IDisposab
         {
             ClearTextures();
         }
-        RefreshDependencies();
-        Update();
-    }
-
-    private void RefreshDependencies()
-    {
-        LoadMasks();
-        available = IsController ? RigMotionDraft.Available(document, Draft.RigId).ToArray() : [];
-        RigName = document.Resources.FirstOrDefault(r => r.Id == Draft.RigId)?.Name ?? Draft.RigId.ToString();
+        Update(refreshDependencies: true);
     }
 
     private void RefreshLanguage()
@@ -301,7 +317,7 @@ internal sealed partial class RigAnimatorViewModel : ObservableObject, IDisposab
             refreshing = true;
             try
             {
-                RefreshChannels();
+                RefreshChannels(playback.Binding);
                 OnPropertyChanged(nameof(ChannelNames));
                 OnPropertyChanged(nameof(ChannelIndex));
                 OnPropertyChanged(nameof(InterpolationNames));
@@ -314,7 +330,7 @@ internal sealed partial class RigAnimatorViewModel : ObservableObject, IDisposab
         }
     }
 
-    private void Update()
+    private void Update(bool refreshDependencies = false)
     {
         if (refreshing)
         {
@@ -324,36 +340,30 @@ internal sealed partial class RigAnimatorViewModel : ObservableObject, IDisposab
         try
         {
             previewTime = Math.Clamp(previewTime, 0, Duration);
-            RefreshLayers();
             preview?.Dispose();
             preview = null;
+            var previousBinding = playback?.Binding;
             playback = null;
             Frame = null;
             Status = "";
-            RefreshChannels();
-            foreach (var layer in Draft.Controller?.Layers ?? [])
+            if (refreshDependencies)
             {
-                if (layer.Mode != RigLayerMode.Timed)
-                {
-                    continue;
-                }
-                var end = 0d;
-                var previous = -1d;
-                foreach (var transition in layer.Transitions)
-                {
-                    if (transition.At <= previous || transition.At < end || transition.At + transition.Fade > Duration)
-                    {
-                        throw new InvalidDataException($"{layer.Name} · {UiLanguage.Get("RigAnimator.InvalidTime")}");
-                    }
-                    previous = transition.At;
-                    end = previous + transition.Fade;
-                }
+                LoadMasks();
             }
-            var resource = source with { Source = Draft.Write(source.Source) };
-            var changes = MaskChanges(document).Append(resource).ToDictionary(r => r.Id);
-            var candidate = document with { Resources = document.Resources.Select(r => changes.GetValueOrDefault(r.Id, r)).ToArray() };
-            instance = PreviewInstance();
-            var built = new RigPlayback(candidate, instance);
+            RigPlayback? built = null;
+            try
+            {
+                built = BuildPlayback(previousBinding);
+            }
+            finally
+            {
+                // Keep the picker and state list usable even if the current motion cannot play.
+                if (refreshDependencies && IsController)
+                {
+                    available = RigMotionDraft.Available(document, Draft.RigId, built?.Animator).ToArray();
+                }
+                RefreshLayers();
+            }
             foreach (var id in built.Binding.Asset.Images())
             {
                 if (!textures.ContainsKey(id))
@@ -384,13 +394,52 @@ internal sealed partial class RigAnimatorViewModel : ObservableObject, IDisposab
         }
     }
 
+    private RigPlayback BuildPlayback(RigBinding? previousBinding)
+    {
+        var rig = document.Resources.FirstOrDefault(r => r.Id == Draft.RigId) ?? throw RigBinding.Invalid(Draft.RigId);
+        var binding = previousBinding is not null && rig == boundRig
+            ? previousBinding : new RigBinding(RigResources.Read<RigAsset>(rig));
+        boundRig = rig;
+        RefreshChannels(binding);
+        instance = PreviewInstance();
+        if (Draft.Animation is { } action)
+        {
+            return new RigPlayback(binding, instance, action, document.FrameRate);
+        }
+        foreach (var layer in Draft.Controller!.Layers)
+        {
+            if (layer.Mode != RigLayerMode.Timed)
+            {
+                continue;
+            }
+            var end = 0d;
+            var previous = -1d;
+            foreach (var transition in layer.Transitions)
+            {
+                if (transition.At <= previous || transition.At < end || transition.At + transition.Fade > Duration)
+                {
+                    throw new InvalidDataException($"{layer.Name} · {UiLanguage.Get("RigAnimator.InvalidTime")}");
+                }
+                previous = transition.At;
+                end = previous + transition.Fade;
+            }
+        }
+        var candidate = document;
+        if (Dirty || conflict)
+        {
+            var resource = source with { Source = Draft.Write(source.Source) };
+            var changes = MaskChanges(document).Append(resource).ToDictionary(r => r.Id);
+            candidate = document with { Resources = document.Resources.Select(r => changes.GetValueOrDefault(r.Id, r)).ToArray() };
+        }
+        return new RigPlayback(candidate, instance, binding);
+    }
+
     private void Sample()
     {
         if (preview is not null)
         {
             Frame = preview.Evaluate(previewTime);
             OnPropertyChanged(nameof(Monitor));
-            OnPropertyChanged(nameof(ActiveStates));
             Redraw?.Invoke();
         }
     }

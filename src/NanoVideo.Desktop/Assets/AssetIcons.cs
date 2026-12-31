@@ -79,7 +79,8 @@ internal static class AssetIcons
         }
         foreach (var resource in project.Resources)
         {
-            yield return (resource.Id, resource.Path, AssetTreeRow.ResourceType(resource.Extension));
+            var icon = RigResources.IsMask(resource) ? "RigMask" : AssetTreeRow.ResourceType(resource.Extension);
+            yield return (resource.Id, resource.Path, icon);
         }
     }
 }

@@ -123,7 +123,9 @@ public sealed partial class EditorWindowTests
         Assert.False(Assert.IsType<TreeViewItem>(tree.Items[0]).IsExpanded);
 
         var scalar = Find<ScalarEditor>();
-        var handle = Assert.Single(scalar.Children.OfType<NumericDragLabel>());
+        var handle = Find<NumericDragLabel>();
+        Assert.Same(scalar.Drag, handle);
+        Assert.Equal("Speed", handle.Text);
         start = handle.TranslatePoint(new(7, 8), window)!.Value;
         end = start + new Vector(25, 0);
         foreach (var cancel in new[] { true, false })

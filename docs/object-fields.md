@@ -19,6 +19,16 @@ Search by name or path. Use the type filter or enter `t:Clip` to narrow the list
 - The field checks the object type and project session at assignment. A clip retains its own ID. A project-only field rejects a clip even when its underlying asset would qualify. Inside a composition, time-based references stay on the timeline being edited.
 - Missing or incompatible references keep their IDs until replaced or cleared. Where applicable, restoring a graph default, explicitly disconnecting an input and removing an override remain separate actions.
 
+## File actions
+
+Create or import files in the Project panel. To use one, drag it onto the field or click the circle. Single-click a field to reveal the asset without changing the inspected object. Double-click to open it. A [motion reference](rig-animation.md) opens the motion editor directly.
+
+Commands that use the current selection are on the corresponding menu.
+
+- For an empty or missing graph, open the component’s **⋯** menu and choose **Create and assign graph**. The graph type follows the component slot.
+- To save a pose or extract an animation, use the character clip’s **Content ⋯** menu.
+- To edit a generated sub-asset independently, right-click it in the Project panel and choose **Extract as standalone asset**. Existing references continue to point to the imported output.
+
 ## Music outputs
 
 An unbound numeric script input shows its value and a link button. Choose an output to replace the editor with a single field showing the controller and output. Hover to read the current value, or expand the current frame debugger. Double-click to edit the controller.

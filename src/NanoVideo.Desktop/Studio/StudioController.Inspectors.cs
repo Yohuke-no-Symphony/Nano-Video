@@ -102,7 +102,7 @@ internal sealed partial class StudioController
             // The project file takes over the inspector. Clicking the same node again must reissue the selection event.
             editor.ClearSelection();
         }
-        inspectedTitle = rows.Length == 1 ? rows[0].Name : UiLanguage.Format("ProjectSelectionCount", rows.Length);
+        inspectedTitle = rows.Length == 1 ? rows[0].DisplayName : UiLanguage.Format("ProjectSelectionCount", rows.Length);
         var next = rows is [{ Resource: { Missing: false, Extension: ".nvstyle" } resource }] ? resource.Id : (Guid?)null;
         if (editingStyle != next)
         {
@@ -287,6 +287,32 @@ internal sealed partial class StudioController
         return header;
     }
 
+    private void RefreshAssetTitles()
+    {
+        if (inspectedAssets is [var id] && assets.Model.Find(id) is { } row)
+        {
+            inspectedTitle = row.DisplayName;
+            Update(mainProperties, inspectedTitle);
+        }
+        foreach (var pin in pinnedInspectors)
+        {
+            if (pin.ResourceId is { } resourceId && assets.Model.Find(resourceId) is { } item)
+            {
+                pin.Title = item.DisplayName;
+                pin.Tool.Title = UiLanguage.Format("InspectorPinnedTitle", pin.Title);
+                Update(pin.Fields, pin.Title);
+            }
+        }
+
+        static void Update(Panel fields, string title)
+        {
+            if (fields.Children.FirstOrDefault() is InspectorHeader header)
+            {
+                header.InspectorTitle.Text = title;
+            }
+        }
+    }
+
     private void BuildSharedInspector(Guid id, PinnedInspector? pin)
     {
         properties.Children.Clear();
@@ -295,10 +321,10 @@ internal sealed partial class StudioController
             InspectorMissing(pin, false);
             return;
         }
-        var header = new InspectorHeader(item.Icon, item.Name, item.FilePath ?? "", asset: true);
+        var header = new InspectorHeader(item.Icon, item.DisplayName, item.FilePath ?? "", asset: true);
         AppendInspectorScriptMenus(header, item.Id, InspectorTargetName(item));
         var isStyle = item is { Missing: false, Type: "TextStyle" };
-        AddPinActions(header, item.Name, default, id, pin);
+        AddPinActions(header, item.DisplayName, default, id, pin);
         AddAssetActions(header, item, pin);
         try
         {
@@ -353,6 +379,7 @@ internal sealed partial class StudioController
         var scroll = InspectorScroll(pin.Page, pin);
         void Focus()
         {
+            historyEditor = null;
             projectScope = pin.ResourceId.HasValue && pin.ResourceId != Document.TimelineId;
             UpdateHistoryLabels();
         }

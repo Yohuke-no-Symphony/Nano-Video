@@ -38,11 +38,18 @@ internal sealed partial class TimelineBoard
             var row = rows[i];
             if (keys && row.Property is not null && row.Curve is { } curve)
             {
-                var (min, span) = TimelineDrawing.ValueRange(curve);
-                foreach (var key in curve.Keys)
+                var metrics = TimelineDrawing.Metrics(curve);
+                var (min, span) = metrics.Values;
+                var origin = row.Start;
+                var duration = row.Duration(editor.End);
+                var left = start - 4 * Units;
+                var right = end + 4 * Units;
+                var (first, limit) = TimelineDrawing.KeyWindow(curve.Keys, left, right, key => key.Time + origin, metrics.Ordered);
+                for (var j = first; j < limit; j++)
                 {
-                    var time = key.Time + row.Start;
-                    if (key.Time < 0 || key.Time > row.Duration(editor.End) || time < start - 4 * Units || time > end + 4 * Units)
+                    var key = curve.Keys[j];
+                    var time = key.Time + origin;
+                    if (key.Time < 0 || key.Time > duration || time < left || time > right)
                     {
                         continue;
                     }

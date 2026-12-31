@@ -7,9 +7,12 @@ namespace NanoVideo.Desktop.Rigs;
 internal sealed partial class RigAnimatorViewModel
 {
     private Guid[] machinePath = [];
+    private RigAnimationLayer? cachedRoot;
+    private Guid[]? cachedPath;
+    private RigAnimationLayer? cachedMachine;
     private RigState[] copiedNodes = [];
     private RigTransition[] copiedEdges = [];
-    private bool inspectingEdge;
+    private RigInspectorTarget inspectorTarget;
 
     public Guid[] MachinePath => machinePath;
     public double GraphZoom { get; set; } = 1;
@@ -19,27 +22,30 @@ internal sealed partial class RigAnimatorViewModel
     public double InspectorWidth { get; set; } = 282;
     public bool SnapNodes { get; set; } = true;
     public bool InMachine => machinePath.Length > 0;
-    public bool IsEdge => inspectingEdge && HasTransition;
-    public bool IsState => !IsEdge;
+    public bool IsLayer => inspectorTarget == RigInspectorTarget.Layer;
+    public bool IsEdge => inspectorTarget == RigInspectorTarget.Transition && HasTransition;
+    public bool IsState => inspectorTarget == RigInspectorTarget.State;
+    public bool EditingBlend => inspectorTarget == RigInspectorTarget.Blend && HasBlend;
+    public int SelectedNodeIndex => IsState || EditingBlend ? StateIndex : -1;
+    public int SelectedEdgeIndex => IsEdge ? TransitionIndex : -1;
+    public bool CanDeleteNode => IsState && CanRemoveState;
+    public string StateTitle => StateName.StartsWith(StateType + " ", StringComparison.Ordinal) || StateName == StateType
+        ? StateName : $"{StateType}  ·  {StateName}";
+    public string TransitionTitle => $"{UiLanguage.Get("RigAnimator.Transition")}  ·  {EventRows.ElementAtOrDefault(transitionIndex)?.Title}";
+    internal (RigInspectorTarget Target, Guid? Id, int Child) SelectionKey =>
+        (inspectorTarget, IsLayer ? RootLayer?.Id : IsEdge ? Transition?.Id : State?.Id, EditingBlend ? ChildIndex : -1);
+    public string StateType => UiLanguage.Get(IsMachine ? "Animator.Machine" :
+        HasBlend ? "Animator.Blend" : "RigAnimator.State");
     public bool IsMachine => State?.SubMachine is not null;
     public bool IsAction => State is { SubMachine: null, BlendTree: null };
     public bool IsTimed => Layer?.Mode == RigLayerMode.Timed;
     public bool IsConditional => Layer?.Mode == RigLayerMode.Conditional;
     public bool CanPaste => copiedNodes.Length != 0;
     public string Breadcrumb => string.Join("  ›  ", new[] { LayerName }.Concat(Ancestors().Select(s => s.Name)));
-    public RigLayerStatus? Live => Frame?.Layers.FirstOrDefault(l => l.LayerId == Layer?.Id);
-    public string ActiveStates => string.Join("  ·  ", (Draft.Controller?.Layers ?? []).Where(l => !l.Muted).Select(l =>
-    {
-        var status = Frame?.Layers.FirstOrDefault(x => x.LayerId == l.Id);
-        var states = RigResources.States(l.States).ToArray();
-        var path = status?.Exited == true ? UiLanguage.Get("Animator.Exit") :
-            string.Join(" › ", (status?.Path ?? [l.InitialState]).Select(id => states.FirstOrDefault(s => s.Id == id)?.Name));
-        return $"{l.Name}  ›  {path}";
-    }));
-
+    public RigLayerStatus? Live => Frame?.Layers.FirstOrDefault(l => l.LayerId == RootLayer?.Id);
     public string Monitor => Live is { } live ? UiLanguage.Format("Animator.Monitor", live.NormalizedTime, live.TransitionWeight) + "   " +
         string.Join("  ", live.MotionWeights.Where(k => k.Value > 0).Select(k =>
-            $"{Path.GetFileNameWithoutExtension(available.FirstOrDefault(r => r.Id == k.Key)?.Name)} {k.Value:P0}")) : "";
+            $"{MotionName(k.Key)} {k.Value:P0}")) : "";
 
     public string[] Modes { get; private set; } = [];
 
@@ -79,11 +85,22 @@ internal sealed partial class RigAnimatorViewModel
         get
         {
             var root = RootLayer;
-            if (root is null || machinePath.Length == 0 || Ancestors().LastOrDefault()?.SubMachine is not { } machine)
+            if (root is null || machinePath.Length == 0)
             {
                 return root;
             }
-            return root with
+            // Position, hit testing and bindings all read this view of the same immutable machine.
+            if (ReferenceEquals(root, cachedRoot) && cachedPath == machinePath)
+            {
+                return cachedMachine;
+            }
+            if (Ancestors().LastOrDefault()?.SubMachine is not { } machine)
+            {
+                return root;
+            }
+            cachedRoot = root;
+            cachedPath = machinePath;
+            return cachedMachine = root with
             {
                 InitialState = machine.InitialState, States = machine.States, Transitions = machine.Transitions,
                 EntryPosition = machine.EntryPosition, AnyPosition = machine.AnyPosition, ExitPosition = machine.ExitPosition
@@ -135,33 +152,67 @@ internal sealed partial class RigAnimatorViewModel
 
     private void NormalizeNavigation()
     {
-        machinePath = Ancestors().Select(s => s.Id).ToArray();
+        if (machinePath.Length != 0)
+        {
+            var valid = Ancestors().Count();
+            if (valid < machinePath.Length)
+            {
+                machinePath = machinePath[..valid];
+            }
+        }
+        if (machinePath.Length == 0)
+        {
+            cachedRoot = cachedMachine = null;
+            cachedPath = null;
+        }
         NormalizeBlend();
+        if (inspectorTarget == RigInspectorTarget.Blend && !HasBlend ||
+            inspectorTarget == RigInspectorTarget.Transition && !HasTransition)
+        {
+            InspectState();
+        }
+    }
+
+    public void SelectLayer()
+    {
+        if (refreshing || IsLayer)
+        {
+            return;
+        }
+        InspectLayer();
+        RefreshSelection();
+    }
+
+    private void InspectLayer()
+    {
+        InspectState();
+        inspectorTarget = RigInspectorTarget.Layer;
     }
 
     private void InspectState()
     {
-        inspectingEdge = false;
+        inspectorTarget = RigInspectorTarget.State;
         blendPath = [];
         blendIndex = 0;
     }
 
     private void InspectEdge()
     {
-        inspectingEdge = true;
+        InspectState();
+        inspectorTarget = RigInspectorTarget.Transition;
         conditionIndex = 0;
     }
 
     private void NavigateRoot()
     {
         machinePath = [];
-        InspectState();
+        InspectLayer();
     }
 
     public void Navigate(Guid[] path)
     {
         machinePath = path;
-        InspectState();
+        InspectLayer();
         stateIndex = transitionIndex = 0;
         GraphX = GraphY = 20;
         GraphZoom = 1;
@@ -179,9 +230,12 @@ internal sealed partial class RigAnimatorViewModel
         {
             EditAction();
         }
-        else
+        else if (State?.BlendTree is not null)
         {
-            SelectNode(stateIndex);
+            InspectState();
+            inspectorTarget = RigInspectorTarget.Blend;
+            ShowSamples = false;
+            RefreshSelection();
         }
     }
 
@@ -198,7 +252,7 @@ internal sealed partial class RigAnimatorViewModel
 
     public void SelectNode(int index)
     {
-        if (!refreshing && (uint)index < Layer?.States.Length)
+        if (!refreshing && (uint)index < Layer?.States.Length && (!IsState || stateIndex != index))
         {
             stateIndex = index;
             InspectState();
@@ -208,7 +262,7 @@ internal sealed partial class RigAnimatorViewModel
 
     public void SelectEdge(int index)
     {
-        if (!refreshing && (uint)index < Layer?.Transitions.Length)
+        if (!refreshing && (uint)index < Layer?.Transitions.Length && (!IsEdge || transitionIndex != index))
         {
             transitionIndex = index;
             InspectEdge();

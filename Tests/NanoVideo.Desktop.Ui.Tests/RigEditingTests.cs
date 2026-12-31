@@ -146,6 +146,56 @@ public sealed class RigEditingTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task PoseRotationUndoIsIndependentOfBindingAndPreservesRedoOnCancelledDrags()
+    {
+        await using var app = Open();
+        await app.Studio.ResourceCommandAsync("NewRig", null);
+        var vm = Assert.Single(app.Studio.RigEditors).Value;
+        var original = vm.Draft;
+        vm.Rotation = 12;
+        var binding = vm.Draft;
+        vm.Mode = 4;
+        Assert.False(vm.CanUndo);
+        vm.StartDrag();
+        vm.Rotation = 18;
+        vm.Rotation = 25;
+        vm.EndDrag(false);
+        vm.StartDrag();
+        vm.Rotation = 42;
+        vm.EndDrag(false);
+        vm.Undo();
+        Assert.Equal(25, vm.Rotation);
+        foreach (var cancel in new[] { true, false })
+        {
+            vm.StartDrag();
+            vm.Rotation = 32;
+            if (!cancel)
+            {
+                vm.Rotation = 25;
+            }
+            vm.EndDrag(cancel);
+            Assert.Equal(25, vm.Rotation);
+            Assert.True(vm.CanRedo);
+        }
+        vm.Redo();
+        Assert.Equal(42, vm.Rotation);
+        vm.Undo();
+        vm.Undo();
+        Assert.Equal(12, vm.Rotation);
+        Assert.False(vm.CanUndo);
+        vm.Rotation = -8;
+        Assert.False(vm.CanRedo);
+        Assert.Same(binding, vm.Draft);
+        vm.ResetTestCommand.Execute(null);
+        Assert.Equal(12, vm.Rotation);
+        vm.Undo();
+        Assert.Same(original, vm.Draft);
+        vm.Mode = 4;
+        Assert.False(vm.CanUndo);
+        Assert.False(vm.CanRedo);
+    }
+
+    [AvaloniaFact]
     public async Task VectorRecordingAndGroupEditsPreserveIndependentCurvesAndUseOneUndoStep()
     {
         await using var app = Open();
@@ -452,7 +502,7 @@ public sealed class RigEditingTests : IDisposable
         window.UpdateLayout();
         var editor = Assert.Single(window.GetVisualDescendants().OfType<RigActionView>());
         var value = editor.FindControl<ScalarEditor>("MotionValue")!;
-        var handle = Assert.Single(value.Children.OfType<NumericDragLabel>());
+        var handle = value.Drag;
         var start = handle.TranslatePoint(new(8, 9), window)!.Value;
         var end = start + new Vector(15, 0);
         var original = vm.Draft;
@@ -472,8 +522,14 @@ public sealed class RigEditingTests : IDisposable
             Assert.Equal(!cancel, vm.CanUndo);
         }
         Assert.Equal(.15, Assert.Single(Assert.Single(vm.Draft.Animation!.Curves).Keys).Value, 6);
-        vm.Undo();
+        var recorded = vm.Draft;
+        var primary = OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control;
+        window.KeyPress(Key.Z, primary, PhysicalKey.Z, null);
+        window.KeyRelease(Key.Z, primary, PhysicalKey.Z, null);
         Assert.Same(original, vm.Draft);
+        window.KeyPress(Key.Z, primary | RawInputModifiers.Shift, PhysicalKey.Z, null);
+        window.KeyRelease(Key.Z, primary | RawInputModifiers.Shift, PhysicalKey.Z, null);
+        Assert.Same(recorded, vm.Draft);
     }
 
     [AvaloniaFact]
@@ -521,11 +577,11 @@ public sealed class RigEditingTests : IDisposable
             window.UpdateLayout();
             vector.XLabel.Input.Focus();
             scalar.Focus();
-            var handle = Assert.Single(scalar.Children.OfType<NumericDragLabel>());
+            var handle = scalar.Drag;
             handle.Input.Focus();
             Assert.Equal(START, vector.X);
             Assert.Equal(START, scalar.Value);
-            foreach (var label in new[] { vector.XLabel, handle })
+            foreach (var label in new Control[] { vector.XLabel, handle.Input })
             {
                 var start = label.TranslatePoint(new(6, 8), window)!.Value;
                 var end = start + new Vector(4, 0);

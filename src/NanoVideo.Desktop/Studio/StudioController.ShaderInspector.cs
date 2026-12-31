@@ -33,7 +33,7 @@ internal sealed partial class StudioController
                 properties.Children.Add(InspectorRow.Description(graph.Kind == GraphKind.Shader
                     ? UiLanguage.Resource("ShaderGraphOutput") : UiLanguage.Resource("GraphSubgraphNeedsOutput", graph.Name)));
             }
-        }).AddAction(WorkbenchIcon.Button("Open", "ProjectOpen", () => OpenGraphFile(graph.Id)));
+        });
         foreach (var input in GraphBlackboard.Inputs(graph.Graph))
         {
             ShaderNodeCard(graph, input, readOnly, asset: true);

@@ -3,20 +3,21 @@
              xmlns:w="using:NanoVideo.Desktop.Workbench"
              x:Class="NanoVideo.Desktop.Workbench.InspectorCard">
   <Grid>
-    <Border x:Name="Frame" CornerRadius="7" ClipToBounds="True" Background="#202528" BorderBrush="#353D40" BorderThickness="1">
+    <Border x:Name="Frame" CornerRadius="7" ClipToBounds="True" Background="{DynamicResource WorkbenchSurface}" BorderBrush="{DynamicResource WorkbenchBorder}" BorderThickness="1">
       <StackPanel>
         <Grid x:Name="Bar" ColumnDefinitions="*,Auto" MinHeight="32">
+          <Border Grid.ColumnSpan="2" Background="{Binding #Glyph.Foreground}" Opacity="0.13" IsHitTestVisible="False"/>
           <ToggleButton x:Name="Fold" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
           <Grid ColumnDefinitions="14,Auto,21,*,Auto" Margin="8,3,4,3">
             <PathIcon x:Name="Arrow" Width="8" Height="8" HorizontalAlignment="Left" VerticalAlignment="Center"
-                      Foreground="#BFCDD0" IsHitTestVisible="False" Data="M2,0 L7,5 L2,10 L0,8 L3,5 L0,2 Z"/>
+                      Foreground="{DynamicResource WorkbenchTool}" IsHitTestVisible="False" Data="M2,0 L7,5 L2,10 L0,8 L3,5 L0,2 Z"/>
             <ContentControl Grid.Column="1" x:Name="Switch" VerticalAlignment="Center"/>
             <w:WorkbenchIcon Grid.Column="2" x:Name="Glyph" Width="15" Height="15" IsHitTestVisible="False"
                              HorizontalAlignment="Left" VerticalAlignment="Center"/>
             <TextBlock Grid.Column="3" x:Name="Caption" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"
-                       IsHitTestVisible="False" Foreground="#EFF3F4" FontSize="12" VerticalAlignment="Center"/>
+                       IsHitTestVisible="False" Foreground="{DynamicResource WorkbenchText}" FontSize="12" VerticalAlignment="Center"/>
             <TextBlock Grid.Column="4" x:Name="Summary" FontSize="11" TextTrimming="CharacterEllipsis"
-                       IsHitTestVisible="False" Margin="4,0,0,0" Foreground="#BCCACF" VerticalAlignment="Center"/>
+                       IsHitTestVisible="False" Margin="4,0,0,0" Foreground="{DynamicResource WorkbenchMuted}" VerticalAlignment="Center"/>
           </Grid>
           <StackPanel Grid.Column="1" x:Name="Actions" Orientation="Horizontal" Spacing="2"
                       Margin="0,0,3,0" VerticalAlignment="Center"/>

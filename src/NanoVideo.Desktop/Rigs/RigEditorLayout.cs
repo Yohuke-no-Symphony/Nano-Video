@@ -1,11 +1,29 @@
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
+using Avalonia.LogicalTree;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Rigs;
 
 internal static class RigEditorLayout
 {
+    public static void ConnectGestures(Control root, Action start, Action<bool> finish)
+    {
+        foreach (var control in root.GetLogicalDescendants())
+        {
+            if (control is ScalarEditor editor)
+            {
+                editor.DragStarted += start;
+                editor.DragFinished += finish;
+            }
+            else if (control is DeferredPanel panel)
+            {
+                panel.Created += child => ConnectGestures(child, start, finish);
+            }
+        }
+    }
+
     public static void FitRows(Grid viewport, ListBox list)
     {
         // Keep automatic scroll-to-selection from revealing half of the preceding row.

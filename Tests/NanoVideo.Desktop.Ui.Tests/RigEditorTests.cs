@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using CommunityToolkit.Mvvm.Input;
@@ -60,7 +61,7 @@ public sealed class RigEditorTests : IDisposable
         Assert.Equal(0, vm.ParentIndex);
         vm.Mode = 1;
         vm.GenerateCommand.Execute(null);
-        var opacity = view.FindControl<ScalarEditor>("RigVertexOpacity")!;
+        var opacity = view.GetLogicalDescendants().OfType<ScalarEditor>().Single(field => field.Name == "RigVertexOpacity");
         opacity.SetCurrentValue(ScalarEditor.ValueProperty, .35);
         Assert.Equal(.35, vm.VertexOpacity);
         vm.VertexIndex = 1;
@@ -102,6 +103,53 @@ public sealed class RigEditorTests : IDisposable
         Assert.True(workbench.CloseEditor(key));
         Assert.True(vm.IsDisposed);
         Assert.Empty(studio.RigEditors);
+    }
+
+    [AvaloniaFact]
+    public async Task MeshFieldsLoadOnceAndKeepOneUndoPerDrag()
+    {
+        await using var app = new McpStudioFixture(existing: RigEditorFixture.Create(folder.FullName));
+        var studio = app.Studio;
+        var window = studio.Window;
+        studio.OpenRig(studio.Document.Resources.Single(r => r.Extension == ".nvrig"));
+        var vm = Assert.Single(studio.RigEditors).Value;
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        var view = Assert.Single(window.GetVisualDescendants().OfType<RigEditorWindow>());
+        var mesh = view.FindControl<DeferredPanel>("MeshPanel")!;
+        Assert.Null(mesh.Child);
+        vm.Mode = 1;
+        var original = Assert.IsType<InspectorSection>(mesh.Child);
+        vm.Mode = 2;
+        Assert.False(mesh.IsVisible);
+        vm.Mode = 1;
+        Assert.Same(original, mesh.Child);
+        var field = Assert.Single(mesh.GetLogicalDescendants().OfType<ScalarEditor>(), f => f.Name == "RigVertexOpacity");
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        field.BringIntoView();
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        var handle = field.Drag;
+        var point = handle.TranslatePoint(new(8, 8), window)!.Value;
+        void Drag()
+        {
+            window.MouseDown(point, MouseButton.Left);
+            window.MouseMove(point - new Point(10, 0));
+            window.MouseMove(point - new Point(20, 0));
+            Assert.Equal(.8, vm.VertexOpacity, 6);
+        }
+        Drag();
+        window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+        window.MouseUp(point, MouseButton.Left);
+        Assert.False(vm.CanUndo);
+        Assert.Equal(1, vm.VertexOpacity);
+        Drag();
+        window.MouseUp(point - new Point(20, 0), MouseButton.Left);
+        Assert.True(vm.CanUndo);
+        vm.Undo();
+        Assert.Equal(1, vm.VertexOpacity);
+        Assert.False(vm.CanUndo);
     }
 
     [AvaloniaFact]
@@ -279,6 +327,13 @@ public sealed class RigEditorTests : IDisposable
         Assert.Equal("Revised", studio.RigEditors[rig.Id].BoneName);
     }
 
+    private static MenuItem ContentMenu(RigInspector panel, string name)
+    {
+        var card = panel.FindAncestorOfType<InspectorCard>()!;
+        var menu = card.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "InspectorCardMenu");
+        return Assert.IsType<MenuFlyout>(menu.Flyout).Items.OfType<MenuItem>().Single(item => item.Name == name);
+    }
+
     [AvaloniaFact]
     public async Task InspectorCapturesPoseAndAnimationForPreviewAndSecondClip()
     {
@@ -296,20 +351,19 @@ public sealed class RigEditorTests : IDisposable
         editor.ChangeRig(clip, channel, new(180, 100), 0, false);
         editor.ChangeRig(clip, channel, new(200, 120), 2, false);
         await app.Host.Tasks.DrainAsync(TestContext.Current.CancellationToken);
-        RigInspectorViewModel Inspector()
+        RigInspector Inspector()
         {
             editor.Select(new(track.Id, clip.Id));
             window.ShowPanel(WorkbenchPanel.Properties);
             Dispatcher.UIThread.RunJobs();
             window.UpdateLayout();
-            var view = Assert.Single(window.GetVisualDescendants().OfType<RigInspector>());
-            return Assert.IsType<RigInspectorViewModel>(view.DataContext);
+            return Assert.Single(window.GetVisualDescendants().OfType<RigInspector>());
         }
-        Inspector().Capture.Execute(null);
+        ContentMenu(Inspector(), "Rig.StorePose").Command!.Execute(null);
         await app.Host.Tasks.DrainAsync(TestContext.Current.CancellationToken);
         var pose = studio.Document.Resources.Single(r => r.Extension == ".nvpose");
         Assert.Equal(new Vector2(180, 100), RigResources.Read<RigPose>(pose).Values[channel].Vector);
-        Inspector().Extract.Execute(null);
+        ContentMenu(Inspector(), "Rig.Extract").Command!.Execute(null);
         await app.Host.Tasks.DrainAsync(TestContext.Current.CancellationToken);
         var motion = studio.Document.Resources.Single(r => r.Extension == ".nvanim");
         await studio.ResourceCommandAsync("Open", motion.Id);
@@ -416,7 +470,7 @@ public sealed class RigEditorTests : IDisposable
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
         var inspector = Assert.Single(window.GetVisualDescendants().OfType<RigInspector>());
-        Assert.IsType<RigInspectorViewModel>(inspector.DataContext).Extract.Execute(null);
+        ContentMenu(inspector, "Rig.Extract").Command!.Execute(null);
         await app.Host.Tasks.DrainAsync(token);
         var motion = studio.Document.Resources.Single(r => r.Extension == ".nvanim");
         editor.InsertRig(rig);

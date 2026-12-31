@@ -30,6 +30,9 @@
 | 场景 | 标准用法 |
 | --- | --- |
 | 视图与工具栏 | 视图根节点采用 `Classes="editorPanel"`。工具按钮用 `Button.tool`、16 DIP 的 `WorkbenchIcon`、本地化提示与自动化名称。按钮尺寸 `EditorToolSize` 为 28 DIP。长期操作和危险操作分别用明确文字和菜单。 |
+| 标签页和滚动 | 横向 `TabControl` 使用 `Classes="workbenchTabs"` 复用工作台标签页样式。编辑器滚动容器用 `EditorScrollInset` 为收起的滚动条留出空间。 |
+| 数值编辑 | 横向拖动字段标题或轴标签调整数值。无标题的字段可以在未聚焦时直接拖动数字。单击输入，Esc 取消。 |
+| 资产文件名 | 「偏好设置 → 常规 → 素材 → 显示文件扩展名」控制工程面板、引用字段和骨骼动画编辑器的显示。路径、ID、文件搜索和重命名输入保留原值。 |
 | 字段与分组 | 用 `InspectorRow` 对齐标签与内容，保持标题间距 `EditorCaptionGap` 6 DIP。用 `InspectorSection` 收纳次要属性。控件间距 `EditorGap` 4 DIP，列表行高下限 `EditorRowHeight` 26 DIP，标签 12 DIP。狭窄时字段换行或分栏改为上下布局。 |
 | 数字与向量 | 单值用 `ScalarEditor`，向量用 `VectorEditor`。指定合法范围、拖动步长和整数约束。静态显示可缩短，编辑、拖动和保存保留原始精度。输入回车或失焦提交。拖动在 `DragStarted` 建立快照，预览期间不刷撤销栈，`DragFinished` 提交一次或还原。 |
 | 列表行 | 与工程资产树共用透明底、`WorkbenchListHover` 悬停和 `WorkbenchListSelection` 选中背景。图标、名称、辅助数值分列。名称超长时省略并显示完整提示。键盘焦点用强调色边框，同一父项下叶节点预留展开箭头位置。 |

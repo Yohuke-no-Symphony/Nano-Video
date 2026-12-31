@@ -28,7 +28,7 @@ internal sealed partial class StudioController
             InspectCurrentTimeline();
         }
         properties.Children.Add(new InspectorRow(UiLanguage.Resource("InspectorProject"), Document.Name));
-        Section("Folder", UiLanguage.Resource("InspectorAssets"), WorkbenchIcon.Button("Import", "AddAsset", () => _ = RunAsync(ImportAsync)));
+        Section("Folder", UiLanguage.Resource("InspectorAssets"));
         var audio = Document.Assets.Count(a => a.Kind == AssetKind.Audio);
         var midi = Document.Assets.Count(a => a.Kind == AssetKind.Midi);
         properties.Children.AddRange([

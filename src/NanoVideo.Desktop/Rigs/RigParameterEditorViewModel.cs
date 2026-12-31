@@ -9,18 +9,22 @@ namespace NanoVideo.Desktop.Rigs;
 internal sealed class RigParameterEditorViewModel : ObservableObject
 {
     private readonly RigParameter parameter;
-    private readonly DriverSource[] blackboard;
-    private readonly DriverSource[] outputs;
+    private readonly Func<DriverSource[]> blackboard;
+    private readonly Func<DriverSource[]> outputs;
     private readonly Action<RigParameterBinding?> change;
     private readonly Func<double> clock;
     private readonly bool orphan;
     private RigParameterBinding? binding;
     private RigParameterSource? pending;
+    private int pendingIndex = -1;
     private int keyIndex;
     private double? current;
+    private bool refreshing;
+    private string[]? modes;
+    private string[]? interpolations;
 
-    internal RigParameterEditorViewModel(RigParameter parameter, RigParameterBinding? binding, DriverSource[] blackboard,
-        DriverSource[] outputs, Func<double> clock, Action<RigParameterBinding?> change, bool orphan = false)
+    internal RigParameterEditorViewModel(RigParameter parameter, RigParameterBinding? binding, Func<DriverSource[]> blackboard,
+        Func<DriverSource[]> outputs, Func<double> clock, Action<RigParameterBinding?> change, bool orphan = false)
     {
         this.parameter = parameter;
         this.binding = binding;
@@ -29,19 +33,44 @@ internal sealed class RigParameterEditorViewModel : ObservableObject
         this.change = change;
         this.clock = clock;
         this.orphan = orphan;
-        keyIndex = Math.Max(0, Array.FindLastIndex(Keys, k => k.Time <= clock()));
-        Reset = new(() => Update(null));
+        keyIndex = Keys.Length == 0 ? 0 : Math.Max(0, KeyAtOrBefore(clock()));
+        Reset = new(() => Update(pending is null ? null : binding));
         InsertKey = new(Add);
         DeleteKey = new(Remove);
     }
 
     public FrameRate? FrameRate { get; init; }
+    internal Guid Id => parameter.Id;
+    internal Action<bool>? RememberExpansion { get; init; }
+    internal RigParameterBinding? Binding => binding;
+    public bool Expanded
+    {
+        get;
+        set
+        {
+            if (SetProperty(ref field, value))
+            {
+                RememberExpansion?.Invoke(value);
+                OnPropertyChanged(nameof(ShowDetails));
+                OnPropertyChanged(nameof(CanAdd));
+            }
+        }
+    }
+
     public RelayCommand Reset { get; }
     public RelayCommand InsertKey { get; }
     public RelayCommand DeleteKey { get; }
-    public string Title => current is { } value ? $"{parameter.Name} · {value:0.###}" : parameter.Name;
+    public string Title => !Inline && current is { } value ? $"{parameter.Name} · {value:0.###}" : parameter.Name;
+    public string ModeLabel => Source is { } source && Enum.IsDefined(source)
+        ? UiLanguage.Get("RigInput." + source)
+        : UiLanguage.Get("RigInput.Inherit");
+    public string Target => TargetIndex is >= 0 and var index ? Sources[index].Label : "";
+    public string Summary => Curve ? $"{ModeLabel} · {UiLanguage.Format("EditorToolKeys", Keys.Length)}" :
+        Target is { Length: > 0 } target ? $"{ModeLabel} · {target}" : ModeLabel;
+    public string Description => $"{parameter.Name}\n{Summary}";
     public bool CanEdit => !orphan;
     public bool CanReset => binding is not null || pending is not null;
+    public string ResetLabel => UiLanguage.Get(pending is null ? "RigInput.Reset" : "Cancel");
     public bool Integer => parameter.Kind != RigParameterKind.Float;
     public double Step => Integer ? 1 : .01;
     public double Minimum => parameter.Kind switch
@@ -58,27 +87,85 @@ internal sealed class RigParameterEditorViewModel : ObservableObject
     };
 
     private RigParameterSource? Source => pending ?? binding?.Source;
-    private DriverSource[] Sources => Source == RigParameterSource.Component ? outputs : blackboard;
+    private DriverSource[] Sources => Source == RigParameterSource.Component ? outputs() : blackboard();
     private Keyframe[] Keys => binding?.Keys ?? [];
     private Keyframe? Selected => Keys.ElementAtOrDefault(keyIndex);
-    public string[] Modes => [UiLanguage.Get("RigInput.Inherit"),
+    public string[] Modes => modes ??= [UiLanguage.Get("RigInput.Inherit"),
         .. Enum.GetNames<RigParameterSource>().Select(s => UiLanguage.Get("RigInput." + s))];
-    public string[] Choices => [.. Sources.Select(s => s.Label)];
+    public DriverSource[] Choices => External ? Sources : [];
     public bool External => Source is RigParameterSource.Blackboard or RigParameterSource.Component;
-    public bool ShowValue => !orphan && Source != RigParameterSource.Blackboard;
-    public bool EditableValue => Source is not null && pending is null;
+    public bool Inline => !orphan && Source is null or RigParameterSource.Constant;
+    public bool ShowDetails => !Inline && Expanded;
+    public bool ShowFallback => pending is null && Source is RigParameterSource.Component or RigParameterSource.Curve;
     public bool Curve => Source == RigParameterSource.Curve;
-    public string ValueLabel => UiLanguage.Get(Source is RigParameterSource.Component or RigParameterSource.Curve
-        ? "RigInput.Fallback" : "RigInput.Value");
     public string[] KeyNames => [.. Keys.Select((k, i) => $"{i + 1} · {k.Time.Format()}")];
-    public string[] Interpolations => [.. Enum.GetNames<InterpolationKind>().Select(s => UiLanguage.Get("Interpolation" + s))];
+    public string[] Interpolations => interpolations ??= [.. Enum.GetNames<InterpolationKind>().Select(s => UiLanguage.Get("Interpolation" + s))];
     public bool HasKey => Curve && Selected is not null;
     public bool Interpolated => HasKey && !Integer;
-    public bool CanAdd => Curve && !Keys.Any(k => Math.Abs(k.Time - clock()) < 1e-8);
-    public string Diagnostic => orphan ? UiLanguage.Get("RigInput.Orphan") :
-        pending is not null ? UiLanguage.Get("RigInput.Unbound") :
-        External && TargetIndex < 0 ? UiLanguage.Format("RigInput.Missing", $"{binding?.SourceId} {binding?.Output}") :
-        !parameter.Accepts(Value) || Keys.Any(k => !parameter.Accepts(k.Value)) ? UiLanguage.Get("RigInput.Invalid") : "";
+    public bool CanAdd
+    {
+        get
+        {
+            if (!Curve)
+            {
+                return false;
+            }
+            var time = clock();
+            var index = KeyAtOrBefore(time);
+            return (index < 0 || Math.Abs(Keys[index].Time - time) >= 1e-8) &&
+                (index + 1 == Keys.Length || Math.Abs(Keys[index + 1].Time - time) >= 1e-8);
+        }
+    }
+
+    private int KeyAtOrBefore(double time)
+    {
+        var keys = Keys;
+        var first = 0;
+        var last = keys.Length;
+        while (first < last)
+        {
+            var middle = first + (last - first) / 2;
+            if (keys[middle].Time <= time)
+            {
+                first = middle + 1;
+            }
+            else
+            {
+                last = middle;
+            }
+        }
+        return first - 1;
+    }
+
+    public string Diagnostic
+    {
+        get
+        {
+            if (orphan)
+            {
+                return UiLanguage.Get("RigInput.Orphan");
+            }
+            if (External)
+            {
+                var index = TargetIndex;
+                if (index < 0)
+                {
+                    return pending is null ? UiLanguage.Format("RigInput.Missing", $"{binding?.SourceId} {binding?.Output}") :
+                        UiLanguage.Get(Sources.Length == 0 ? "RigInput.Unbound" : "RigInput.SelectSource");
+                }
+                if (Sources[index].ScalarDefault is { } number && !parameter.Accepts(number))
+                {
+                    var error = UiLanguage.Format("RigInput.InvalidDefault", number,
+                        UiLanguage.Get("Animator.Parameter." + parameter.Kind));
+                    return pending is null ? error : $"{error}\n{UiLanguage.Get("RigInput.SelectSource")}";
+                }
+            }
+            return Source is { } source && !Enum.IsDefined(source) || !parameter.Accepts(Value) ||
+                Keys.Any(k => !parameter.Accepts(k.Value)) ? UiLanguage.Get("RigInput.Invalid") : "";
+        }
+    }
+
+    private bool Accepts(DriverSource source) => source.ScalarDefault is not { } number || parameter.Accepts(number);
     public bool HasDiagnostic => Diagnostic.Length > 0;
 
     public int ModeIndex
@@ -86,7 +173,7 @@ internal sealed class RigParameterEditorViewModel : ObservableObject
         get => Source is { } source ? (int)source + 1 : 0;
         set
         {
-            if (orphan || value == ModeIndex || value < 0 || value >= Modes.Length)
+            if (refreshing || orphan || value == ModeIndex || value < 0 || value >= Modes.Length)
             {
                 return;
             }
@@ -96,15 +183,18 @@ internal sealed class RigParameterEditorViewModel : ObservableObject
                 return;
             }
             var source = (RigParameterSource)(value - 1);
+            if (pending is not null && binding?.Source == source)
+            {
+                Update(binding);
+                return;
+            }
             var next = new RigParameterBinding(parameter.Id, source, Value) { Keys = Keys };
             if (source is RigParameterSource.Blackboard or RigParameterSource.Component)
             {
-                var choices = source == RigParameterSource.Blackboard ? blackboard : outputs;
-                if (choices.Length == 0)
+                var choices = source == RigParameterSource.Blackboard ? blackboard() : outputs();
+                if (choices.Length != 1 || !Accepts(choices[0]))
                 {
-                    // Do not write a broken reference just because no compatible fields are available.
-                    pending = source;
-                    OnPropertyChanged(string.Empty);
+                    Defer(source, choices.Length == 1 ? 0 : -1);
                     return;
                 }
                 next = Bind(next, choices[0]);
@@ -115,13 +205,20 @@ internal sealed class RigParameterEditorViewModel : ObservableObject
 
     public int TargetIndex
     {
-        get => !External || binding is null ? -1 :
+        get => pending is not null ? pendingIndex : !External || binding is null ? -1 :
             Array.FindIndex(Sources, s => s.ControllerId == binding.SourceId && s.Output == binding.Output);
         set
         {
-            if (External && binding is not null && value != TargetIndex && (uint)value < Sources.Length)
+            if (!refreshing && !orphan && External && Source is { } source && value != TargetIndex && (uint)value < Sources.Length)
             {
-                Update(Bind(binding, Sources[value]));
+                var choice = Sources[value];
+                if (!Accepts(choice))
+                {
+                    Defer(source, value);
+                    return;
+                }
+                var next = binding is null ? new RigParameterBinding(parameter.Id, source, Value) : binding with { Source = source };
+                Update(Bind(next, choice));
             }
         }
     }
@@ -129,14 +226,22 @@ internal sealed class RigParameterEditorViewModel : ObservableObject
     private static RigParameterBinding Bind(RigParameterBinding value, DriverSource source) =>
         value with { SourceId = source.ControllerId!.Value, Output = source.Output };
 
+    private void Defer(RigParameterSource source, int index)
+    {
+        // Keep the authored binding until there is an explicit, compatible destination.
+        pending = source;
+        pendingIndex = index;
+        RefreshFields(expand: true);
+    }
+
     public double Value
     {
         get => binding?.Value ?? parameter.DefaultValue;
         set
         {
-            if (binding is not null && value != Value && parameter.Accepts(value))
+            if (!refreshing && !orphan && pending is null && value != Value && parameter.Accepts(value))
             {
-                Update(binding with { Value = value });
+                Update(binding is null ? new(parameter.Id, RigParameterSource.Constant, value) : binding with { Value = value });
             }
         }
     }
@@ -146,7 +251,7 @@ internal sealed class RigParameterEditorViewModel : ObservableObject
         get => HasKey ? keyIndex : -1;
         set
         {
-            if ((uint)value < Keys.Length && value != keyIndex)
+            if (!refreshing && (uint)value < Keys.Length && value != keyIndex)
             {
                 keyIndex = value;
                 RefreshKey();
@@ -159,7 +264,7 @@ internal sealed class RigParameterEditorViewModel : ObservableObject
         get => Selected?.Time ?? 0;
         set
         {
-            if (Selected is { } key && value != key.Time)
+            if (!refreshing && HasKey && Selected is { } key && value != key.Time)
             {
                 if (value < 0 || !double.IsFinite(value) || Keys.Any(k => k != key && Math.Abs(k.Time - value) < 1e-8))
                 {
@@ -176,7 +281,7 @@ internal sealed class RigParameterEditorViewModel : ObservableObject
         get => Selected?.Value ?? 0;
         set
         {
-            if (Selected is { } key && key.Value != value && parameter.Accepts(value))
+            if (!refreshing && HasKey && Selected is { } key && key.Value != value && parameter.Accepts(value))
             {
                 Replace(key with { Value = value });
             }
@@ -188,7 +293,7 @@ internal sealed class RigParameterEditorViewModel : ObservableObject
         get => (int)(Selected?.Interpolation ?? InterpolationKind.Linear);
         set
         {
-            if (Selected is { } key && Interpolated && InterpolationIndex != value && Enum.IsDefined((InterpolationKind)value))
+            if (!refreshing && Selected is { } key && Interpolated && InterpolationIndex != value && Enum.IsDefined((InterpolationKind)value))
             {
                 Replace(key with { Interpolation = (InterpolationKind)value });
             }
@@ -234,19 +339,55 @@ internal sealed class RigParameterEditorViewModel : ObservableObject
 
     internal void Refresh(double? value)
     {
-        current = value;
-        OnPropertyChanged(nameof(Title));
-        OnPropertyChanged(nameof(CanAdd));
+        if (current != value)
+        {
+            current = value;
+            OnPropertyChanged(nameof(Title));
+        }
+        if (Curve && Expanded)
+        {
+            OnPropertyChanged(nameof(CanAdd));
+        }
     }
 
-    internal void RefreshLanguage() => OnPropertyChanged(string.Empty);
+    internal void Restore(RigParameterBinding? original, int index)
+    {
+        binding = original;
+        keyIndex = Math.Max(0, index);
+        RefreshFields();
+    }
+
+    internal void RefreshLanguage()
+    {
+        modes = null;
+        interpolations = null;
+        RefreshFields();
+    }
+
+    private void RefreshFields(bool expand = false)
+    {
+        // Replacing a ComboBox source can synchronously publish its previous selection.
+        refreshing = true;
+        try
+        {
+            if (expand)
+            {
+                Expanded = true;
+            }
+            OnPropertyChanged(string.Empty);
+        }
+        finally
+        {
+            refreshing = false;
+        }
+    }
 
     private void Update(RigParameterBinding? next)
     {
         pending = null;
         var changed = binding != next;
         binding = next;
-        OnPropertyChanged(string.Empty);
+        RefreshFields();
         if (changed)
         {
             change(next);

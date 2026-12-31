@@ -6,12 +6,17 @@ using Avalonia.Controls;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Avalonia.Styling;
+using Avalonia.VisualTree;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Assets;
+using NanoVideo.Desktop.Playback;
 using NanoVideo.Desktop.Rigs;
 using NanoVideo.Desktop.Startup;
 using NanoVideo.Desktop.Studio;
+using NanoVideo.Desktop.Timeline;
 using NanoVideo.Desktop.Workbench;
+using NanoVideo.Timeline;
 
 namespace NanoVideo.Desktop.Ui.Tests;
 
@@ -38,7 +43,7 @@ internal static class RigAnimatorNativeProbe
             host.Configure(host.Settings with { OpenScriptsExternally = false });
             var studio = new StudioController(window, host);
             var result = 1;
-            using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(90));
+            using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(150));
             window.Opened += async (_, _) =>
             {
                 try
@@ -87,7 +92,7 @@ internal static class RigAnimatorNativeProbe
                         result = 0;
                         return;
                     }
-                    var resource = file.Document.Resources.Single(RigResources.IsAnimation);
+                    var resource = file.Document.Resources.Single(r => r.Name == "Reach.nvanim");
                     var action = RigResources.Read<RigAnimation>(resource);
                     var target = action.Curves.Single().Property;
                     await studio.ResourceCommandAsync("NewRigAnimator", action.Id);
@@ -99,6 +104,7 @@ internal static class RigAnimatorNativeProbe
                     vm.StateName = "Reach";
                     vm.AddState();
                     vm.StateName = "Return";
+                    vm.MotionIndex = Array.IndexOf(vm.MotionNames, "Assets/Return.nvanim");
                     vm.Speed = .8;
                     vm.PreviewTime = 3;
                     vm.AddTransition();
@@ -145,6 +151,32 @@ internal static class RigAnimatorNativeProbe
                         }
                         Capture(view, "controller-" + locale);
                     }
+                    vm.SelectNode(1);
+                    await Task.Delay(180, stop.Token);
+                    Capture(view, "state");
+                    var preferences = new PreferencesWindow(host);
+                    try
+                    {
+                        preferences.Show(window);
+                        await Task.Delay(200, stop.Token);
+                        var extensions = preferences.FindControl<CheckBox>("ShowFileExtensions")!;
+                        extensions.IsChecked = false;
+                        extensions.BringIntoView();
+                        await Task.Delay(200, stop.Token);
+                        Capture(preferences, "preferences");
+                        preferences.ApplyButton.RaiseEvent(new(Button.ClickEvent));
+                    }
+                    finally
+                    {
+                        preferences.Close();
+                    }
+                    await Task.Delay(200, stop.Token);
+                    Capture(view, "state-compact");
+                    window.ShowPanel(WorkbenchPanel.Assets);
+                    var tree = (AssetTreeView)window.Workbench.Tools.Single(t => t.Panel == WorkbenchPanel.Assets).Body.Content!;
+                    tree.Model.Navigate(AssetFolders.Root);
+                    await Task.Delay(200, stop.Token);
+                    Capture(tree, "files");
                     vm.SelectEdge(0);
                     window.RequestedThemeVariant = ThemeVariant.Light;
                     await Task.Delay(180, stop.Token);
@@ -154,13 +186,31 @@ internal static class RigAnimatorNativeProbe
                     await Task.Delay(160, stop.Token);
                     Capture(view, "transitions");
                     vm.SelectNode(0);
-                    vm.AddParameter();
-                    vm.CreateBlend();
+                    var add = view.FindControl<Button>("AddMotionState")!;
+                    var menu = (MenuFlyout)add.Flyout!;
+                    await Task.Delay(180, stop.Token);
+                    menu.ShowAt(add);
                     await Task.Delay(120, stop.Token);
-                    details.ScrollToEnd();
-                    await Task.Delay(120, stop.Token);
+                    var create = menu.Items.OfType<MenuItem>().Single(item => item.Name == "Animator.NewBlend");
+                    Capture(create.GetVisualAncestors().OfType<MenuFlyoutPresenter>().Single(), "add-node");
+                    menu.Hide();
+                    create.Command!.Execute(null);
+                    await Task.Delay(150, stop.Token);
+                    Capture(view, "blend-node");
+                    vm.OpenNode();
+                    vm.ParameterName = "Reach";
+                    vm.PreviewNumber = .35;
+                    view.FindControl<TabControl>("SidebarTabs")!.SelectedIndex = 1;
+                    await Task.Delay(240, stop.Token);
                     Capture(view, "blend");
+                    vm.ShowSamples = true;
+                    await Task.Delay(180, stop.Token);
+                    Capture(view, "samples");
+                    vm.ShowSamples = false;
+                    vm.ParentBlend();
+                    view.FindControl<TabControl>("SidebarTabs")!.SelectedIndex = 0;
                     vm.Discard();
+                    vm.SelectLayer();
                     window.Workbench.FloatEditor(key);
                     await Task.Delay(220, stop.Token);
                     if (TopLevel.GetTopLevel(view) is Window floating && floating != window)
@@ -177,6 +227,7 @@ internal static class RigAnimatorNativeProbe
                     actionEditor.PreviewTime = 1.28;
                     await Task.Delay(200, stop.Token);
                     Capture((Control)window.Workbench.Editors["motion:" + action.Id.ToString("N")].Body.Content!, "animation");
+                    await InspectBindingsAsync(vm, action.RigId);
                     result = 0;
                 }
                 catch (Exception error)
@@ -190,6 +241,73 @@ internal static class RigAnimatorNativeProbe
                     stop.Cancel();
                 }
             };
+            async Task InspectBindingsAsync(RigAnimatorViewModel vm, Guid rigId)
+            {
+                foreach (var name in new[] { "Opening", "Width", "Offset" })
+                {
+                    vm.AddParameter();
+                    vm.ParameterName = name;
+                }
+                vm.Save();
+                var parameters = vm.Draft.Controller!.Parameters;
+                await studio.ResourceCommandAsync("InsertRig", rigId);
+                await studio.ResourceCommandAsync("Apply", vm.Draft.Id);
+                var tools = window.Workbench.Tools.ToDictionary(t => t.Panel, t => t.Body.Content);
+                var editor = ((PlaybackViewModel)((TimelinePanel)tools[WorkbenchPanel.Timeline]!).DataContext!).Editor;
+                var clip = editor.Sequence.Tracks.SelectMany(t => t.Clips).Single(c => c.Rig?.RigId == rigId);
+                var variable = new TimelineVariable(Guid.NewGuid(), "Mouth · Width", BlackboardKind.Number, new() { Value = .5 });
+                editor.Commit(sequence => TimelineProperties.ChangeClip(sequence with
+                {
+                    Blackboard = new() { Variables = [variable] }
+                }, clip.Id, c => c with
+                {
+                    Rig = c.Rig! with
+                    {
+                        Parameters =
+                        [
+                            new(parameters[0].Id, RigParameterSource.Curve) { Keys = [new(0, .4), new(1, .7)] },
+                            new(parameters[1].Id, RigParameterSource.Blackboard, .5) { SourceId = variable.Id },
+                            new(parameters[2].Id, RigParameterSource.Constant, .25)
+                        ]
+                    }
+                }));
+                await host.Tasks.DrainAsync(stop.Token);
+                window.ShowPanel(WorkbenchPanel.Properties);
+                var inspector = (ScrollViewer)tools[WorkbenchPanel.Properties]!;
+                InspectorCard Content() => inspector.GetVisualDescendants().OfType<InspectorCard>()
+                    .Single(card => card.Slot == "Content" && card.Id == clip.Id);
+                foreach (var language in new[] { "zh-CN", "en-US", "ja-JP" })
+                {
+                    UiLanguage.Use(language);
+                    await Task.Delay(180, stop.Token);
+                    var card = Content();
+                    if (card.GetVisualDescendants().OfType<RigInspector>().Single()
+                        .GetVisualDescendants().OfType<AssetReferencePicker>().Count() != 2)
+                    {
+                        throw new InvalidOperationException("Missing rig references.");
+                    }
+                    Capture(card, "inspector-" + language);
+                }
+                UiLanguage.Use("zh-CN");
+                window.Workbench.Float(WorkbenchPanel.Properties);
+                await Task.Delay(180, stop.Token);
+                if (TopLevel.GetTopLevel(inspector) is not Window panel || panel == window)
+                {
+                    throw new InvalidOperationException("The inspector did not float.");
+                }
+                panel.Width = 328;
+                panel.Height = 840;
+                panel.RequestedThemeVariant = ThemeVariant.Light;
+                var width = Content().GetVisualDescendants().OfType<RigParameterEditor>()
+                    .Single(row => ((RigParameterEditorViewModel)row.DataContext!).Id == parameters[1].Id);
+                ((RigParameterEditorViewModel)width.DataContext!).Expanded = true;
+                await Task.Delay(200, stop.Token);
+                Capture(Content(), "inspector-light-narrow");
+                window.Workbench.Dock(WorkbenchPanel.Properties);
+                await Task.Delay(180, stop.Token);
+                Capture(Content(), "inspector-docked");
+            }
+
             window.Show();
             Dispatcher.UIThread.MainLoop(stop.Token);
             return result;
@@ -220,9 +338,22 @@ internal static class RigAnimatorNativeProbe
             new Vector2(200 + 40 * Math.Cos(i / 180d), 90 + 50 * Math.Sin(i / 180d)))).ToArray();
         var action = new RigAnimation(Guid.NewGuid(), rig.Id, 10, [new(target, keys)]);
         var resource = new ProjectResource(action.Id, "Assets/Reach.nvanim", RigResources.Write(action));
+        var other = new RigAnimation(Guid.NewGuid(), rig.Id, 10, [new(target, [keys[30] with { Time = 0 }])]);
+        var pose = new RigPose(Guid.NewGuid(), rig.Id, []);
+        var mask = new RigMask(Guid.NewGuid(), rig.Id);
         return AssetDatabase.SaveResources(file with
         {
-            Document = file.Document with { Resources = [.. file.Document.Resources, resource] }
+            Document = file.Document with
+            {
+                Resources =
+                [
+                    .. file.Document.Resources,
+                    resource,
+                    new(other.Id, "Assets/Return.nvanim", RigResources.Write(other)),
+                    new(pose.Id, "Assets/Rest.nvpose", System.Text.Json.JsonSerializer.Serialize(pose)),
+                    new(mask.Id, "Assets/Arm.nvasset", RigResources.Write(mask))
+                ]
+            }
         });
     }
 }

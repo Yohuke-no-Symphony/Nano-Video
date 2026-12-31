@@ -7,7 +7,6 @@ using NanoVideo.Desktop.Workbench;
 using NanoVideo.Graph;
 using NanoVideo.Pipeline;
 using NanoVideo.Timeline;
-using static NanoVideo.Desktop.Studio.StudioUi;
 
 namespace NanoVideo.Desktop.Studio;
 
@@ -69,6 +68,7 @@ internal sealed partial class StudioController
     private void AddContentMenu(InspectorCard card, Track track, Clip clip, CheckBox preserveSound)
     {
         var editable = !TimelineProperties.IsLocked(Document.Sequence, track);
+        AddRigContentMenu(card, clip, editable);
         var replace = card.AddMenu("Layers", "ComponentReplace", null);
         replace.IsEnabled = editable;
         foreach (var (kind, icon) in builtinContent)
@@ -188,7 +188,7 @@ internal sealed partial class StudioController
         var initial = -1;
         AssetReferencePicker picker = null!;
         picker = ReferencePicker(target, options, selected, name, id => _ = RunAsync(() => AssignAsync(id)),
-            builtins: builtins);
+            thumbnail: clip.Rig is null, builtins: builtins);
         initial = picker.Picker.SelectedIndex;
         return picker;
 
@@ -254,21 +254,20 @@ internal sealed partial class StudioController
         }
         effects.Children.Add(new InspectorRow(UiLanguage.Resource("Panel.Graph"),
             ReferencePicker(target, [.. choices], target.AssetId, "EffectGraph")));
-        if (graph is null)
+        if (graph is null && effect.GraphId != Guid.Empty)
         {
-            if (effect.GraphId != Guid.Empty)
-            {
-                effects.Children.Add(InspectorRow.Description(UiLanguage.Resource("SequenceMissing")));
-            }
-            var create = Button(UiLanguage.Resource("ComponentCreateGraph"),
-                () => _ = RunAsync(() => CreateGraphAsync(false, kind, effect.Id)));
-            create.Name = "CreateComponentGraph";
-            effects.Children.Add(create);
+            effects.Children.Add(InspectorRow.Description(UiLanguage.Resource("SequenceMissing")));
         }
     }
 
-    private void ComponentGraphActions(InspectorCard card, EffectInstance effect, GraphAsset graph, bool editable)
+    private void ComponentGraphActions(InspectorCard card, EffectInstance effect, GraphAsset? graph, GraphKind kind, bool editable)
     {
+        if (graph is null)
+        {
+            AddInspectorMenu(card, "Plus", "ComponentCreateGraph",
+                () => _ = RunAsync(() => CreateGraphAsync(false, kind, effect.Id)), editable);
+            return;
+        }
         AddInspectorMenu(card, "Open", "SequenceEditEffect", () => SequenceEditor.Open(graph.Id), editable);
         AddInspectorMenu(card, "Copy", "SequenceDuplicate", () => _ = RunAsync(() =>
         {

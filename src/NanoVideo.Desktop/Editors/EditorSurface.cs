@@ -340,10 +340,7 @@ internal sealed class EditorSurface : IDisposable
     {
         foreach (var scalar in controls.Values.OfType<ScalarEditor>())
         {
-            foreach (var handle in scalar.Children.OfType<NumericDragLabel>())
-            {
-                handle.CancelDrag();
-            }
+            scalar.Drag.CancelDrag();
         }
         foreach (var label in controls.Values.OfType<VectorEditor>().SelectMany(vector => vector.Labels))
         {

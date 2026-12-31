@@ -8,6 +8,7 @@ using Avalonia.VisualTree;
 using CommunityToolkit.Mvvm.Input;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Rigs;
 using NanoVideo.Desktop.Studio;
 using NanoVideo.Desktop.Timeline;
 using NanoVideo.Desktop.Views;
@@ -17,6 +18,82 @@ namespace NanoVideo.Desktop.Ui.Tests;
 
 public sealed class TimelineBlackboardTests
 {
+    [AvaloniaFact]
+    public async Task VariableUsesRevealBoundParametersAndSuspendedRigsWithoutEditingThem()
+    {
+        var folder = Directory.CreateTempSubdirectory("nv-blackboard-rig-");
+        try
+        {
+            var project = RigEditorFixture.Create(folder.FullName);
+            var rigId = project.Document.Resources.Single(r => r.Extension == ".nvrig").Id;
+            var motion = new RigAnimation(Guid.NewGuid(), rigId, 2, []);
+            var state = new RigState(Guid.NewGuid(), "Base", motion.Id);
+            var parameter = new RigParameter(Guid.NewGuid(), "Strength", RigParameterKind.Float);
+            var controller = new RigAnimator(Guid.NewGuid(), rigId, 2, [new(Guid.NewGuid(), "Body", state.Id, [state], [])])
+            {
+                Parameters = [parameter]
+            };
+            var variable = new TimelineVariable(Guid.NewGuid(), "Power", BlackboardKind.Number, new() { Value = .5 });
+            var rig = new RigInstance(rigId)
+            {
+                AnimationId = controller.Id,
+                Parameters = [new(parameter.Id, RigParameterSource.Blackboard) { SourceId = variable.Id }]
+            };
+            var actor = new Clip(Guid.NewGuid(), "Actor", ClipKind.Rig, 0, 2) { Rig = rig };
+            var saved = new Clip(Guid.NewGuid(), "Title", ClipKind.Shape, 2, 2)
+            {
+                Shape = new(), SuspendedRigs = [new(rig, 0, 1, [], [], [])]
+            };
+            var track = new Track(Guid.NewGuid(), "Main", TrackKind.Standard) { Clips = [actor, saved] };
+            var document = project.Document with
+            {
+                Resources = [.. project.Document.Resources, new(motion.Id, "Assets/Bow.nvanim", RigResources.Write(motion)),
+                    new(controller.Id, "Assets/Play.nvcontroller", RigResources.Write(controller))],
+                Sequence = new() { Tracks = [track], Blackboard = new() { Variables = [variable] } }
+            };
+            await using var app = new McpStudioFixture(existing: ProjectStore.Persist(project with { Document = document }));
+            var window = app.Studio.Window;
+            window.ShowPanel(WorkbenchPanel.Properties);
+            await app.Host.Tasks.DrainAsync(TestContext.Current.CancellationToken);
+            var inspector = Inspector(window);
+            var editor = Editor(window);
+            var sequence = editor.Sequence;
+            void Locate(Clip clip)
+            {
+                editor.ClearSelection();
+                Render(window);
+                var trigger = Find<Button>(inspector, "TimelineVariableMenu");
+                var flyout = Assert.IsType<MenuFlyout>(trigger.Flyout);
+                flyout.ShowAt(trigger);
+                var uses = flyout.Items.OfType<MenuItem>().Single(item => item.Name == "BoardUses");
+                var items = uses.Items.OfType<MenuItem>().ToArray();
+                Assert.Equal(2, items.Length);
+                var item = items.Single(row => row.Header!.ToString()!.Contains(clip.Name, StringComparison.Ordinal));
+                Assert.Contains(parameter.Name, Assert.IsType<string>(item.Header));
+                flyout.Hide();
+                item.Command!.Execute(null);
+                Render(window);
+                Assert.Equal(clip.Id, editor.Selection.ClipId);
+                Assert.Same(sequence, editor.Sequence);
+            }
+            editor.Select(new(track.Id, actor.Id));
+            Render(window);
+            Find<InspectorSection>(inspector, "RigParameters").IsExpanded = false;
+            Locate(actor);
+            Assert.True(Find<InspectorSection>(inspector, "RigParameters").IsExpanded);
+            Assert.True(Find<InspectorSection>(inspector, "RigParameterSection").IsExpanded);
+            Assert.Equal(0, Find<ComboBox>(inspector, "RigParameterSource").SelectedIndex);
+            Locate(saved);
+            var recovery = Assert.Single(inspector.GetVisualDescendants().OfType<RigRecovery>());
+            Assert.Same(editor.Sequence.Tracks[0].Clips[1].SuspendedRigs![0], recovery.Tag);
+            Assert.True(Find<Button>(recovery, "RestoreRig").IsEffectivelyVisible);
+        }
+        finally
+        {
+            folder.Delete(true);
+        }
+    }
+
     [AvaloniaFact]
     public void CrossTimelinePasteKeepsTheSourceAndTheNewControlIndependent()
     {

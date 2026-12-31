@@ -30,6 +30,9 @@ Use these conventions for rigs, actions, controllers, timing panels and project 
 | Context | Standard |
 | --- | --- |
 | View and toolbar | Set `Classes="editorPanel"` at the view root. Use `Button.tool` with a 16 DIP `WorkbenchIcon`, a localized tooltip and an accessible name. `EditorToolSize` is 28 DIP. Use clear labels for long operations and group destructive actions in menus. |
+| Tabs and scrolling | Apply `Classes="workbenchTabs"` to a horizontal `TabControl` for the workbench tab style. Use `EditorScrollInset` on the editor scroll viewer to clear the collapsed scrollbar. |
+| Numeric editing | Drag the field label or an axis label horizontally. A field without a label supports dragging its unfocused number. Click to type and press Esc to cancel. |
+| Asset file names | **Preferences → General → Assets → Show file extensions** changes project rows, object references and rig editors. Keep paths, IDs, file searches and rename inputs intact. |
 | Fields and sections | Use `InspectorRow` for a label and its editor with a 6 DIP `EditorCaptionGap`. Fold secondary controls in an `InspectorSection`. Use a 4 DIP `EditorGap`, minimum 26 DIP `EditorRowHeight` and 12 DIP labels. Stack fields or panes when space runs out. |
 | Scalars and vectors | Use `ScalarEditor` and `VectorEditor`. Set bounds, step and integer mode where applicable. Keep original precision through focus, drag and save. Commit text on Enter or blur. Capture a snapshot on `DragStarted`, preview without adding history entries, then commit once or restore on `DragFinished`. |
 | List rows | Match the project asset tree. Use a transparent base, `WorkbenchListHover` and `WorkbenchListSelection`. Align icons, titles and secondary values in separate columns. Ellipsize long titles and offer a tooltip. Use an accent border for keyboard focus. Reserve expander space on leaves for consistent indentation. |

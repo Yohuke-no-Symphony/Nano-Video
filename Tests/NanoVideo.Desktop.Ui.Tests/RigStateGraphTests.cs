@@ -31,6 +31,134 @@ public sealed class RigStateGraphTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task GraphPicksDriveExclusiveInspectorSectionsAndTheStateList()
+    {
+        await using var app = Open();
+        var vm = await Controller(app);
+        var window = app.Studio.Window;
+        var view = Assert.Single(window.GetVisualDescendants().OfType<RigAnimatorWindow>());
+        var state = view.FindControl<InspectorSection>("StateSection")!;
+        var layer = view.FindControl<InspectorSection>("LayerSection")!;
+        var edge = view.FindControl<DeferredPanel>("TransitionPanel")!;
+        var rows = view.FindControl<ListBox>("MotionStates")!;
+        var graph = view.FindControl<RigStateGraph>("StateGraph")!;
+        vm.AddState();
+        vm.StateName = "Return";
+        vm.AddTransition();
+        vm.SelectLayer();
+        window.UpdateLayout();
+        graph.Fit();
+        void Pick(double x, double y)
+        {
+            var local = new Point(x, y) * vm.GraphZoom + new Point(vm.GraphX, vm.GraphY);
+            var target = graph.TranslatePoint(local, window)!.Value;
+            window.MouseMove(target);
+            window.MouseDown(target, MouseButton.Left);
+            window.MouseUp(target, MouseButton.Left);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+        }
+
+        Assert.True(layer.IsVisible);
+        Assert.False(state.IsVisible);
+        Assert.Equal(-1, rows.SelectedIndex);
+        Pick(280, 24);
+        Assert.True(state.IsVisible);
+        Assert.False(layer.IsVisible);
+        Assert.Equal(0, rows.SelectedIndex);
+        var title = state.Title;
+        state.IsExpanded = false;
+        Pick(280, 124);
+        Assert.Equal(1, rows.SelectedIndex);
+        Assert.True(state.IsExpanded);
+        Assert.NotEqual(title, state.Title);
+        Assert.Contains("Return", state.Title);
+        Assert.False(edge.Active);
+        vm.SelectEdge(0);
+        Assert.True(edge.Active);
+        Assert.False(state.IsVisible);
+        Assert.Equal(-1, rows.SelectedIndex);
+        Pick(160, 176);
+        Assert.True(layer.IsVisible);
+        Assert.False(state.IsVisible);
+        Assert.False(edge.Active);
+        Assert.Equal(-1, vm.SelectedEdgeIndex);
+    }
+
+    [AvaloniaFact]
+    public async Task CreateBlendFromGraphUsesOneUndoAndNavigatesChildrenAndSamplePlane()
+    {
+        await using var app = Open();
+        var vm = await Controller(app);
+        var window = app.Studio.Window;
+        var view = Assert.Single(window.GetVisualDescendants().OfType<RigAnimatorWindow>());
+        var tabs = view.FindControl<TabControl>("SidebarTabs")!;
+        Assert.Contains("workbenchTabs", tabs.Classes);
+        var entry = vm.Layer!.InitialState;
+        var add = view.FindControl<Button>("AddMotionState")!;
+        var menu = Assert.IsType<MenuFlyout>(add.Flyout);
+        menu.ShowAt(add);
+        Dispatcher.UIThread.RunJobs();
+        var create = Assert.Single(menu.Items.OfType<MenuItem>(), item => item.Name == "Animator.NewBlend");
+        menu.Hide();
+        create.Command!.Execute(null);
+        Assert.Equal(2, vm.Layer.States.Length);
+        Assert.Equal(entry, vm.Layer.InitialState);
+        var tree = Assert.IsType<RigBlendTree>(vm.State!.BlendTree);
+        Assert.Equal(Assert.Single(vm.Parameters).Id, tree.ParameterX);
+        Assert.False(vm.CanRemoveParameter);
+        Assert.True(vm.IsState);
+        Assert.Empty(view.GetVisualDescendants().OfType<RigBlendGraph>());
+        vm.Undo();
+        Assert.Empty(vm.Parameters);
+        Assert.Single(vm.Layer.States);
+        vm.Redo();
+        vm.SelectNode(1);
+        vm.OpenNode();
+        window.UpdateLayout();
+        var graph = Assert.Single(view.GetVisualDescendants().OfType<RigBlendGraph>());
+        Assert.True(graph.IsEffectivelyVisible);
+        Assert.Equal(2, graph.Count);
+        tabs.SelectedIndex = 1;
+        vm.ParameterName = "Speed";
+        vm.PreviewNumber = .35;
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        T Field<T>(string name) where T : Control =>
+            view.GetVisualDescendants().OfType<T>().Single(c => c.Name == name);
+        Assert.Equal(0, Field<ListBox>("ParameterList").SelectedIndex);
+        Assert.Equal(0, Field<ListBox>("BlendChildren").SelectedIndex);
+        Assert.Equal("Speed", Field<ComboBox>("BlendAxisX").SelectedItem);
+        Assert.Equal(vm.ChildMotion, Field<ComboBox>("BlendMotion").SelectedIndex);
+        vm.ShowSamples = true;
+        Assert.False(graph.IsEffectivelyVisible);
+        vm.BlendMode = (int)RigBlendMode.Direct;
+        Assert.True(graph.IsEffectivelyVisible);
+        vm.AddBlendChild();
+        Assert.Equal(3, graph.Count);
+        Assert.True(vm.ChildIsTree);
+        vm.NestBlend();
+        Assert.True(vm.InBlend);
+        Assert.Equal(2, graph.Count);
+        vm.ParentBlend();
+        Assert.Equal(2, vm.ChildIndex);
+        vm.ParentBlend();
+        Assert.True(vm.IsState);
+        Assert.False(graph.IsEffectivelyVisible);
+        vm.SelectNode(0);
+        var original = vm.State!;
+        vm.CreateBlend();
+        Assert.Equal(original.Id, vm.State!.Id);
+        Assert.Equal(original.AnimationId, vm.Blend!.Children[0].AnimationId);
+        Assert.Single(vm.Parameters);
+        tabs.SelectedIndex = 1;
+        var parameters = Assert.IsType<MenuFlyout>(view.FindControl<Button>("AddParameter")!.Flyout);
+        Assert.Equal(vm.ParameterKinds, parameters.Items.OfType<MenuItem>().Select(i => i.Header));
+        parameters.Items.OfType<MenuItem>().ElementAt((int)RigParameterKind.Trigger).Command!.Execute(null);
+        Assert.True(vm.Trigger);
+    }
+
+    [AvaloniaFact]
     public async Task NestedGroupPreservesEndpointsCopiesUnderNewIdsAndRestoresNavigation()
     {
         await using var app = Open();
@@ -188,6 +316,8 @@ public sealed class RigStateGraphTests : IDisposable
         Assert.Equal(new Vector2(160, 20), vm.Layer.States[0].Position);
         vm.Undo();
         Assert.Null(vm.Layer!.States[0].Position);
+        vm.SelectLayer();
+        window.UpdateLayout();
         var field = view.FindControl<ScalarEditor>("MotionWeight")!;
         var input = Assert.Single(field.GetVisualDescendants().OfType<TextBox>());
         vm.Weight = 1d / 3;
@@ -309,6 +439,8 @@ public sealed class RigStateGraphTests : IDisposable
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
         var view = Assert.Single(window.GetVisualDescendants().OfType<RigAnimatorWindow>());
+        vm.SelectNode(0);
+        window.UpdateLayout();
         var list = view.FindControl<ListBox>("MotionStates")!;
         var row = Assert.IsType<ListBoxItem>(list.ContainerFromIndex(0));
         row.BringIntoView();
@@ -345,6 +477,82 @@ public sealed class RigStateGraphTests : IDisposable
         Assert.Equal(action.Id, vm.State.AnimationId);
         vm.Undo();
         Assert.Single(vm.Layer!.States);
+    }
+
+    [AvaloniaFact]
+    public async Task LayerMenuCreatesAndCopiesMasksWhileReferenceFieldsEditOnlyTheDraft()
+    {
+        await using var app = Open();
+        var vm = await Controller(app);
+        var studio = app.Studio;
+        var window = studio.Window;
+        var view = Assert.Single(window.GetVisualDescendants().OfType<RigAnimatorWindow>());
+        var tree = Assert.IsType<AssetTreeView>(window.Workbench.Tools.Single(t => t.Panel == WorkbenchPanel.Assets).Body.Content);
+        var trigger = Assert.Single(view.GetVisualDescendants().OfType<Button>(), b => b.Name == "RigLayerMenu");
+        var menu = Assert.IsType<MenuFlyout>(trigger.Flyout);
+        MenuItem Item(string key) => Assert.Single(menu.Items.OfType<MenuItem>(), item => item.Name == key);
+        var create = Item("Animator.NewMask");
+        var copy = Item("Animator.MaskCopy");
+        Assert.DoesNotContain(menu.Items.OfType<MenuItem>(), item => item.Name == "RigAnimator.NewAction");
+        Assert.False(copy.IsEnabled);
+        Assert.DoesNotContain(view.GetVisualDescendants().OfType<Button>(), b =>
+            b.Command == vm.NewMaskCommand || b.Command == vm.CopyMaskCommand || b.Command == vm.EditActionCommand);
+        var mask = Assert.IsType<AssetReferencePicker>(view.FindControl<InspectorRow>("MaskField")!.Editor);
+        var motion = Assert.IsType<AssetReferencePicker>(view.FindControl<InspectorRow>("MotionField")!.Editor);
+        Assert.Equal(tree.Model.Find(vm.State!.AnimationId)!.Name, motion.FindControl<TextBlock>("Caption")!.Text);
+        var weights = view.FindControl<InspectorSection>("MaskSection")!;
+        menu.ShowAt(trigger);
+        create.Command!.Execute(null);
+        menu.Hide();
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        var first = vm.Mask!.Id;
+        Assert.True(vm.ShowMask);
+        Assert.Equal(1, vm.MaskIndex);
+        Assert.Equal(vm.MaskNames.Length, mask.Picker.ItemCount);
+        Assert.Equal(vm.MaskIndex, mask.Picker.SelectedIndex);
+        var choices = vm.MaskNames;
+        Assert.Empty(weights.GetVisualDescendants().OfType<Slider>());
+        weights.IsExpanded = true;
+        window.UpdateLayout();
+        Assert.Single(weights.GetVisualDescendants().OfType<Slider>()).Value = .4;
+        Assert.Equal(.4, vm.MaskWeight);
+        Assert.Same(choices, vm.MaskNames);
+        Assert.Equal(vm.MaskIndex, mask.Picker.SelectedIndex);
+        menu.ShowAt(trigger);
+        Assert.True(copy.IsEnabled);
+        copy.Command!.Execute(null);
+        menu.Hide();
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        var second = vm.Mask!.Id;
+        Assert.NotEqual(first, second);
+        Assert.Equal(.4, vm.MaskWeight);
+        var document = studio.Document;
+        DragDropEffects Drop(AssetReferencePicker field, AssetTreeRow row)
+        {
+            using var data = new DataTransfer();
+            data.Add(DataTransferItem.Create(AssetTreeView.RowFormat, row));
+            var args = new DragEventArgs(DragDrop.DropEvent, data, field, new(3, 3), KeyModifiers.None);
+            field.RaiseEvent(args);
+            return args.DragEffects;
+        }
+        var original = tree.Model.Find(first)!;
+        Assert.Equal(DragDropEffects.None, Drop(motion, original));
+        Assert.Equal(DragDropEffects.None, Drop(mask, new AssetTreeRow(first, original.Name, null)));
+        Assert.Equal(DragDropEffects.None, Drop(mask, tree.Model.Find(vm.State!.AnimationId)!));
+        Assert.Equal(second, vm.Layer!.MaskId);
+        Assert.Equal(DragDropEffects.Copy, Drop(mask, original));
+        Assert.Equal(first, vm.Layer!.MaskId);
+        vm.Undo();
+        Assert.Equal(second, vm.Layer!.MaskId);
+        Assert.Equal(vm.MaskIndex, mask.Picker.SelectedIndex);
+        mask.Picker.SelectedIndex = 0;
+        Assert.Null(vm.Layer!.MaskId);
+        Assert.False(weights.IsVisible);
+        vm.Undo();
+        Assert.Equal(second, vm.Layer!.MaskId);
+        Assert.Same(document, studio.Document);
     }
 
     [AvaloniaFact]
@@ -392,6 +600,7 @@ public sealed class RigStateGraphTests : IDisposable
         vm.AddParameter();
         vm.ParameterKind = (int)RigParameterKind.Int;
         vm.CreateBlend();
+        vm.OpenNode();
         vm.BlendMode = (int)RigBlendMode.FreeformCartesian2D;
         var draft = vm.Draft;
         try
@@ -401,7 +610,9 @@ public sealed class RigStateGraphTests : IDisposable
                 UiLanguage.Use(locale);
                 Dispatcher.UIThread.RunJobs();
                 window.UpdateLayout();
-                var modes = view.FindControl<ComboBox>("BlendModes")!;
+                var modes = view.GetVisualDescendants().OfType<ComboBox>().Single(box => box.Name == "BlendModes");
+                var children = view.GetVisualDescendants().OfType<ListBox>().Single(list => list.Name == "BlendChildren");
+                Assert.True(DragDrop.GetAllowDrop(children));
                 Assert.Equal((int)RigBlendMode.FreeformCartesian2D, modes.SelectedIndex);
                 Assert.Equal(vm.BlendModes[vm.BlendMode], modes.SelectedItem);
                 var types = view.FindControl<ComboBox>("ParameterKinds")!;

@@ -10,6 +10,11 @@ internal sealed partial class RigAnimatorViewModel
     private int layerIndex;
     private int stateIndex;
     private int transitionIndex;
+    private RigAnimationLayer? listedLayer;
+    private RigState[]? listedStates;
+    private Guid? listedMissingAction;
+    private string? listLanguage;
+
 
     public RigAnimationLayer? RootLayer => Draft.Controller?.Layers.ElementAtOrDefault(layerIndex);
     public RigState? State => Layer?.States.ElementAtOrDefault(stateIndex);
@@ -256,12 +261,17 @@ internal sealed partial class RigAnimatorViewModel
         }
     }
 
-    private void SetLayer(RigAnimationLayer next)
+    private void SetLayer(RigAnimationLayer next, RigParameter? parameter = null)
     {
         if (!refreshing && Draft.Controller is { } animator && Layer != next)
         {
             var layers = animator.Layers.ToArray();
             layers[layerIndex] = WriteMachine(next);
+            if (parameter is not null)
+            {
+                parameterIndex = animator.Parameters.Length;
+                animator = animator with { Parameters = [.. animator.Parameters, parameter] };
+            }
             Edit(Draft with { Controller = animator with { Layers = layers } });
         }
     }
@@ -341,15 +351,23 @@ internal sealed partial class RigAnimatorViewModel
     }
 
     [RelayCommand]
-    public void AddState()
+    public void AddState() => AddNode(false);
+
+    public void AddNode(bool blend, Vector2? position = null)
     {
-        if (Layer is { } layer && available.Length > 0)
+        if (!refreshing && Layer is { } layer && available.Length > 0)
         {
             var motion = available.FirstOrDefault(a => layer.States.All(s => s.AnimationId != a.Id)) ?? available[0];
             InspectState();
             stateIndex = layer.States.Length;
-            var added = new RigState(Guid.NewGuid(), UiLanguage.Get("RigAnimator.State") + " " + (stateIndex + 1), motion.Id);
-            SetLayer(layer with { States = [.. layer.States, added] });
+            var label = UiLanguage.Get(blend ? "Animator.Blend" : "RigAnimator.State");
+            var added = new RigState(Guid.NewGuid(), $"{label} {stateIndex + 1}", motion.Id) { Position = position };
+            RigParameter? parameter = null;
+            if (blend)
+            {
+                added = WithBlend(added, out parameter);
+            }
+            SetLayer(layer with { States = [.. layer.States, added] }, parameter);
         }
     }
 
@@ -386,7 +404,7 @@ internal sealed partial class RigAnimatorViewModel
         refreshing = true;
         try
         {
-            RefreshLayers();
+            RefreshLayers(selectionOnly: true);
             RefreshMask();
             OnPropertyChanged(string.Empty);
             NotifyLayerSelection();
@@ -402,6 +420,8 @@ internal sealed partial class RigAnimatorViewModel
     {
         OnPropertyChanged(nameof(LayerIndex));
         OnPropertyChanged(nameof(StateIndex));
+        OnPropertyChanged(nameof(SelectedNodeIndex));
+        OnPropertyChanged(nameof(SelectedEdgeIndex));
         OnPropertyChanged(nameof(TransitionIndex));
         OnPropertyChanged(nameof(SelectedEntry));
         OnPropertyChanged(nameof(SelectedMotion));
@@ -431,17 +451,28 @@ internal sealed partial class RigAnimatorViewModel
         OnPropertyChanged(nameof(ChildMotion));
     }
 
-    private void RefreshLayers()
+    private void RefreshLayers(bool selectionOnly = false)
     {
         if (Draft.Controller is not { } animator)
         {
             return;
         }
         layerIndex = Math.Clamp(layerIndex, 0, animator.Layers.Length - 1);
-        NormalizeNavigation();
         var layer = Layer!;
         stateIndex = Math.Clamp(stateIndex, 0, layer.States.Length - 1);
         transitionIndex = Math.Clamp(transitionIndex, 0, Math.Max(0, layer.Transitions.Length - 1));
+        NormalizeNavigation();
+        var missing = IsAction && !CanEditAction ? State?.AnimationId : null;
+        // Only a missing motion changes the choices when the selection moves inside the same machine.
+        if (selectionOnly && ReferenceEquals(listedLayer, RootLayer) && listedStates == layer.States &&
+            listLanguage == UiLanguage.Current && listedMissingAction == missing)
+        {
+            return;
+        }
+        listedLayer = RootLayer;
+        listedStates = layer.States;
+        listLanguage = UiLanguage.Current;
+        listedMissingAction = missing;
         static T[] Stable<T>(T[] previous, T[] next) => previous.SequenceEqual(next) ? previous : next;
         Modes = Stable(Modes, [UiLanguage.Get("Animator.Timed"), UiLanguage.Get("Animator.Conditional")]);
         LayerRows = Stable(LayerRows, animator.Layers.Select(l => new RigListEntry("Layers", l.Name,
@@ -453,20 +484,23 @@ internal sealed partial class RigAnimatorViewModel
         ToNames = Stable(ToNames, [.. StateNames, UiLanguage.Get("Animator.Exit")]);
         FromNames = Stable(FromNames, [UiLanguage.Get("RigAnimator.Any"), .. StateNames]);
         var motions = available.Select(r => r.Path).ToList();
-        if (!CanEditAction && State is { BlendTree: null, SubMachine: null } state)
+        if (missing is { } id)
         {
-            var name = document.Resources.FirstOrDefault(r => r.Id == state.AnimationId)?.Name ?? state.AnimationId.ToString();
+            var name = document.Resources.FirstOrDefault(r => r.Id == id)?.Name ?? id.ToString();
             motions.Add($"{UiLanguage.Get("Missing")} · {name}");
         }
         MotionNames = Stable(MotionNames, [.. motions]);
-        string Name(Guid id) => id == Guid.Empty ? FromNames[0] : layer.States.FirstOrDefault(s => s.Id == id)?.Name ?? "?";
-        string Time(RigTransition t) => IsTimed ? $"{t.At:0.###} s  ·  " : "";
+        MaskNames = Stable(MaskNames, [UiLanguage.Get("Animator.None"), .. masks.Select(r => r.Name)]);
+        var names = layer.States.ToDictionary(s => s.Id, s => s.Name);
+        var timed = layer.Mode == RigLayerMode.Timed;
+        string Name(Guid id) => id == Guid.Empty ? FromNames[0] : names.GetValueOrDefault(id, "?");
+        string Time(RigTransition t) => timed ? $"{t.At:0.###} s  ·  " : "";
         TransitionNames = Stable(TransitionNames, layer.Transitions.Select((t, i) =>
             $"{i + 1}  ·  {Time(t)}{Name(t.From)} → {(t.To == Guid.Empty ? UiLanguage.Get("Animator.Exit") : Name(t.To))}").ToArray());
         // Avalonia clears each selection when its item source changes. Refresh sources before indices.
         EventRows = Stable(EventRows, layer.Transitions.Select(t => new RigListEntry("Transition",
             $"{Name(t.From)} → {(t.To == Guid.Empty ? UiLanguage.Get("Animator.Exit") : Name(t.To))}",
-            IsTimed ? $"{t.At:0.###} s" : string.Join(" ∧ ", t.Conditions.Select(c =>
+            timed ? $"{t.At:0.###} s" : string.Join(" ∧ ", t.Conditions.Select(c =>
                 Parameters.FirstOrDefault(p => p.Id == c.ParameterId)?.Name)))).ToArray());
         OnPropertyChanged(nameof(LayerRows));
         OnPropertyChanged(nameof(StateRows));
@@ -475,6 +509,7 @@ internal sealed partial class RigAnimatorViewModel
         OnPropertyChanged(nameof(ToNames));
         OnPropertyChanged(nameof(FromNames));
         OnPropertyChanged(nameof(MotionNames));
+        OnPropertyChanged(nameof(MaskNames));
         OnPropertyChanged(nameof(TransitionNames));
     }
 }

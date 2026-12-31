@@ -17,9 +17,14 @@ internal sealed partial class RigEditorViewModel
 
     private void SetTest(string key, PropertyValue value)
     {
-        if (!BoneEditable)
+        if (!BoneEditable || Frame?.Values.TryGetValue(key, out var current) == true && current == value)
         {
             return;
+        }
+        if (dragging is null)
+        {
+            testUndo.Push(test);
+            testRedo.Clear();
         }
         test = test.With(key, value);
         Update();

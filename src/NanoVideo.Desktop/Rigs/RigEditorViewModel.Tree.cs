@@ -101,21 +101,50 @@ internal sealed partial class RigEditorViewModel
         Update();
     }
 
+    private void RefreshBoneSelection()
+    {
+        var before = collapsed.Count;
+        if (before > 0)
+        {
+            collapsed.ExceptWith(Ancestors(Bone));
+        }
+        if (dragging is not null || !ReferenceEquals(Binding?.Asset, Draft) || Frame is not { } frame || before != collapsed.Count)
+        {
+            Update();
+            return;
+        }
+        // Selecting another bone does not change the evaluated pose, image list or hierarchy.
+        refreshing = true;
+        try
+        {
+            Keep(selectedBones, Bone.Id, Draft.Bones.Select(b => b.Id));
+            Status = frame.Unreachable.Length > 0 ? UiLanguage.Get("Rig.Unreachable") : "";
+            OnPropertyChanged(string.Empty);
+            OnPropertyChanged(nameof(SelectedParent));
+        }
+        finally
+        {
+            refreshing = false;
+        }
+        Redraw?.Invoke();
+    }
+
+    private static void Keep(HashSet<Guid> selection, Guid? primary, IEnumerable<Guid> available)
+    {
+        selection.IntersectWith(available);
+        if (primary is { } id && !selection.Contains(id))
+        {
+            selection.Clear();
+            selection.Add(id);
+        }
+    }
+
     private void RefreshTree()
     {
         var previous = refreshing;
         refreshing = true;
         try
         {
-            static void Keep(HashSet<Guid> selection, Guid? primary, IEnumerable<Guid> available)
-            {
-                selection.IntersectWith(available);
-                if (primary is { } id && !selection.Contains(id))
-                {
-                    selection.Clear();
-                    selection.Add(id);
-                }
-            }
             Keep(selectedBones, Bone.Id, Draft.Bones.Select(b => b.Id));
             Keep(selectedLayers, Slot?.Id, Draft.Slots.Select(s => s.Id));
 
@@ -161,7 +190,10 @@ internal sealed partial class RigEditorViewModel
         {
             refreshing = previous;
         }
-        Redraw?.Invoke();
+        if (!previous)
+        {
+            Redraw?.Invoke();
+        }
     }
 
     public void SelectNodes(bool layer, Guid[] ids)
@@ -173,6 +205,7 @@ internal sealed partial class RigEditorViewModel
         var selected = layer ? selectedLayers : selectedBones;
         selected.Clear();
         selected.UnionWith(ids);
+        var previous = (BoneIndex, SlotIndex);
         if (layer)
         {
             SlotIndex = Array.FindIndex(Draft.Slots, s => s.Id == ids[0]);
@@ -181,7 +214,10 @@ internal sealed partial class RigEditorViewModel
         {
             BoneIndex = Array.FindIndex(Draft.Bones, b => b.Id == ids[0]);
         }
-        Redraw?.Invoke();
+        if (previous == (BoneIndex, SlotIndex))
+        {
+            Redraw?.Invoke();
+        }
     }
 
     public void ToggleNode(RigEditorNode node, string action)

@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Threading;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Assets;
 using NanoVideo.Desktop.Rigs;
 using NanoVideo.Desktop.Startup;
 using NanoVideo.Desktop.Workbench;
@@ -63,18 +64,47 @@ internal sealed partial class StudioController
             key => RigResources.Write(new RigAnimator(key, role.Id, clip.Duration, [layer]))));
     }
 
+    private string RigEditorTitle(ProjectResource resource)
+    {
+        var key = resource.Extension == ".nvrig" ? "Rig.Title" :
+            RigResources.IsAnimator(resource) ? "RigAnimator.Title" : "Rig.Motion";
+        return $"{UiLanguage.Get(key)} · {AssetNames.Display(resource, host.Settings.ShowFileExtensions)}";
+    }
+
+    private void RefreshRigFileNames()
+    {
+        foreach (var (id, vm) in motionEditors)
+        {
+            vm.ShowFileExtensions = host.Settings.ShowFileExtensions;
+            RefreshTitle(id, MotionKey(id));
+        }
+        foreach (var (id, vm) in rigEditors)
+        {
+            vm.ShowFileExtensions = host.Settings.ShowFileExtensions;
+            RefreshTitle(id, RigKey(id));
+        }
+        void RefreshTitle(Guid id, string key)
+        {
+            if (Window.Workbench.Editors.TryGetValue(key, out var editor) &&
+                Document.Resources.FirstOrDefault(r => r.Id == id) is { } resource)
+            {
+                editor.Title = RigEditorTitle(resource);
+            }
+        }
+    }
+
     private void OpenRigAnimator(ProjectResource resource)
     {
         var id = resource.Id;
         var key = MotionKey(id);
-        var titleKey = RigResources.IsAnimator(resource) ? "RigAnimator.Title" : "Rig.Motion";
-        var title = $"{UiLanguage.Get(titleKey)} · {Path.GetFileNameWithoutExtension(resource.Name)}";
+        var title = RigEditorTitle(resource);
         var project = ProjectId;
         var owner = workspace;
         Window.Workbench.OpenEditor(key, title, () =>
         {
             var vm = new RigAnimatorViewModel(resource, () => Document, LoadRigImage, Save,
                 (command, asset) => _ = RunAsync(() => ResourceCommandAsync(command, asset)));
+            vm.ShowFileExtensions = host.Settings.ShowFileExtensions;
             vm.CreateMask = mask => CreateResource(UiLanguage.Get("Animator.Mask"), ".nvasset",
                 key => RigResources.Write(mask with { Id = key }));
             vm.SaveTogether = changes =>
@@ -88,7 +118,9 @@ internal sealed partial class StudioController
             RigAnimatorState.Restore(vm, owner.Recall(key, "closed:" + key));
             motionEditors.Add(id, vm);
             Changed += Refresh;
-            return new RigAnimatorWindow { DataContext = vm };
+            return vm.IsController
+                ? new RigAnimatorWindow(vm, (picker, mask) => RigDraftReference(vm, picker, mask))
+                : new RigActionView { DataContext = vm };
         }, () =>
         {
             if (!motionEditors.TryGetValue(id, out var vm) || !vm.Dirty)
@@ -141,6 +173,17 @@ internal sealed partial class StudioController
             }
             SaveResource(current);
         }
+    }
+
+    private AssetReferencePicker RigDraftReference(RigAnimatorViewModel vm, ComboBox picker, bool mask)
+    {
+        var target = new AssetReferenceField(vm.Draft.Id,
+            mask ? nameof(RigAnimationLayer.MaskId) : nameof(RigState.AnimationId),
+            [mask ? "DataAsset" : "RigAnimation"], null, mask);
+        return DraftReferencePicker(target, picker, mask ? "Animator.Mask" : "Rig.Motion",
+            () => !vm.IsDisposed && motionEditors.GetValueOrDefault(vm.Draft.Id) == vm,
+            index => vm.ReferenceChoices(mask).ElementAtOrDefault(index)?.Id,
+            mask ? null : id => _ = RunAsync(() => ResourceCommandAsync("EditMotion", id)));
     }
 
     private SKImage LoadRigImage(Guid imageId)

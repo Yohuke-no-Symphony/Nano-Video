@@ -8,11 +8,7 @@ internal sealed partial class RigParameterEditor : UserControl
     public RigParameterEditor()
     {
         InitializeComponent();
-        foreach (var editor in new[] { RigInputValue, RigInputTime, RigInputKey })
-        {
-            editor.DragStarted += () => BeginDrag?.Invoke();
-            editor.DragFinished += commit => EndDrag?.Invoke(commit);
-        }
+        RigEditorLayout.ConnectGestures(this, () => BeginDrag?.Invoke(), commit => EndDrag?.Invoke(commit));
         AttachedToVisualTree += (_, _) => UiLanguage.Changed += UpdateLabels;
         DetachedFromVisualTree += (_, _) => UiLanguage.Changed -= UpdateLabels;
     }

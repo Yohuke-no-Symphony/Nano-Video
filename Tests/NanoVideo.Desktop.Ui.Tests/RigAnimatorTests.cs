@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using NanoVideo.Application.Projects;
@@ -19,6 +20,108 @@ public sealed class RigAnimatorTests : IDisposable
 
     private McpStudioFixture Open() => new(existing: RigEditorFixture.Create(root.FullName));
 
+    [AvaloniaFact]
+    public async Task FileExtensionsApplyToExistingEditorsAndProjectRowsWithoutRenamingOrRebinding()
+    {
+        await using var app = Open();
+        var studio = app.Studio;
+        var rig = studio.Document.Resources.Single(r => r.Extension == ".nvrig");
+        await studio.ResourceCommandAsync("NewRigAnimator", rig.Id);
+        var vm = Assert.Single(studio.MotionEditors).Value;
+        var view = Show<RigAnimatorWindow>(studio, vm);
+        vm.SelectNode(0);
+        var field = Assert.IsType<AssetReferencePicker>(view.FindControl<InspectorRow>("MotionField")!.Editor);
+        var label = field.FindControl<TextBlock>("Caption")!;
+        var project = Assert.IsType<AssetTreeView>(studio.Window.Workbench.Tools.Single(t => t.Panel == WorkbenchPanel.Assets).Body.Content);
+        var motion = studio.Document.Resources.Single(RigResources.IsAnimation);
+        var row = project.Model.Find(motion.Id)!;
+        var tab = studio.Window.Workbench.Editors["motion:" + vm.Draft.Id.ToString("N")];
+        var draft = vm.Draft;
+        Assert.Equal(motion.Name, label.Text);
+        Assert.EndsWith(".nvcontroller", tab.Title);
+        var dialog = new PreferencesWindow(app.Host);
+        try
+        {
+            dialog.Show();
+            dialog.UpdateLayout();
+            var checkbox = dialog.FindControl<CheckBox>("ShowFileExtensions")!;
+            Assert.True(checkbox.IsChecked);
+            checkbox.IsChecked = false;
+            Assert.True(app.Host.Settings.ShowFileExtensions);
+            dialog.ApplyButton.RaiseEvent(new(Button.ClickEvent));
+            Dispatcher.UIThread.RunJobs();
+            studio.Window.UpdateLayout();
+            Assert.False(app.Host.Settings.ShowFileExtensions);
+            Assert.False(new StudioHost(app.Host.DirectoryPath).Settings.ShowFileExtensions);
+            Assert.Equal(Path.GetFileNameWithoutExtension(motion.Name), row.DisplayName);
+            Assert.Equal(row.DisplayName, label.Text);
+            Assert.Equal(Path.GetFileNameWithoutExtension(rig.Name), vm.RigName);
+            Assert.DoesNotContain(".nvcontroller", tab.Title);
+            Assert.True(row.MatchesName(motion.Name));
+            Assert.Equal(motion.Name, row.Name);
+            Assert.Equal(motion.Id, vm.State!.AnimationId);
+            Assert.Same(draft, vm.Draft);
+            app.Host.Configure(app.Host.Settings with { ShowFileExtensions = true });
+            Assert.Equal(motion.Name, label.Text);
+            Assert.Equal(motion.Name, row.DisplayName);
+            Assert.Equal(rig.Name, vm.RigName);
+        }
+        finally
+        {
+            dialog.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task OpenRigUpdatesPreviewAndImageLabelsWithoutReloadingThePose()
+    {
+        await using var app = Open();
+        var studio = app.Studio;
+        var rig = studio.Document.Resources.Single(r => r.Extension == ".nvrig");
+        await studio.ResourceCommandAsync("NewRigAnimator", rig.Id);
+        var motion = studio.Document.Resources.Single(RigResources.IsAnimation);
+        studio.OpenRig(rig);
+        var editor = studio.RigEditors[rig.Id];
+        editor.PreviewResource(motion, null, RigResources.Read<RigAnimation>(motion));
+        var frame = editor.Frame;
+        Assert.NotNull(frame);
+        Assert.Equal(motion.Name, editor.PreviewName);
+        Assert.Equal("Ribbon.png", Assert.Single(editor.ImageNames));
+
+        app.Host.Configure(app.Host.Settings with { ShowFileExtensions = false });
+        Assert.Equal(Path.GetFileNameWithoutExtension(motion.Name), editor.PreviewName);
+        Assert.Equal("Ribbon", Assert.Single(editor.ImageNames));
+        Assert.Equal(0, editor.ImageIndex);
+        Assert.Same(frame, editor.Frame);
+        Assert.False(editor.Dirty);
+
+        app.Host.Configure(app.Host.Settings with { ShowFileExtensions = true });
+        Assert.Equal(motion.Name, editor.PreviewName);
+        Assert.Equal("Ribbon.png", Assert.Single(editor.ImageNames));
+    }
+
+    [Fact]
+    public void FileLabelsKeepDotsAliasesFolderNamesAndHiddenFiles()
+    {
+        var graph = new AssetTreeRow(Guid.NewGuid(), "v1.1", null) { Graph = true };
+        Assert.Equal("v1.1.nvgraph", graph.DisplayName);
+        graph.ShowFileExtensions = false;
+        Assert.Equal("v1.1", graph.DisplayName);
+        Assert.Equal("hero.v2", AssetNames.Display("hero.v2.NVPOSE", ".nvpose", false));
+        Assert.Equal(".hidden", AssetNames.Display(".hidden", ".hidden", false));
+        var alias = new AssetTreeRow(Guid.NewGuid(), "art.png", null)
+        {
+            Asset = new(Guid.NewGuid(), AssetKind.Image, "Assets/a.png") { Alias = "art.png" },
+            ShowFileExtensions = false
+        };
+        Assert.Equal("art.png", alias.DisplayName);
+        var folder = new AssetTreeRow(Guid.NewGuid(), "Shots.mov", null)
+        {
+            Folder = new(Guid.NewGuid(), null, "Shots.mov"), ShowFileExtensions = false
+        };
+        Assert.Equal("Shots.mov", folder.DisplayName);
+    }
+
     [Fact]
     public void MotionFilesHaveDistinctProjectTypesAndShareTheDataAssetFilter()
     {
@@ -31,10 +134,10 @@ public sealed class RigAnimatorTests : IDisposable
         Assert.True(machine.Matches("DataAsset"));
     }
 
-    private static RigAnimatorWindow Show(StudioController studio, RigAnimatorViewModel model)
+    private static T Show<T>(StudioController studio, RigAnimatorViewModel model) where T : Control
     {
         var key = "motion:" + model.Draft.Id.ToString("N");
-        var view = Assert.IsType<RigAnimatorWindow>(studio.Window.Workbench.Editors[key].Body.Content);
+        var view = Assert.IsType<T>(studio.Window.Workbench.Editors[key].Body.Content);
         Dispatcher.UIThread.RunJobs();
         studio.Window.UpdateLayout();
         Assert.Same(model, view.DataContext);
@@ -59,12 +162,13 @@ public sealed class RigAnimatorTests : IDisposable
         Assert.Equal(ik.Target, controller.Frame!.Values[channel].Vector);
         await studio.ResourceCommandAsync("NewRigAnimation", rig.Id);
         var animation = studio.MotionEditors.Values.Single(vm => !vm.IsController);
-        var actionView = Show(studio, animation);
+        var actionView = Show<RigActionView>(studio, animation);
+        Assert.Empty(actionView.GetLogicalDescendants().OfType<RigStateGraph>());
         animation.SelectChannel(channel);
         Assert.True(animation.IsVector);
         animation.KeyX = ik.Target.X - 40;
         animation.KeyY = ik.Target.Y;
-        actionView.FindControl<RigActionView>("ActionPanel")!.FindControl<Button>("MotionSetKey")!.Command!.Execute(null);
+        actionView.FindControl<Button>("MotionSetKey")!.Command!.Execute(null);
         Assert.Equal(ik.Target.X - 40, animation.Frame!.Values[channel].X, 6);
         animation.PreviewTime = 1;
         animation.KeyX = ik.Target.X;
@@ -82,9 +186,15 @@ public sealed class RigAnimatorTests : IDisposable
         Assert.Equal(channel, Assert.Single(changed.Curves).Property);
 
         await studio.ResourceCommandAsync("Open", id);
-        var window = Show(studio, controller);
+        var window = Show<RigAnimatorWindow>(studio, controller);
+        Assert.Empty(window.GetLogicalDescendants().OfType<RigActionView>());
+        Assert.Empty(window.GetLogicalDescendants().OfType<RigBlendCanvas>());
         Assert.Equal(2, controller.MotionNames.Length);
-        window.FindControl<Button>("AddMotionState")!.Command!.Execute(null);
+        var add = window.FindControl<Button>("AddMotionState")!;
+        var menu = Assert.IsType<MenuFlyout>(add.Flyout);
+        menu.ShowAt(add);
+        Assert.Single(menu.Items.OfType<MenuItem>(), i => i.Name == "RigAnimator.AddState").Command!.Execute(null);
+        menu.Hide();
         Assert.Equal(1, controller.StateIndex);
         Dispatcher.UIThread.RunJobs();
         Assert.Equal(1, controller.StateIndex);
@@ -102,13 +212,16 @@ public sealed class RigAnimatorTests : IDisposable
         controller.Loop = true;
         controller.PreviewTime = .25;
         window.FindControl<Button>("AddMotionTransition")!.Command!.Execute(null);
-        window.FindControl<ComboBox>("MotionFrom")!.SelectedIndex = 1;
+        Assert.True(controller.IsEdge);
+        var transition = window.FindControl<DeferredPanel>("TransitionPanel")!;
+        ComboBox Endpoint(string name) => Assert.Single(transition.GetLogicalDescendants().OfType<ComboBox>(), box => box.Name == name);
+        Endpoint("MotionFrom").SelectedIndex = 1;
         Assert.Equal(1, controller.FromIndex);
-        Assert.Equal(1, window.FindControl<ComboBox>("MotionTo")!.SelectedIndex);
+        Assert.Equal(1, Endpoint("MotionTo").SelectedIndex);
         controller.Fade = .5;
         window.FindControl<ScalarEditor>("MotionTime")!.Value = .5;
         Assert.Equal(.5, controller.PreviewTime);
-        Assert.Contains("Reach", controller.ActiveStates);
+        Assert.Contains(controller.Layer!.States.Single(s => s.Name == "Reach").Id, controller.Live!.Path);
         Assert.Equal(ik.Target.X - 15, controller.Frame!.Values[channel].X, 6);
         controller.Weight = .5;
         Assert.Equal(ik.Target.X - 7.5, controller.Frame!.Values[channel].X, 6);
@@ -153,10 +266,12 @@ public sealed class RigAnimatorTests : IDisposable
         await app.Host.Tasks.DrainAsync(TestContext.Current.CancellationToken);
         Dispatcher.UIThread.RunJobs();
         studio.Window.UpdateLayout();
-        var inspector = Assert.IsType<RigInspectorViewModel>(
-            Assert.Single(studio.Window.GetVisualDescendants().OfType<RigInspector>()).DataContext);
-        Assert.EndsWith(".nvcontroller", inspector.MotionNames[inspector.MotionIndex]);
-        Assert.True(inspector.CanEditMotion);
+        var inspector = Assert.Single(studio.Window.GetVisualDescendants().OfType<RigInspector>());
+        var motionField = inspector.GetVisualDescendants().OfType<AssetReferencePicker>().Single(r => r.Picker.Name == "RigMotion");
+        Assert.EndsWith(".nvcontroller", motionField.Picker.SelectedItem!.ToString());
+        var field = Assert.IsType<AssetReferenceField>(motionField.Tag);
+        Assert.Equal(id, field.AssetId);
+        Assert.Equal(["RigAnimation", "RigAnimator"], field.AcceptedTypes);
     }
 
     [AvaloniaFact]
@@ -246,7 +361,7 @@ public sealed class RigAnimatorTests : IDisposable
         var studio = app.Studio;
         await studio.ResourceCommandAsync("Open", animator.Id);
         var vm = studio.MotionEditors[animator.Id];
-        var view = Show(studio, vm);
+        var view = Show<RigAnimatorWindow>(studio, vm);
         Assert.Equal(duration, vm.Duration);
         Assert.Equal(layer.Weight, vm.Weight);
         Assert.Equal(first.Offset.TotalSeconds, vm.Offset);
@@ -279,7 +394,7 @@ public sealed class RigAnimatorTests : IDisposable
         Assert.True(studio.Window.Workbench.CloseEditor(key));
         await studio.ResourceCommandAsync("EditMotion", clip.Id);
         var motion = studio.MotionEditors[clip.Id];
-        Show(studio, motion);
+        Show<RigActionView>(studio, motion);
         Assert.Equal(duration, motion.Duration);
         Assert.False(motion.Dirty);
     }
@@ -294,10 +409,13 @@ public sealed class RigAnimatorTests : IDisposable
         var animationId = controller.State!.AnimationId;
         await studio.ResourceCommandAsync("Open", animationId);
         var rig = Assert.Single(studio.RigEditors).Value;
+        var rigBinding = Assert.IsType<RigBinding>(rig.Binding);
+        var controllerBinding = Assert.IsType<RigBinding>(controller.Binding);
         rig.PreviewTime = .5;
         controller.PreviewTime = .5;
         await studio.ResourceCommandAsync("EditMotion", animationId);
         var action = studio.MotionEditors[animationId];
+        var actionBinding = Assert.IsType<RigBinding>(action.Binding);
         var property = RigChannels.Rotation(rig.Bone.Id);
         action.SelectChannel(property);
         action.KeyX = 45;
@@ -305,6 +423,9 @@ public sealed class RigAnimatorTests : IDisposable
         Assert.Equal(0, controller.Frame!.Values[property].Scalar);
         Assert.Equal(0, rig.Frame!.Values[property].Scalar);
         action.Save();
+        Assert.Same(rigBinding, rig.Binding);
+        Assert.Same(actionBinding, action.Binding);
+        Assert.Same(controllerBinding, controller.Binding);
         Assert.Equal(45, controller.Frame!.Values[property].Scalar);
         Assert.Equal(45, rig.Frame!.Values[property].Scalar);
         Assert.Equal(.5, rig.PreviewTime);
@@ -316,6 +437,16 @@ public sealed class RigAnimatorTests : IDisposable
         }
         Assert.Same(cached, controller.Binding);
         Assert.False(rig.Dirty);
+        var replacement = rig.Draft with { Width = rig.Draft.Width + 1 };
+        studio.Edit(studio.Document with
+        {
+            Resources = studio.Document.Resources.Select(r => r.Id == replacement.Id
+                ? r with { Source = JsonSerializer.Serialize(replacement) } : r).ToArray()
+        });
+        foreach (var binding in new[] { rig.Binding, controller.Binding, action.Binding })
+        {
+            Assert.Equal(replacement.Width, Assert.IsType<RigBinding>(binding).Asset.Width);
+        }
     }
 
     [AvaloniaFact]

@@ -138,19 +138,19 @@
             <ComboBox Grid.Row="1" Grid.Column="2" ItemsSource="{Binding Pitches}" SelectedIndex="{Binding PitchIndex, Mode=TwoWay}"/>
           </Grid>
           <Grid IsVisible="{Binding Manual}" ColumnDefinitions="Auto,*" ColumnSpacing="8">
-            <TextBlock Classes="label" Text="{DynamicResource NV.MusicSourceDuration}"/>
-            <wb:TimeEditor Grid.Column="1" FrameRate="{Binding FrameRate}" Time="{Binding LengthSeconds}" Minimum="0"/>
+            <wb:NumericDragLabel Classes="label" Padding="0" Text="{DynamicResource NV.MusicSourceDuration}" Editor="{Binding #LengthField}"/>
+            <wb:TimeEditor x:Name="LengthField" Grid.Column="1" FrameRate="{Binding FrameRate}" Time="{Binding LengthSeconds}" Minimum="0"/>
           </Grid>
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Bottom">
-            <TextBlock Classes="label" Text="{DynamicResource NV.MusicPulseMs}"/>
-            <wb:TimeEditor Width="154" FrameRate="{Binding FrameRate}" Time="{Binding PulseSeconds}" Minimum="0" Step=".001"/>
+            <wb:NumericDragLabel Classes="label" Padding="0" Text="{DynamicResource NV.MusicPulseMs}" Editor="{Binding #PulseField}"/>
+            <wb:TimeEditor x:Name="PulseField" Width="154" FrameRate="{Binding FrameRate}" Time="{Binding PulseSeconds}" Minimum="0" Step=".001"/>
           </StackPanel>
         </Grid>
         <Grid Grid.Row="3" ColumnDefinitions="Auto,*,Auto,*,Auto,Auto,Auto" ColumnSpacing="7">
           <TextBlock Text="{DynamicResource NV.PortBpm}" Classes="label"/>
           <NumericUpDown x:Name="TempoInput" Grid.Column="1" Value="{Binding Bpm, Mode=TwoWay}" Minimum="0"/>
-          <TextBlock Grid.Column="2" Text="{DynamicResource NV.MusicFirst}" Classes="label"/>
-          <wb:TimeEditor Grid.Column="3" FrameRate="{Binding FrameRate}" Time="{Binding FirstSeconds}" Minimum="0" Step="0.001"/>
+          <wb:NumericDragLabel Grid.Column="2" Padding="0" Text="{DynamicResource NV.MusicFirst}" Classes="label" Editor="{Binding #FirstField}"/>
+          <wb:TimeEditor x:Name="FirstField" Grid.Column="3" FrameRate="{Binding FrameRate}" Time="{Binding FirstSeconds}" Minimum="0" Step="0.001"/>
           <Button Grid.Column="4" Content="{DynamicResource NV.MusicGenerate}" Command="{Binding GenerateCommand}" IsEnabled="{Binding CanEdit}"/>
           <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="3" IsEnabled="{Binding CanScale}">
             <Button x:Name="HalfTempo" Content="×½" Command="{Binding HalfCommand}" ToolTip.Tip="{DynamicResource NV.MusicHalf}"/>

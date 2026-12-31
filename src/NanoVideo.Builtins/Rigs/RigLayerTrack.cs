@@ -149,7 +149,8 @@ internal sealed class RigLayerTrack
                 var depth = pass == 0 ? index : last - index - 1;
                 var active = sample.Path[depth];
                 var edges = depth == 0 ? layer.Transitions : sample.Path[depth - 1].SubMachine!.Transitions;
-                foreach (var edge in edges)
+                var candidates = Conditional ? edges.AsSpan() : AtTime(edges, clock);
+                foreach (var edge in candidates)
                 {
                     if (edge.From != (pass == 0 ? Guid.Empty : active.Id) ||
                         edge.SourceStateId is { } source && !sample.Path.Any(p => p.Id == source))
@@ -158,11 +159,7 @@ internal sealed class RigLayerTrack
                     }
                     if (!Conditional)
                     {
-                        if (edge.At == clock)
-                        {
-                            return (edge, depth);
-                        }
-                        continue;
+                        return (edge, depth);
                     }
                     if (active.SubMachine is not null && pass == 1 && edge.SourceStateId is null &&
                         sample.ExitDepth != depth + 1 && edge.Conditions.Length == 0 && edge.ExitTime is null)
@@ -192,6 +189,31 @@ internal sealed class RigLayerTrack
             }
         }
         return null;
+    }
+
+    private static ReadOnlySpan<RigTransition> AtTime(RigTransition[] edges, VideoTime clock)
+    {
+        // RigValidation requires strictly increasing times within each timed state machine.
+        var low = 0;
+        var high = edges.Length;
+        while (low < high)
+        {
+            var middle = low + (high - low) / 2;
+            var at = edges[middle].At;
+            if (at == clock)
+            {
+                return edges.AsSpan(middle, 1);
+            }
+            if (at < clock)
+            {
+                low = middle + 1;
+            }
+            else
+            {
+                high = middle;
+            }
+        }
+        return [];
     }
 
     private static bool Match(RigCondition condition, double value) => condition.Comparison switch

@@ -10,6 +10,7 @@ internal sealed partial class WorkbenchController
     private WorkbenchLayout? requestedLayout;
 
     internal IReadOnlyDictionary<string, WorkbenchTool> Editors => editors;
+    internal event Action<WorkbenchTool>? EditorOpened;
     internal IEnumerable<string> SavedEditors => requestedLayout?.EditorIds ?? [];
 
     internal void SetEditorLayout(WorkbenchLayout? layout) => requestedLayout = layout;
@@ -35,6 +36,7 @@ internal sealed partial class WorkbenchController
                     WorkbenchMenu.Item("Close", UiLanguage.Get("Close"), () => CloseEditor(id))
                 }
             };
+            EditorOpened?.Invoke(tool);
             AttachEditor(tool);
         }
         this.factory.SetActiveDockable(tool);

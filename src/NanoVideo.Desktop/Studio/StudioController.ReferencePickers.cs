@@ -181,7 +181,12 @@ internal sealed partial class StudioController
             }
             else if (assets.Model.Find(id) is { Missing: false } row)
             {
-                if (row.Timeline && target.Field == nameof(ClipComponentStack.Content) &&
+                if (row.Type is "RigAnimation" or "RigAnimator")
+                {
+                    // Opening a .nvanim in the project browser previews it on the rig instead.
+                    _ = RunAsync(() => ResourceCommandAsync("EditMotion", id));
+                }
+                else if (row.Timeline && target.Field == nameof(ClipComponentStack.Content) &&
                     Document.Sequence.Tracks.Any(track => track.Clips.Any(clip =>
                         clip.Id == target.ObjectId && clip.CompositionId == id)))
                 {
@@ -235,6 +240,7 @@ internal sealed partial class StudioController
         }
         var large = thumbnail && !target.AllowsTimeline &&
             target.AcceptedTypes.Any(typeName => typeName is "Material" or "Image" or "Video");
+        control.TrackFileNames(assets.Model);
         control.EnablePreview(compact: !large, thumbnail: thumbnail);
         if (target.AssetId is { } value && assets.Model.Find(value) is { } current)
         {
@@ -243,6 +249,77 @@ internal sealed partial class StudioController
             control.ContextMenu.Items.Add(WorkbenchMenu.Item("Reveal", UiLanguage.Get("InspectorLocate"), () => LocateAsset(value)));
         }
         return control;
+    }
+
+    // Editor drafts own their selection and undo stack. Resolve IDs from the current list after each draft change.
+    private AssetReferencePicker DraftReferencePicker(AssetReferenceField target, ComboBox picker, string title,
+        Func<bool> active, Func<int, Guid?> choice, Action<Guid>? open)
+    {
+        var project = ProjectId;
+        var offset = target.CanClear ? 1 : 0;
+        bool Current() => project == ProjectId && active() && picker.IsAttachedToVisualTree();
+        Guid? Selected() => picker.SelectedIndex < offset ? null : choice(picker.SelectedIndex - offset);
+        AssetChoice Describe(int index, string label)
+        {
+            if (target.CanClear && index == 0)
+            {
+                return DescribeChoice(target, index, null, label, false);
+            }
+            return index >= offset && choice(index - offset) is { } id
+                ? DescribeChoice(target, index, id, assets.Model.Find(id)?.Name ?? label, false)
+                : new(index, null, label, "", "Warning", false, UiLanguage.Get("Missing"));
+        }
+        int IndexOf(Guid id)
+        {
+            for (var index = offset; index < picker.ItemCount; index++)
+            {
+                if (choice(index - offset) == id)
+                {
+                    return index;
+                }
+            }
+            return -1;
+        }
+        string? Reject(AssetTreeRow row)
+        {
+            if (!Current() || assets.Model.Find(row.Id) != row || row.Missing)
+            {
+                return UiLanguage.Get("InspectorReferenceGone");
+            }
+            return IndexOf(row.Id) < 0 ? UiLanguage.Get("PickerIncompatible") : null;
+        }
+        bool Assign(AssetTreeRow row)
+        {
+            var index = IndexOf(row.Id);
+            if (index < 0)
+            {
+                return false;
+            }
+            picker.SelectedIndex = index;
+            return Selected() == row.Id;
+        }
+        void Ping()
+        {
+            if (Current() && Selected() is { } id)
+            {
+                TryPingAsset(id);
+            }
+        }
+        var field = new AssetReferencePicker(picker, UiLanguage.Resource(title), Current, Describe,
+            target.AcceptedTypes, Reject, Assign, Ping);
+        field.TrackFileNames(assets.Model);
+        field.EnablePreview(compact: true, thumbnail: target.AcceptedTypes.Contains("Image"));
+        if (open is not null)
+        {
+            field.OpenRequested += () =>
+            {
+                if (Current() && Selected() is { } id)
+                {
+                    open(id);
+                }
+            };
+        }
+        return field;
     }
 
     private void PingTimelineObject(Guid id, bool select = false)

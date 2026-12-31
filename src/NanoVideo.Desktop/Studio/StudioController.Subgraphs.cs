@@ -5,7 +5,6 @@ using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Workbench;
 using NanoVideo.Graph;
-using NanoVideo.Timeline;
 using static NanoVideo.Desktop.Studio.StudioUi;
 
 namespace NanoVideo.Desktop.Studio;
@@ -18,11 +17,16 @@ internal sealed partial class StudioController
     private Guid? standalone;
     private Guid[] instancePath = [];
     private Guid? currentGraphId;
+    private (GraphAsset[] Definitions, Guid Timeline, Guid? Root, Guid[] Path, NodeGraph Graph)? navigation;
     private static readonly GraphAsset emptyGraph = new(Guid.Empty, "", new([], []));
     private GraphAsset? CurrentDefinition => Definition(currentGraphId);
     internal NodeGraph CurrentGraph => GraphData;
     private GraphAsset GraphRoot => Definition(standalone) ?? emptyGraph;
     private bool IsPreset => CurrentDefinition is { } asset && GraphPresets.NameId(asset) is not null;
+
+    // Graph edits replace the definitions array. Timeline clip edits keep it and the current instance path.
+    private NodeGraph? NavigatedGraph => navigation is { } state && state.Definitions == Document.Graphs &&
+        state.Timeline == navigationTimeline && state.Root == standalone && state.Path == instancePath ? state.Graph : null;
 
     private GraphAsset? Definition(Guid? id) => id is null ? null :
         Document.Graphs.FirstOrDefault(asset => asset.Id == id) ?? GraphPresets.All.FirstOrDefault(asset => asset.Id == id);
@@ -34,6 +38,7 @@ internal sealed partial class StudioController
     {
         Opened += () =>
         {
+            navigation = null;
             standalone = currentGraphId = null;
             instancePath = [];
             graphViews.Clear();
@@ -93,15 +98,12 @@ internal sealed partial class StudioController
         return true;
     }
 
-    private void RefreshNavigation()
+    private NodeGraph RefreshNavigation()
     {
-        if (Definition(standalone) is null)
-        {
-            standalone = null;
-        }
-        var root = GraphRoot;
+        var current = Definition(standalone);
+        standalone = current?.Id;
+        var root = current ?? emptyGraph;
         var graph = root.Graph;
-        currentGraphId = standalone;
         HashSet<Guid> seen = [];
         if (standalone.HasValue)
         {
@@ -115,17 +117,22 @@ internal sealed partial class StudioController
                 instancePath = instancePath[..i];
                 break;
             }
-            currentGraphId = child.Id;
+            current = child;
             graph = child.Graph;
         }
+        currentGraphId = current?.Id;
+        var preset = current is not null && GraphPresets.NameId(current) is not null;
         editor.Navigator.Update(root, Document.Graphs, standalone.HasValue, instancePath);
-        editor.IsEnabled = currentGraphId.HasValue && !IsPreset;
-        editor.SetMode(CurrentDefinition?.Kind ?? GraphKind.Subgraph);
+        editor.IsEnabled = current is not null && !preset;
+        editor.SetMode(current?.Kind ?? GraphKind.Subgraph);
         editor.Canvas.EditingChild = true;
-        editor.Canvas.Graphs = CurrentDefinition is { } owner && !IsPreset
+        editor.Canvas.Graphs = current is { } owner && !preset
             ? Document.Graphs.Where(asset => !seen.Contains(asset.Id) &&
                 Subgraphs.CanReference(owner, asset, Document.Graphs)).ToArray()
             : [];
+        var resolved = Subgraphs.Refresh(graph, Document.Graphs);
+        navigation = (Document.Graphs, navigationTimeline, standalone, instancePath, resolved);
+        return preset ? GraphPresets.Localize(current!).Graph : resolved;
     }
 
     internal void OpenGraphFile(Guid id) => OpenGraphFile(id, fromTimeline: false);
@@ -233,8 +240,13 @@ internal sealed partial class StudioController
         }
         var title = extract ? UiLanguage.Get("GraphExtractTitle") : UiLanguage.Format("GraphNewTitle", label);
         var dialog = new NameDialog(title, $"{label} {index}", 360, intro: UiLanguage.Resource("GraphFileName"));
+        var document = Document;
         if (await dialog.ShowDialog<bool>(Window))
         {
+            if (componentId.HasValue && (Closing || Operations.IsEditingRestricted || !ReferenceEquals(document, Document)))
+            {
+                return;
+            }
             if (extract)
             {
                 ExtractSubgraph(dialog.Model.Text ?? "");
@@ -245,7 +257,7 @@ internal sealed partial class StudioController
                 if (componentId.HasValue)
                 {
                     var next = ScriptAssets.Normalize(Document with { Graphs = [.. Document.Graphs, graph] });
-                    Edit(next with { Sequence = ClipComponents.BindGraph(next.Sequence, componentId.Value, graph) });
+                    Edit(SetReference(next, componentId.Value, nameof(EffectInstance.GraphId), graph.Id));
                     OpenGraphFile(graph.Id);
                 }
                 else

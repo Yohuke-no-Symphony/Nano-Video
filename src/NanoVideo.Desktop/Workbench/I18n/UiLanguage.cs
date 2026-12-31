@@ -66,21 +66,32 @@ internal static class UiLanguage
     {
         if (Avalonia.Application.Current is { } app)
         {
+            // A live dictionary invalidates every open view on each write. Publish the pack in one replacement.
+            var strings = new ResourceDictionary { ["NV.CurrentLanguage"] = Current };
             foreach (var key in Packs[1].Strings.Keys)
             {
-                app.Resources["NV." + key] = Get(key);
+                strings["NV." + key] = Get(key);
                 if (key.StartsWith("ToolChromeControl", StringComparison.Ordinal))
                 {
-                    app.Resources[key] = Get(key);
-                    app.Resources[key.Replace("ToolChromeControl", "ToolTabStripItem")] = Get(key);
-                    app.Resources[key.Replace("ToolChromeControl", "ToolPinItemControl")] = Get(key);
+                    strings[key] = Get(key);
+                    strings[key.Replace("ToolChromeControl", "ToolTabStripItem")] = Get(key);
+                    strings[key.Replace("ToolChromeControl", "ToolPinItemControl")] = Get(key);
                 }
                 else if (key.EndsWith("String", StringComparison.Ordinal) || key.StartsWith("StringText", StringComparison.Ordinal))
                 {
-                    app.Resources[key] = Get(key);
+                    strings[key] = Get(key);
                 }
             }
-            app.Resources["NV.CurrentLanguage"] = Current;
+            var merged = app.Resources.MergedDictionaries;
+            var previous = merged.OfType<ResourceDictionary>().FirstOrDefault(item => item.ContainsKey("NV.CurrentLanguage"));
+            if (previous is null)
+            {
+                merged.Add(strings);
+            }
+            else
+            {
+                merged[merged.IndexOf(previous)] = strings;
+            }
         }
     }
 }

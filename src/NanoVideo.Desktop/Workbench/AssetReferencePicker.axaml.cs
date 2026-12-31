@@ -5,6 +5,7 @@ using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
+using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using NanoVideo.Desktop.Assets;
 using NanoVideo.Desktop.Timeline;
@@ -77,6 +78,25 @@ internal sealed partial class AssetReferencePicker : UserControl
     internal string LabelAt(int index) => index < 0 ? Picker.PlaceholderText ?? "" :
         (Picker.Items[index] is ComboBoxItem item ? item.Content : Picker.Items[index])?.ToString() ?? "";
 
+    internal void TrackFileNames(AssetTreeViewModel assets)
+    {
+        var displayed = assets.ShowFileExtensions;
+        void UpdateCaption()
+        {
+            if (displayed != assets.ShowFileExtensions)
+            {
+                displayed = assets.ShowFileExtensions;
+                Refresh();
+            }
+        }
+        AttachedToVisualTree += (_, _) =>
+        {
+            assets.FileNamesChanged += UpdateCaption;
+            UpdateCaption();
+        };
+        DetachedFromVisualTree += (_, _) => assets.FileNamesChanged -= UpdateCaption;
+    }
+
     private void Refresh()
     {
         var index = Picker.SelectedIndex;
@@ -107,7 +127,10 @@ internal sealed partial class AssetReferencePicker : UserControl
         Preview.IsVisible = true;
         Preview.Width = compact ? 16 : 40;
         Preview.Height = compact ? 18 : 34;
-        Preview.Background = compact ? null : Brush.Parse("#141719");
+        if (!compact)
+        {
+            Preview.Bind(Border.BackgroundProperty, new DynamicResourceExtension("WorkbenchBackground"));
+        }
         AssetIcon.Width = AssetIcon.Height = compact ? 15 : 20;
         AssetPreviewField.Padding = new(4, 3, 8, 3);
         FieldContent.ColumnSpacing = compact ? 5 : 8;
@@ -168,7 +191,8 @@ internal sealed partial class AssetReferencePicker : UserControl
         if (!dropping)
         {
             Hint.Text = error ?? action.ToString();
-            AssetDropHint.BorderBrush = Hint.Foreground = Brush.Parse(error is null ? "#73D8C1" : "#F39D86");
+            var palette = new WorkbenchPalette(this);
+            AssetDropHint.BorderBrush = Hint.Foreground = error is null ? palette.Accent : palette.Brush("Warning", Brushes.OrangeRed);
         }
         if (error is null && (!dropping || timeline is not null || assign(rows[0])))
         {

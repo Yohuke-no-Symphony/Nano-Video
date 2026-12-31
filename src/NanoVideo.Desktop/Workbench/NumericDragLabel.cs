@@ -11,15 +11,26 @@ internal sealed class NumericDragLabel : TextBlock
 {
     public static readonly StyledProperty<TextBox> InputProperty =
         AvaloniaProperty.Register<NumericDragLabel, TextBox>(nameof(Input));
+    public static readonly StyledProperty<ScalarEditor?> EditorProperty =
+        AvaloniaProperty.Register<NumericDragLabel, ScalarEditor?>(nameof(Editor));
+
+    public ScalarEditor? Editor
+    {
+        get => GetValue(EditorProperty);
+        set => SetValue(EditorProperty, value);
+    }
+
+    private NumericDragLabel Gesture => Editor?.Drag ?? this;
 
     public TextBox Input
     {
-        get => GetValue(InputProperty);
+        get => Editor?.Drag.Input ?? GetValue(InputProperty);
         set => SetValue(InputProperty, value);
     }
 
     internal double Step { get; set; }
     private IPointer? pointer;
+    private Control? owner;
     private TopLevel? root;
     private string? original;
     private double initial;
@@ -64,8 +75,13 @@ internal sealed class NumericDragLabel : TextBlock
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
-        if (pointer is not null || !Input.IsEffectivelyEnabled || Input.IsReadOnly ||
-            !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        Gesture.Begin(this, e);
+    }
+
+    internal void Begin(Control target, PointerEventArgs e, double? start = null)
+    {
+        if (pointer is not null || Input is not { IsEffectivelyEnabled: true, IsEffectivelyVisible: true, IsReadOnly: false } ||
+            e is PointerPressedEventArgs && !e.GetCurrentPoint(target).Properties.IsLeftButtonPressed)
         {
             return;
         }
@@ -87,19 +103,25 @@ internal sealed class NumericDragLabel : TextBlock
         {
             return;
         }
-        root = TopLevel.GetTopLevel(this);
+        root = TopLevel.GetTopLevel(target);
         current = initial;
-        origin = e.GetPosition(root).X;
+        origin = start ?? e.GetPosition(root).X;
+        owner = target;
         pointer = e.Pointer;
         e.Handled = true;
-        e.Pointer.Capture(this);
-        Focus();
+        e.Pointer.Capture(target);
+        target.Focus();
         Started?.Invoke();
     }
 
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
+        Gesture.Move(e);
+    }
+
+    internal void Move(PointerEventArgs e)
+    {
         if (e.Pointer != pointer)
         {
             return;
@@ -123,6 +145,11 @@ internal sealed class NumericDragLabel : TextBlock
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
+        Gesture.Release(e);
+    }
+
+    internal void Release(PointerReleasedEventArgs e)
+    {
         if (pointer == e.Pointer)
         {
             Finish(true);
@@ -132,9 +159,9 @@ internal sealed class NumericDragLabel : TextBlock
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
-        if (e.Key == Key.Escape && pointer is not null)
+        if (e.Key == Key.Escape && Gesture.pointer is not null)
         {
-            Finish(false);
+            Gesture.CancelDrag();
             e.Handled = true;
         }
         base.OnKeyDown(e);
@@ -142,26 +169,39 @@ internal sealed class NumericDragLabel : TextBlock
 
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
-        Finish(false);
+        Gesture.CancelDrag();
         base.OnPointerCaptureLost(e);
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
-        Finish(false);
+        Gesture.CancelDrag();
         base.OnDetachedFromVisualTree(e);
     }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property == DataContextProperty || change.Property == IsVisibleProperty && !IsVisible ||
+        if (change.Property == EditorProperty)
+        {
+            if (change.OldValue is ScalarEditor previous)
+            {
+                previous.Drag.CancelDrag();
+                previous.DragCaption = null;
+            }
+            if (Editor is { } editor)
+            {
+                editor.DragCaption = this;
+            }
+        }
+        else if (change.Property == DataContextProperty || change.Property == IsVisibleProperty && !IsVisible ||
             change.Property == IsEnabledProperty && !IsEnabled)
         {
-            Finish(false);
+            Gesture.CancelDrag();
         }
     }
 
+    internal bool IsDragging => pointer is not null;
     internal void CancelDrag() => Finish(false);
 
     private void SetDraft(string? text)
@@ -184,7 +224,9 @@ internal sealed class NumericDragLabel : TextBlock
         }
         pointer = null;
         root = null;
-        if (active.Captured == this)
+        var captured = owner;
+        owner = null;
+        if (ReferenceEquals(active.Captured, captured))
         {
             active.Capture(null);
         }

@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.VisualTree;
 using NanoVideo.Application.Projects;
@@ -117,13 +116,6 @@ internal sealed partial class StudioController
         {
             return false;
         }
-        if (row.Origin is not null)
-        {
-            var extract = Button(UiLanguage.Resource("DataAsset.Extract"), () => _ = RunAsync(() =>
-                ExtractDataAssetAsync(file, row)));
-            AutomationProperties.SetAutomationId(extract, "DataAssetExtract");
-            properties.Children.Add(extract);
-        }
         if (row.Extension != ".nvasset")
         {
             return false;
@@ -173,9 +165,10 @@ internal sealed partial class StudioController
         return DataAssetDocument.Parse(text) ?? throw new InvalidDataException(UiLanguage.Get("ScriptExtension.AssetInvalid"));
     }
 
-    private async Task ExtractDataAssetAsync(ProjectFile file, AssetTreeRow row)
+    private async Task ExtractDataAssetAsync(AssetTreeRow row)
     {
-        if (file != File || row.Origin is null)
+        if (File is not { } file || Closing || Operations.IsEditingRestricted || row.Origin is null || row.Missing ||
+            assets.Model.DetailRow != row || assets.Model.Find(row.Id) != row)
         {
             return;
         }

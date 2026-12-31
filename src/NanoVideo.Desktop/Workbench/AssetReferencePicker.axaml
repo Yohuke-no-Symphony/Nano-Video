@@ -26,7 +26,7 @@
       <PathIcon Width="14" Height="14" Data="M 7,0 A 7,7 0 1 0 7,14 A 7,7 0 1 0 7,0 M 7,1.6 A 5.4,5.4 0 1 0 7,12.4 A 5.4,5.4 0 1 0 7,1.6 M 7,5 A 2,2 0 1 0 7,9 A 2,2 0 1 0 7,5"/>
     </Button>
     <Border x:Name="AssetDropHint" Grid.ColumnSpan="2" IsVisible="False" IsHitTestVisible="False" Padding="6,2"
-            BorderThickness="1" CornerRadius="4" Background="#182426">
+            BorderThickness="1" CornerRadius="4" Background="{DynamicResource WorkbenchSurface}">
       <TextBlock x:Name="Hint" FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
     </Border>
   </Grid>

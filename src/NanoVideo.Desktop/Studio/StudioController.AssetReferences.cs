@@ -71,6 +71,10 @@ internal sealed partial class StudioController
         "TextStyle" => ".nvstyle",
         "Material" => ".nvmat",
         "Timeline" => ".nvtimeline",
+        "Rig" => ".nvrig",
+        "RigPose" => ".nvpose",
+        "RigAnimation" => ".nvanim",
+        "RigAnimator" => ".nvcontroller",
         "Graph" => ".nvgraph",
         "Shader" => "HLSL",
         "Script" => "C#",
@@ -109,7 +113,11 @@ internal sealed partial class StudioController
             ProjectAssetType.Resource => "File",
             _ => item.Type.ToString()
         };
-        if (!field.AcceptedTypes.Contains(type) && (item.DataType is null || !field.AcceptedTypes.Contains(item.DataType)))
+        // Rig files are catalogued as Resource or DataAsset but have distinct picker types.
+        var resourceType = item.Type is ProjectAssetType.Resource or ProjectAssetType.DataAsset && item.Path is { } resourcePath
+            ? AssetTreeRow.ResourceType(Path.GetExtension(resourcePath).ToLowerInvariant()) : null;
+        if (!field.AcceptedTypes.Contains(type) && (item.DataType is null || !field.AcceptedTypes.Contains(item.DataType)) &&
+            (resourceType is null || !field.AcceptedTypes.Contains(resourceType)))
         {
             return WrongAsset(field.AcceptedTypes).Message;
         }

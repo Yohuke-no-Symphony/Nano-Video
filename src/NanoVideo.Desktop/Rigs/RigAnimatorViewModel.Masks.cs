@@ -11,6 +11,10 @@ internal sealed partial class RigAnimatorViewModel
     private int maskRow;
     private (Guid Id, string? Channel, string Name)[] rows = [];
     private Dictionary<string, double> resolved = [];
+    private RigAsset? maskAsset;
+    private RigMask? displayedMask;
+    private string? maskLanguage;
+    private string[]? maskLabels;
 
     internal Func<RigMask, ProjectResource>? CreateMask { get; set; }
     internal Action<ProjectResource[]>? SaveTogether { get; set; }
@@ -27,16 +31,27 @@ internal sealed partial class RigAnimatorViewModel
         }
     }
 
-    public string[] MaskNames => [UiLanguage.Get("Animator.None"), .. masks.Select(r => r.Name)];
-    public string[] MaskRows => rows.Select(r => $"{WeightOf(r):P0}  {r.Name}").ToArray();
+    // The draft's filtered resource lists can change while an editor remains open.
+    internal IReadOnlyList<ProjectResource> ReferenceChoices(bool mask) => mask ? masks : available;
+
+    public string[] MaskNames { get; private set; } = [];
+    public string[] MaskRows => maskLabels ??= rows.Select(r => $"{WeightOf(r):P0}  {r.Name}").ToArray();
     public RigMask? Mask => Layer?.MaskId is { } id ? Draft.Masks.GetValueOrDefault(id) ??
         maskSources.GetValueOrDefault(id).Initial : null;
     public int MaskIndex
     {
-        get => Layer?.MaskId is { } id ? Array.FindIndex(masks, r => r.Id == id) + 1 : 0;
+        get
+        {
+            if (Layer?.MaskId is not { } id)
+            {
+                return 0;
+            }
+            var index = Array.FindIndex(masks, r => r.Id == id);
+            return index < 0 ? -1 : index + 1;
+        }
         set
         {
-            if (Layer is { } layer && value != MaskIndex && (uint)value <= masks.Length)
+            if (!refreshing && Layer is { } layer && value != MaskIndex && (uint)value <= masks.Length)
             {
                 SetLayer(layer with { MaskId = value == 0 ? null : masks[value - 1].Id });
             }
@@ -225,13 +240,24 @@ internal sealed partial class RigAnimatorViewModel
 
     private void RefreshMask()
     {
-        if (Binding?.Asset is not { } asset || Mask is not { } mask)
+        var asset = Binding?.Asset;
+        var mask = Mask;
+        if (ReferenceEquals(maskAsset, asset) && ReferenceEquals(displayedMask, mask) && maskLanguage == UiLanguage.Current)
         {
+            return;
+        }
+        maskLabels = null;
+        if (asset is null || mask is null)
+        {
+            maskAsset = asset;
+            displayedMask = mask;
+            maskLanguage = UiLanguage.Current;
             rows = [];
             resolved = [];
             return;
         }
         resolved = RigMaskWeights.Resolve(mask, asset, null)!;
+        var children = asset.Bones.ToLookup(b => b.ParentId);
         List<(Guid, string?, string)> items = [];
         var channelsById = resolved.Keys.ToLookup(RigChannels.Id);
         void Add(Guid id, string name, int depth)
@@ -242,12 +268,12 @@ internal sealed partial class RigAnimatorViewModel
             {
                 items.Add((id, key, indent + "   · " + UiLanguage.Get("Rig." + key[37..])));
             }
-            foreach (var child in asset.Bones.Where(b => b.ParentId == id))
+            foreach (var child in children[id])
             {
                 Add(child.Id, child.Name, depth + 1);
             }
         }
-        foreach (var bone in asset.Bones.Where(b => b.ParentId is null))
+        foreach (var bone in children[null])
         {
             Add(bone.Id, bone.Name, 0);
         }
@@ -259,6 +285,9 @@ internal sealed partial class RigAnimatorViewModel
         {
             Add(ik.Id, "IK · " + ik.Name, 0);
         }
+        maskAsset = asset;
+        displayedMask = mask;
+        maskLanguage = UiLanguage.Current;
         rows = [.. items];
         maskRow = Math.Clamp(maskRow, 0, Math.Max(0, rows.Length - 1));
     }
@@ -284,7 +313,7 @@ internal sealed partial class RigAnimatorViewModel
         try
         {
             var resource = CreateMask(mask);
-            Refresh(true);
+            Refresh();
             SetLayer(layer with { MaskId = resource.Id });
             ShowMask = true;
         }

@@ -80,7 +80,7 @@ internal sealed partial class StudioController
                 status = UiLanguage.Get("InspectorPreviewUntrusted");
             }
         }
-        return new(index, id, name, path, row.Icon, inherited || !row.Missing, status, render)
+        return new(index, id, row.Display(name), path, row.Icon, inherited || !row.Missing, status, render)
         {
             Type = row.Type, MatchesType = row.Matches, IsGraph = row.Graph
         };

@@ -11,6 +11,8 @@ public sealed partial class InspectorSection : UserControl
 {
     public static readonly StyledProperty<string> TitleProperty =
         AvaloniaProperty.Register<InspectorSection, string>(nameof(Title), "");
+    public static readonly StyledProperty<string?> SummaryProperty =
+        AvaloniaProperty.Register<InspectorSection, string?>(nameof(Summary));
     public static readonly StyledProperty<Control?> BodyProperty =
         AvaloniaProperty.Register<InspectorSection, Control?>(nameof(Body));
     public static readonly StyledProperty<bool> IsExpandedProperty =
@@ -48,19 +50,30 @@ public sealed partial class InspectorSection : UserControl
         {
             Grid.SetColumn(action, 1);
             Header.Children.Add(action);
-            Grid.SetColumn(InspectorSectionSummary, 1);
-            Grid.SetRow(InspectorSectionSummary, 1);
-            InspectorSectionSummary.FontSize = 11;
+            StackSummary();
             title.Bind(Caption, ToolTip.TipProperty);
             summary?.Bind(InspectorSectionSummary, ToolTip.TipProperty);
         }
         IsExpanded = expanded;
     }
 
+    private void StackSummary()
+    {
+        Grid.SetColumn(InspectorSectionSummary, 1);
+        Grid.SetRow(InspectorSectionSummary, 1);
+        InspectorSectionSummary.FontSize = 11;
+    }
+
     public string Title
     {
         get => GetValue(TitleProperty);
         set => SetValue(TitleProperty, value);
+    }
+
+    public string? Summary
+    {
+        get => GetValue(SummaryProperty);
+        set => SetValue(SummaryProperty, value);
     }
 
     [Content]
@@ -84,6 +97,12 @@ public sealed partial class InspectorSection : UserControl
         if (change.Property == BodyProperty)
         {
             BodyHost.Content = Body;
+        }
+        else if (change.Property == SummaryProperty)
+        {
+            StackSummary();
+            InspectorSectionSummary.Text = Summary;
+            InspectorSectionSummary.IsVisible = !string.IsNullOrEmpty(Summary);
         }
         else if (change.Property == IsExpandedProperty)
         {

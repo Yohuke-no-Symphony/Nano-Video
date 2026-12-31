@@ -5,6 +5,19 @@ public sealed class RigPlayback
     private readonly RigLayerMixer? mixer;
     private readonly FrameRate rate;
 
+    /// <summary>Previews an in-memory action using the same curve validation as a stored motion.</summary>
+    public RigPlayback(RigBinding binding, RigInstance instance, RigAnimation animation, FrameRate rate)
+    {
+        if (instance.Mapping is null || animation.RigId == Guid.Empty || !RigResources.ValidAnimation(animation))
+        {
+            throw RigBinding.Invalid(animation.Id);
+        }
+        this.rate = rate;
+        Binding = binding;
+        Animation = animation;
+        _ = Evaluate(instance, 0);
+    }
+
     public RigPlayback(ProjectDocument document, RigInstance instance, RigBinding? shared = null, FrameRate? animatorRate = null)
     {
         rate = animatorRate ?? document.FrameRate;

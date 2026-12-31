@@ -2,34 +2,14 @@
              xmlns:w="using:NanoVideo.Desktop.Workbench" xmlns:r="using:NanoVideo.Desktop.Rigs"
              x:Class="NanoVideo.Desktop.Rigs.RigInspector" x:DataType="r:RigInspectorViewModel">
   <StackPanel Spacing="4">
-    <WrapPanel ItemSpacing="5">
-      <Button Content="{DynamicResource NV.Rig.Open}" Command="{Binding Open}" Name="RigOpen"/>
-      <CheckBox Content="{DynamicResource NV.Rig.AutoKey}" IsChecked="{Binding AutoKey, Mode=TwoWay}"/>
-    </WrapPanel>
-    <w:InspectorRow Title="{DynamicResource NV.Rig.Pose}">
-      <Grid ColumnDefinitions="*,Auto">
-        <ComboBox ItemsSource="{Binding PoseNames}" SelectedIndex="{Binding PoseIndex, Mode=TwoWay}" HorizontalAlignment="Stretch"/>
-        <Button Grid.Column="1" Classes="tool" Command="{Binding Capture}" ToolTip.Tip="{DynamicResource NV.Rig.StorePose}" AutomationProperties.Name="{DynamicResource NV.Rig.StorePose}">
-          <w:WorkbenchIcon Kind="RigPose"/>
-        </Button>
-      </Grid>
+    <w:InspectorRow Name="PoseRow" Title="{DynamicResource NV.Rig.Pose}"/>
+    <w:InspectorRow Name="MotionRow" Title="{DynamicResource NV.Rig.Motion}"/>
+    <w:InspectorRow Title="{DynamicResource NV.Rig.Options}">
+      <WrapPanel ItemSpacing="10" LineSpacing="2">
+        <CheckBox Content="{DynamicResource NV.Rig.Loop}" IsChecked="{Binding Loop, Mode=TwoWay}"/>
+        <CheckBox Content="{DynamicResource NV.Rig.AutoKey}" IsChecked="{Binding AutoKey, Mode=TwoWay}"/>
+      </WrapPanel>
     </w:InspectorRow>
-    <w:InspectorRow Title="{DynamicResource NV.Rig.Motion}" MinimumEditorWidth="160">
-      <Grid ColumnDefinitions="*,Auto,Auto">
-        <ComboBox ItemsSource="{Binding MotionNames}" SelectedIndex="{Binding MotionIndex, Mode=TwoWay}" HorizontalAlignment="Stretch"/>
-        <Button Grid.Column="1" Classes="tool" Command="{Binding EditMotion}" IsEnabled="{Binding CanEditMotion}"
-                ToolTip.Tip="{DynamicResource NV.Edit}" AutomationProperties.Name="{DynamicResource NV.Edit}">
-          <w:WorkbenchIcon Kind="Edit"/>
-        </Button>
-        <ToggleButton Grid.Column="2" IsChecked="{Binding Loop, Mode=TwoWay}" ToolTip.Tip="{DynamicResource NV.Rig.Loop}" AutomationProperties.Name="{DynamicResource NV.Rig.Loop}">
-          <w:WorkbenchIcon Kind="Loop"/>
-        </ToggleButton>
-      </Grid>
-    </w:InspectorRow>
-    <WrapPanel ItemSpacing="3">
-      <Button Content="{DynamicResource NV.RigAnimator.New}" Command="{Binding NewController}"/>
-      <Button Content="{DynamicResource NV.Rig.Extract}" Command="{Binding Extract}"/>
-    </WrapPanel>
     <w:InspectorRow Title="{DynamicResource NV.Rig.Channel}">
       <ComboBox Name="RigChannel" ItemsSource="{Binding ChannelLabels}" SelectedIndex="{Binding ChannelIndex, Mode=TwoWay}"
                 HorizontalAlignment="Stretch"/>

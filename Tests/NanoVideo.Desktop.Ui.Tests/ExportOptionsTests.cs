@@ -13,11 +13,71 @@ using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Studio;
 using NanoVideo.Desktop.Workbench;
 using NanoVideo.Export;
+using SkiaSharp;
 
 namespace NanoVideo.Desktop.Ui.Tests;
 
 public sealed class ExportOptionsTests
 {
+    [AvaloniaFact]
+    public async Task ExportPreviewPreservesAnAnimatorPulseBetweenOutputFrames()
+    {
+        var root = Directory.CreateTempSubdirectory("nv-export-controller-");
+        try
+        {
+            var file = RigEditorFixture.Create(root.FullName);
+            var rig = RigResources.Read<RigAsset>(Assert.Single(file.Document.Resources));
+            var opacity = RigChannels.Opacity(Assert.Single(rig.Slots).Id);
+            var hidden = new RigAnimation(Guid.NewGuid(), rig.Id, 1, [new(opacity, [new(0, 0)])]);
+            var visible = new RigAnimation(Guid.NewGuid(), rig.Id, 1, [new(opacity, [new(0, 1)])]);
+            var hide = new RigState(Guid.NewGuid(), "Hide", hidden.Id);
+            var show = new RigState(Guid.NewGuid(), "Show", visible.Id);
+            var trigger = new RigParameter(Guid.NewGuid(), "Reveal", RigParameterKind.Trigger);
+            var edge = new RigTransition(hide.Id, show.Id, 0) { Conditions = [new(trigger.Id, RigComparison.True)] };
+            var layer = new RigAnimationLayer(Guid.NewGuid(), "Body", hide.Id, [hide, show], [edge])
+            {
+                Mode = RigLayerMode.Conditional
+            };
+            var controller = new RigAnimator(Guid.NewGuid(), rig.Id, 1, [layer]) { Parameters = [trigger] };
+            // A 10 fps controller catches the pulse at 0.10 s. A 25 fps output only samples 0.08 s and 0.12 s.
+            var pulse = new RigParameterBinding(trigger.Id, RigParameterSource.Curve) { Keys = [new(.09, 1), new(.11, 0)] };
+            var actor = new Clip(Guid.NewGuid(), "Ribbon", ClipKind.Rig, 0, 1)
+            {
+                Rig = new(rig.Id) { AnimationId = controller.Id, Parameters = [pulse] }
+            };
+            var document = file.Document with
+            {
+                FrameRate = new(10),
+                Sequence = new() { Tracks = [new(Guid.NewGuid(), "Character", TrackKind.Standard) { Clips = [actor] }] },
+                Resources = [.. file.Document.Resources,
+                    new(hidden.Id, "Assets/Hide.nvanim", RigResources.Write(hidden)),
+                    new(visible.Id, "Assets/Show.nvanim", RigResources.Write(visible)),
+                    new(controller.Id, "Assets/Ribbon.nvcontroller", RigResources.Write(controller))]
+            };
+            var dialog = new ExportWindow(file with { Document = document }, root.FullName, false, .4);
+            try
+            {
+                var options = Assert.IsType<ExportOptionsViewModel>(dialog.DataContext);
+                var token = TestContext.Current.CancellationToken;
+                using var authored = SKBitmap.Decode(await dialog.RenderAsync(dialog.Settings!, token));
+                Assert.Contains(authored.Pixels, pixel => pixel.Green > pixel.Red);
+                options.Rate = "25";
+                Assert.Equal(new FrameRate(25), dialog.Settings!.FrameRate);
+                using var overridden = SKBitmap.Decode(await dialog.RenderAsync(dialog.Settings, token));
+                Assert.Equal(authored.Pixels, overridden.Pixels);
+            }
+            finally
+            {
+                dialog.Close();
+                await dialog.FinishPreviewAsync();
+            }
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
     [AvaloniaFact]
     public void ExportSectionsFoldIndependentlyAndKeepTheSizeDraft()
     {

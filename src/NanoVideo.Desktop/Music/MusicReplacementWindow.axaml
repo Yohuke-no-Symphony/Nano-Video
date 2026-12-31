@@ -47,7 +47,7 @@
       <TextBlock Classes="note" Text="{Binding Length}"/>
     </StackPanel>
     <Border Grid.Row="1" Background="{DynamicResource WorkbenchSurface}" CornerRadius="5" Padding="14,8">
-      <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+      <ScrollViewer HorizontalScrollBarVisibility="Disabled" Padding="{DynamicResource EditorScrollInset}">
         <StackPanel Spacing="6">
           <TextBlock Classes="note" Text="{DynamicResource NV.ReplaceMusicKeep}"/>
           <StackPanel IsVisible="{Binding HasTargets}" Spacing="3">

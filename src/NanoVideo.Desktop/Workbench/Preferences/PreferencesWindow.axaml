@@ -14,7 +14,7 @@
           <wb:WorkbenchIcon Kind="Settings"/>
         </TabItem.Icon>
         <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-          <Grid Margin="22,18" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"
+          <Grid Margin="22,18" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"
                 ColumnDefinitions="2*,3*" RowSpacing="8" ColumnSpacing="14">
             <ContentControl Classes="section" Grid.ColumnSpan="2" Content="{DynamicResource NV.WorkspaceGroup}"/>
             <TextBlock Grid.Row="1" Grid.Column="0" Classes="field" Text="{DynamicResource NV.UiLanguage}"/>
@@ -44,8 +44,10 @@
             <TextBlock Grid.Row="8" Grid.Column="0" Classes="field" Text="{DynamicResource NV.RefreshMode}"/>
             <ComboBox Grid.Row="8" Grid.Column="1" ItemsSource="{Binding RefreshModes}" SelectedIndex="{Binding Refresh,Mode=TwoWay}"
                       AutomationProperties.Name="{DynamicResource NV.RefreshMode}"/>
-            <TextBlock Grid.Row="9" Classes="field" Text="{DynamicResource NV.Tasks.Limit}"/>
-            <NumericUpDown Grid.Row="9" Grid.Column="1" Value="{Binding ConcurrentTasks,Mode=TwoWay}" Maximum="32"
+            <CheckBox Grid.Row="9" Grid.Column="1" Name="ShowFileExtensions" IsChecked="{Binding ShowFileExtensions,Mode=TwoWay}"
+                      Content="{DynamicResource NV.ShowFileExtensions}"/>
+            <TextBlock Grid.Row="10" Classes="field" Text="{DynamicResource NV.Tasks.Limit}"/>
+            <NumericUpDown Grid.Row="10" Grid.Column="1" Value="{Binding ConcurrentTasks,Mode=TwoWay}" Maximum="32"
                            AutomationProperties.Name="{DynamicResource NV.Tasks.Limit}"/>
           </Grid>
         </ScrollViewer>

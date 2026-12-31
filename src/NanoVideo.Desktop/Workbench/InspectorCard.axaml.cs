@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
+using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 
 namespace NanoVideo.Desktop.Workbench;
@@ -39,15 +40,16 @@ internal sealed partial class InspectorCard : UserControl
             // Preserve the component name in narrow docks before allocating space for the summary.
             Summary.MaxWidth = e.NewSize.Width < 192 ? 0 : e.NewSize.Width * .42;
         };
-        (Bar.Background, Glyph.Foreground) = icon switch
+        var category = icon switch
         {
-            "Code" => (Brush.Parse("#333148"), Brush.Parse("#C5B7FF")),
-            "ClipTransform" => (Brush.Parse("#233944"), Brush.Parse("#8DC9F3")),
-            "Region" => (Brush.Parse("#3F352C"), Brush.Parse("#EEBF89")),
-            "Effect" or "Transition" => (Brush.Parse("#373142"), Brush.Parse("#E2B0E2")),
-            "SourceGrid" => (Brush.Parse("#3C353F"), Brush.Parse("#E7B9D4")),
-            _ => (Brush.Parse("#233D39"), Brush.Parse("#84D4BE"))
+            "Code" => "WorkbenchInspectorScript",
+            "ClipTransform" => "WorkbenchInspectorTransform",
+            "Region" => "WorkbenchInspectorMask",
+            "Effect" or "Transition" => "WorkbenchInspectorEffect",
+            "SourceGrid" => "WorkbenchInspectorMaterial",
+            _ => "WorkbenchAccent"
         };
+        Glyph.Bind(ForegroundProperty, new DynamicResourceExtension(category));
         Fold.IsChecked = expanded;
         Fold.KeyDown += (_, e) =>
         {

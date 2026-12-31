@@ -78,6 +78,7 @@
       <Grid Grid.Column="1" RowDefinitions="*,Auto,Auto" RowSpacing="6">
         <Border CornerRadius="7" ClipToBounds="True" Background="#131517">
           <Panel>
+            <Border Background="{DynamicResource WorkbenchBackground}" IsVisible="{Binding Selected.IsRigIcon, FallbackValue=False}" />
             <w:WorkbenchIcon Classes="asset" Kind="{Binding Selected.Icon}" Width="56" Height="56"
                              IsVisible="{Binding #LargePreview.Source, Converter={x:Static ObjectConverters.IsNull}}" />
             <a:AssetThumbnail x:Name="LargePreview" DataContext="{Binding Selected}" DecodeWidth="850" Stretch="Uniform" />

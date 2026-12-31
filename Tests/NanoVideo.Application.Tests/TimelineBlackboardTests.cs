@@ -5,6 +5,57 @@ namespace NanoVideo.Application.Tests;
 
 public sealed class TimelineBlackboardTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RigInputsProtectOnlyTheirOwnTimelinesVariableIncludingWhileSuspended(bool suspended)
+    {
+        var variable = new TimelineVariable(Guid.NewGuid(), "Gate", BlackboardKind.Enum, new() { Value = 1 })
+        {
+            Choices = ["Off", "On"]
+        };
+        var parameter = Guid.NewGuid();
+        var rig = new RigInstance(Guid.NewGuid())
+        {
+            AnimationId = Guid.NewGuid(),
+            Parameters = [new(parameter, RigParameterSource.Blackboard) { SourceId = variable.Id }]
+        };
+        var clip = new Clip(Guid.NewGuid(), "Actor", suspended ? ClipKind.Empty : ClipKind.Rig, 0, 2)
+        {
+            Rig = suspended ? null : rig,
+            SuspendedRigs = suspended ? [new(rig, 0, 1, [], [], [])] : null
+        };
+        var sequence = new TimelineSequence
+        {
+            Tracks = [new(Guid.NewGuid(), "Actors", TrackKind.Standard) { Clips = [clip] }],
+            Blackboard = new() { Variables = [variable] }
+        };
+        var document = ProjectDocument.CreateDefault("Main") with { Sequence = sequence };
+        var use = Assert.Single(TimelineBlackboardEditor.RigUses(sequence, variable.Id));
+        Assert.Equal(parameter, use.ParameterId);
+        Assert.Same(clip, use.Clip);
+        Assert.Equal(suspended, use.Saved is not null);
+        Assert.Throws<InvalidOperationException>(() => TimelineBlackboardEditor.Remove(document, variable.Id));
+        Assert.Throws<InvalidOperationException>(() => TimelineBlackboardEditor.Update(document,
+            variable with { Kind = BlackboardKind.Boolean, Choices = [] }));
+        Assert.Throws<InvalidOperationException>(() => TimelineBlackboardEditor.Update(document,
+            variable with { Choices = ["On", "Off"] }));
+        var local = TimelineBlackboardEditor.Update(document, variable with { Name = "Local", IsPublic = false });
+        Assert.False(Assert.Single(local.Blackboard.Variables).IsPublic);
+
+        var other = new TimelineDocument(Guid.NewGuid(), "Other", "", 64, 64, new(30)) { Sequence = sequence };
+        var component = rig with { Parameters = [new(parameter, RigParameterSource.Component) { SourceId = variable.Id, Output = "x" }] };
+        var independent = document with
+        {
+            Timelines = [other],
+            Sequence = sequence with
+            {
+                Tracks = [sequence.Tracks[0] with { Clips = [clip with { Kind = ClipKind.Rig, Rig = component, SuspendedRigs = null }] }]
+            }
+        };
+        Assert.Empty(TimelineBlackboardEditor.Remove(independent, variable.Id).Blackboard.Variables);
+    }
+
     [Fact]
     public void SharedBindingShadowsAuthoredStateAndRestoresItWhenUnbound()
     {

@@ -1,6 +1,5 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
-using Avalonia.LogicalTree;
 using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Rigs;
@@ -31,11 +30,14 @@ internal sealed partial class RigEditorWindow : UserControl
         };
         RigBones.Reordered += (from, to) => model?.ReorderNodes(false, from, to);
         RigLayers.Reordered += (from, to) => model?.ReorderNodes(true, from, to);
-        foreach (var editor in Details.GetLogicalDescendants().OfType<ScalarEditor>())
-        {
-            editor.DragStarted += () => model?.StartDrag();
-            editor.DragFinished += commit => model?.EndDrag(!commit);
-        }
+        RigEditorLayout.ConnectGestures(Details, () => model?.StartDrag(), commit => model?.EndDrag(!commit));
+    }
+
+    internal void ConnectImageField(Func<ComboBox, AssetReferencePicker> reference)
+    {
+        var picker = SlotImage;
+        ImageField.Child = null;
+        ImageField.Child = reference(picker);
     }
 
     private void SyncSelection()

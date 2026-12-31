@@ -13,6 +13,7 @@ internal sealed record AssetChoice(int Index, Guid? Id, string Name, string Path
     public string ShortDetail { get; init; } = "";
     public bool IsCurrent { get; init; }
     public bool IsGraph { get; init; }
+    public bool IsRigIcon => Preview is null && Icon is "Rig" or "RigPose" or "RigAnimation" or "RigAnimator" or "RigMask";
     public bool HasDetail => !string.IsNullOrWhiteSpace(Detail);
     public bool IsAction => Kind is AssetChoiceKind.Clear or AssetChoiceKind.Inherit;
     public string? GroupTitle { get; init; }

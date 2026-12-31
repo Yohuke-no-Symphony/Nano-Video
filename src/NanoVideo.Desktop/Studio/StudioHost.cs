@@ -60,7 +60,8 @@ internal sealed partial class StudioHost
     {
         settings = Normalize(settings);
         var languageChanged = Settings.Language != settings.Language;
-        var preferencesChanged = Settings.PreviewFrameRate != settings.PreviewFrameRate ||
+        var preferencesChanged = Settings.ShowFileExtensions != settings.ShowFileExtensions ||
+            Settings.PreviewFrameRate != settings.PreviewFrameRate ||
             Settings.PreviewGpuCacheMiB != settings.PreviewGpuCacheMiB ||
             Settings.PreviewQuality != settings.PreviewQuality || Settings.PreviewDecodeMode != settings.PreviewDecodeMode ||
             Settings.Shortcuts != settings.Shortcuts || Settings.AutoRefreshAssets != settings.AutoRefreshAssets ||

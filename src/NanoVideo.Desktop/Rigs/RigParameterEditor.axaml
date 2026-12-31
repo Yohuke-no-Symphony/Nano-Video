@@ -1,45 +1,109 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:w="using:NanoVideo.Desktop.Workbench" xmlns:r="using:NanoVideo.Desktop.Rigs"
+             xmlns:s="using:NanoVideo.Desktop.Studio"
              x:Class="NanoVideo.Desktop.Rigs.RigParameterEditor" x:DataType="r:RigParameterEditorViewModel">
-  <StackPanel Spacing="4">
-    <w:InspectorRow Title="{Binding Title}" MinimumEditorWidth="150">
-      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="2">
-        <ComboBox Name="RigParameterMode" HorizontalAlignment="Stretch" IsEnabled="{Binding CanEdit}"
-                  ItemsSource="{Binding Modes}" SelectedIndex="{Binding ModeIndex, Mode=TwoWay}"/>
-        <Button Name="RigParameterReset" Grid.Column="1" Classes="tool" IsEnabled="{Binding CanReset}" Command="{Binding Reset}"
-                ToolTip.Tip="{DynamicResource NV.RigInput.Reset}" AutomationProperties.Name="{DynamicResource NV.RigInput.Reset}">
-          <w:WorkbenchIcon Kind="Refresh" Width="16" Height="16"/>
-        </Button>
-      </Grid>
-    </w:InspectorRow>
-    <w:InspectorRow IsVisible="{Binding External}" Title="{DynamicResource NV.RigInput.Source}">
-      <ComboBox Name="RigParameterSource" HorizontalAlignment="Stretch" ItemsSource="{Binding Choices}"
-                SelectedIndex="{Binding TargetIndex, Mode=TwoWay}"/>
-    </w:InspectorRow>
-    <w:InspectorRow IsVisible="{Binding ShowValue}" Title="{Binding ValueLabel}">
-      <w:ScalarEditor Name="RigInputValue" Value="{Binding Value, Mode=TwoWay}" Integer="{Binding Integer}" Step="{Binding Step}"
-                      Minimum="{Binding Minimum}" Maximum="{Binding Maximum}" IsEnabled="{Binding EditableValue}"/>
-    </w:InspectorRow>
-    <w:InspectorRow IsVisible="{Binding Curve}" Title="{DynamicResource NV.RigInput.Key}" MinimumEditorWidth="150">
-      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="2">
-        <ComboBox Name="RigKeyChoice" HorizontalAlignment="Stretch" ItemsSource="{Binding KeyNames}"
-                  SelectedIndex="{Binding KeyIndex, Mode=TwoWay}"/>
-        <w:ListActions Grid.Column="1" AddCommand="{Binding InsertKey}" RemoveCommand="{Binding DeleteKey}"
-                       CanAdd="{Binding CanAdd}" CanRemove="{Binding HasKey}"/>
-      </Grid>
-    </w:InspectorRow>
-    <w:InspectorRow IsVisible="{Binding HasKey}" Title="{DynamicResource NV.RigInput.Time}">
-      <w:TimeEditor FrameRate="{Binding FrameRate}" Name="RigInputTime" Value="{Binding KeyTime, Mode=TwoWay}" Minimum="0" Step="0.01"/>
-    </w:InspectorRow>
-    <w:InspectorRow IsVisible="{Binding HasKey}" Title="{DynamicResource NV.RigInput.KeyValue}">
-      <w:ScalarEditor Name="RigInputKey" Value="{Binding KeyValue, Mode=TwoWay}" Integer="{Binding Integer}"
-                      Step="{Binding Step}" Minimum="{Binding Minimum}" Maximum="{Binding Maximum}"/>
-    </w:InspectorRow>
-    <w:InspectorRow IsVisible="{Binding Interpolated}" Title="{DynamicResource NV.RigInput.Interpolation}">
-      <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding Interpolations}"
-                SelectedIndex="{Binding InterpolationIndex, Mode=TwoWay}"/>
-    </w:InspectorRow>
-    <TextBlock Text="{Binding Diagnostic}" IsVisible="{Binding HasDiagnostic}" TextWrapping="Wrap" FontSize="12"
-               Foreground="{DynamicResource WorkbenchMuted}"/>
+  <UserControl.Styles>
+    <Style Selector="ComboBox">
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="MinWidth" Value="0"/>
+      <Setter Property="ItemTemplate">
+        <DataTemplate x:DataType="x:String">
+          <TextBlock Text="{Binding}" ToolTip.Tip="{Binding}" TextTrimming="CharacterEllipsis"/>
+        </DataTemplate>
+      </Setter>
+    </Style>
+  </UserControl.Styles>
+  <StackPanel Spacing="3">
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="2">
+      <w:DeferredPanel Active="{Binding Inline}">
+        <DataTemplate x:DataType="r:RigParameterEditorViewModel">
+          <w:InspectorRow Title="{Binding Title}" MinimumEditorWidth="72">
+            <Grid ColumnDefinitions="*,92" ColumnSpacing="4">
+              <w:ScalarEditor Name="RigInputValue" Value="{Binding Value, Mode=TwoWay}" Integer="{Binding Integer}"
+                              Step="{Binding Step}" Minimum="{Binding Minimum}" Maximum="{Binding Maximum}"
+                              AutomationProperties.Name="{Binding Title}"/>
+              <ComboBox Grid.Column="1" Name="RigParameterMode" ItemsSource="{Binding Modes}"
+                        ToolTip.Tip="{Binding ModeLabel}" AutomationProperties.Name="{DynamicResource NV.Animator.Mode}"
+                        SelectedIndex="{Binding ModeIndex, Mode=TwoWay}"/>
+            </Grid>
+          </w:InspectorRow>
+        </DataTemplate>
+      </w:DeferredPanel>
+      <w:DeferredPanel Active="{Binding !Inline}">
+        <DataTemplate x:DataType="r:RigParameterEditorViewModel">
+          <w:InspectorSection Name="RigParameterSection" Title="{Binding Title}" Summary="{Binding Summary}"
+                              ToolTip.Tip="{Binding Description}" IsExpanded="{Binding Expanded, Mode=TwoWay}">
+            <w:DeferredPanel Active="{Binding ShowDetails}">
+              <DataTemplate x:DataType="r:RigParameterEditorViewModel">
+                <StackPanel Spacing="4" Margin="6,0,0,2" IsEnabled="{Binding CanEdit}">
+                  <w:InspectorRow Title="{DynamicResource NV.Animator.Mode}">
+                    <ComboBox Name="RigParameterMode" ItemsSource="{Binding Modes}" ToolTip.Tip="{Binding ModeLabel}"
+                              SelectedIndex="{Binding ModeIndex, Mode=TwoWay}"/>
+                  </w:InspectorRow>
+                  <w:DeferredPanel Active="{Binding External}">
+                    <DataTemplate x:DataType="r:RigParameterEditorViewModel">
+                      <w:InspectorRow Title="{DynamicResource NV.RigInput.Source}">
+                        <ComboBox Name="RigParameterSource" ItemsSource="{Binding Choices}" ToolTip.Tip="{Binding Target}"
+                                  SelectedIndex="{Binding TargetIndex, Mode=TwoWay}">
+                          <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="s:DriverSource">
+                              <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding Label}" TextTrimming="CharacterEllipsis"/>
+                            </DataTemplate>
+                          </ComboBox.ItemTemplate>
+                        </ComboBox>
+                      </w:InspectorRow>
+                    </DataTemplate>
+                  </w:DeferredPanel>
+                  <w:DeferredPanel Active="{Binding ShowFallback}">
+                    <DataTemplate x:DataType="r:RigParameterEditorViewModel">
+                      <w:InspectorRow Title="{DynamicResource NV.RigInput.Fallback}">
+                        <w:ScalarEditor Name="RigInputFallback" Value="{Binding Value, Mode=TwoWay}" Integer="{Binding Integer}"
+                                        Step="{Binding Step}" Minimum="{Binding Minimum}" Maximum="{Binding Maximum}"/>
+                      </w:InspectorRow>
+                    </DataTemplate>
+                  </w:DeferredPanel>
+                  <w:DeferredPanel Active="{Binding Curve}">
+                    <DataTemplate x:DataType="r:RigParameterEditorViewModel">
+                      <StackPanel Spacing="4">
+                        <w:InspectorRow Title="{DynamicResource NV.RigInput.Key}" MinimumEditorWidth="100">
+                          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="2">
+                            <ComboBox Name="RigKeyChoice" ItemsSource="{Binding KeyNames}" SelectedIndex="{Binding KeyIndex, Mode=TwoWay}"/>
+                            <w:ListActions Grid.Column="1" AddCommand="{Binding InsertKey}" RemoveCommand="{Binding DeleteKey}"
+                                           CanAdd="{Binding CanAdd}" CanRemove="{Binding HasKey}"/>
+                          </Grid>
+                        </w:InspectorRow>
+                        <w:DeferredPanel Active="{Binding HasKey}">
+                          <DataTemplate x:DataType="r:RigParameterEditorViewModel">
+                            <StackPanel Spacing="4">
+                              <w:InspectorRow Title="{DynamicResource NV.RigInput.Time}" MinimumEditorWidth="126">
+                                <w:TimeEditor FrameRate="{Binding FrameRate}" Name="RigInputTime" Value="{Binding KeyTime, Mode=TwoWay}" Minimum="0" Step="0.01"/>
+                              </w:InspectorRow>
+                              <w:InspectorRow Title="{DynamicResource NV.RigInput.KeyValue}">
+                                <w:ScalarEditor Name="RigInputKey" Value="{Binding KeyValue, Mode=TwoWay}" Integer="{Binding Integer}"
+                                                Step="{Binding Step}" Minimum="{Binding Minimum}" Maximum="{Binding Maximum}"/>
+                              </w:InspectorRow>
+                              <w:InspectorRow IsVisible="{Binding Interpolated}" Title="{DynamicResource NV.RigInput.Interpolation}">
+                                <ComboBox ItemsSource="{Binding Interpolations}" SelectedIndex="{Binding InterpolationIndex, Mode=TwoWay}"/>
+                              </w:InspectorRow>
+                            </StackPanel>
+                          </DataTemplate>
+                        </w:DeferredPanel>
+                      </StackPanel>
+                    </DataTemplate>
+                  </w:DeferredPanel>
+                </StackPanel>
+              </DataTemplate>
+            </w:DeferredPanel>
+          </w:InspectorSection>
+        </DataTemplate>
+      </w:DeferredPanel>
+      <Button Name="RigParameterReset" Grid.Column="1" Classes="tool" VerticalAlignment="Top"
+              IsEnabled="{Binding CanReset}" Command="{Binding Reset}" ToolTip.Tip="{Binding ResetLabel}"
+              AutomationProperties.Name="{Binding ResetLabel}">
+        <w:WorkbenchIcon Kind="Refresh" Width="16" Height="16"/>
+      </Button>
+    </Grid>
+    <TextBlock Name="RigParameterDiagnostic" Classes="validationError" Text="{Binding Diagnostic}"
+               IsVisible="{Binding HasDiagnostic}" ToolTip.Tip="{Binding Diagnostic}"/>
   </StackPanel>
 </UserControl>

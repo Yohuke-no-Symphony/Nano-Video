@@ -25,6 +25,16 @@
           <SolidColorBrush x:Key="WorkbenchHover" Color="#393D41" />
           <SolidColorBrush x:Key="WorkbenchField" Color="#17191B" />
           <SolidColorBrush x:Key="WorkbenchFieldBorder" Color="#3A3E42" />
+          <SolidColorBrush x:Key="WorkbenchInspectorScript" Color="#C5B7FF" />
+          <SolidColorBrush x:Key="WorkbenchInspectorTransform" Color="#8DC9F3" />
+          <SolidColorBrush x:Key="WorkbenchInspectorMask" Color="#EEBF89" />
+          <SolidColorBrush x:Key="WorkbenchInspectorEffect" Color="#E2B0E2" />
+          <SolidColorBrush x:Key="WorkbenchInspectorMaterial" Color="#E7B9D4" />
+          <SolidColorBrush x:Key="WorkbenchAxisX" Color="#F19B91" />
+          <SolidColorBrush x:Key="WorkbenchAxisY" Color="#8AD5BF" />
+          <SolidColorBrush x:Key="WorkbenchAxisZ" Color="#91B8F5" />
+          <SolidColorBrush x:Key="WorkbenchAxisW" Color="#C5A1FF" />
+          <SolidColorBrush x:Key="WorkbenchWarning" Color="#E5AC74" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Light">
           <SolidColorBrush x:Key="WorkbenchBackground" Color="#F6F7F9" />
@@ -45,20 +55,44 @@
           <SolidColorBrush x:Key="WorkbenchHover" Color="#DAE4EA" />
           <SolidColorBrush x:Key="WorkbenchField" Color="#FFFFFF" />
           <SolidColorBrush x:Key="WorkbenchFieldBorder" Color="#C1CCD4" />
+          <SolidColorBrush x:Key="WorkbenchInspectorScript" Color="#6341A6" />
+          <SolidColorBrush x:Key="WorkbenchInspectorTransform" Color="#225F93" />
+          <SolidColorBrush x:Key="WorkbenchInspectorMask" Color="#8F530E" />
+          <SolidColorBrush x:Key="WorkbenchInspectorEffect" Color="#843B82" />
+          <SolidColorBrush x:Key="WorkbenchInspectorMaterial" Color="#973766" />
+          <SolidColorBrush x:Key="WorkbenchAxisX" Color="#AB382E" />
+          <SolidColorBrush x:Key="WorkbenchAxisY" Color="#14735B" />
+          <SolidColorBrush x:Key="WorkbenchAxisZ" Color="#26599F" />
+          <SolidColorBrush x:Key="WorkbenchAxisW" Color="#6736AA" />
+          <SolidColorBrush x:Key="WorkbenchWarning" Color="#98430F" />
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
       <x:Double x:Key="EditorToolSize">28</x:Double>
       <x:Double x:Key="EditorRowHeight">26</x:Double>
+      <Thickness x:Key="EditorScrollInset">0,0,6,0</Thickness>
       <x:Double x:Key="EditorGap">4</x:Double>
       <x:Double x:Key="EditorCaptionGap">6</x:Double>
       <wb:FrameworkMenuIconConverter x:Key="FrameworkMenuIcon" />
       <wb:DockPanelClipConverter x:Key="DockPanelClip" Radius="10" />
     </ResourceDictionary>
   </Styles.Resources>
-  <Style Selector=".editorPanel TabItem">
-    <Setter Property="FontSize" Value="12"/>
-    <Setter Property="MinHeight" Value="{DynamicResource EditorToolSize}"/>
-    <Setter Property="Padding" Value="6,2"/>
+  <Style Selector="TabControl.workbenchTabs">
+    <Setter Property="Padding" Value="0"/>
+  </Style>
+  <Style Selector="TabControl.workbenchTabs TabItem">
+    <Setter Property="MinHeight" Value="32"/>
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Panel Background="Transparent">
+          <Border Margin="2,4" CornerRadius="6" Background="{TemplateBinding Background}"
+                  BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+            <ContentPresenter Name="PART_HeaderPresenter" Content="{TemplateBinding Header}"
+                              ContentTemplate="{TemplateBinding HeaderTemplate}" Padding="{TemplateBinding Padding}"
+                              VerticalAlignment="Center" HorizontalAlignment="Center"/>
+          </Border>
+        </Panel>
+      </ControlTemplate>
+    </Setter>
   </Style>
   <Style Selector=".editorPanel ListBox, ListBox.editorList">
     <Setter Property="Background" Value="Transparent"/>
@@ -150,6 +184,25 @@
     </Style>
     <Style Selector="^[Kind=Timeline], ^[Kind=NewTimeline]">
       <Setter Property="Foreground" Value="#80AEFF" />
+    </Style>
+    <Style Selector="^[Kind=Rig]">
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchInspectorTransform}" />
+      <Setter Property="RenderTransformOrigin" Value="50%,50%" />
+      <Setter Property="RenderTransform">
+        <RotateTransform Angle="-45" />
+      </Setter>
+    </Style>
+    <Style Selector="^[Kind=RigPose]">
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchInspectorMaterial}" />
+    </Style>
+    <Style Selector="^[Kind=RigAnimation]">
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchAxisY}" />
+    </Style>
+    <Style Selector="^[Kind=RigAnimator]">
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchInspectorScript}" />
+    </Style>
+    <Style Selector="^[Kind=RigMask]">
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchInspectorMask}" />
     </Style>
     <Style Selector="^[Kind=Graph], ^[Kind=Generator], ^[Kind=Filter], ^[Kind=Transition], ^[Kind=Curve], ^[Kind=Layers], ^[Kind=VisualScript], ^[Kind=ShaderGraph], ^[Kind=ShaderSubgraph]">
       <Setter Property="Foreground" Value="#91CFFF" />
@@ -398,7 +451,7 @@
   <Style Selector="dock|ToolTabStrip /template/ ScrollViewer#PART_ScrollViewer">
     <Setter Property="Margin" Value="6,0" />
   </Style>
-  <Style Selector="dock|ToolTabStripItem">
+  <Style Selector="dock|ToolTabStripItem, TabControl.workbenchTabs TabItem">
     <Setter Property="Foreground" Value="{DynamicResource WorkbenchMuted}" />
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderBrush" Value="Transparent" />
@@ -417,15 +470,18 @@
   <Style Selector="dock|ToolTabStripItem /template/ ContentPresenter#PART_HeaderPresenter">
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
-  <Style Selector="dock|ToolTabStripItem:pointerover">
+  <Style Selector="dock|ToolTabStripItem:pointerover, TabControl.workbenchTabs TabItem:pointerover">
     <Setter Property="Background" Value="{DynamicResource WorkbenchBorder}" />
   </Style>
-  <Style Selector="dock|ToolTabStripItem:selected">
+  <Style Selector="dock|ToolTabStripItem:selected, TabControl.workbenchTabs TabItem:selected">
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="Padding" Value="7,0" />
     <Setter Property="BorderBrush" Value="#34558B" />
-    <Setter Property="Foreground" Value="#D2DCF0" />
+    <Setter Property="Foreground" Value="{DynamicResource WorkbenchText}" />
     <Setter Property="Background" Value="{DynamicResource WorkbenchSelection}" />
+  </Style>
+  <Style Selector="TabControl.workbenchTabs TabItem:focus-visible">
+    <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchAccent}"/>
   </Style>
   <StyleInclude Source="avares://NanoVideo.Desktop/Workbench/Inspector.Styles.axaml"/>
   <StyleInclude Source="avares://NanoVideo.Desktop/Timeline/Playback.Styles.axaml"/>

@@ -79,6 +79,57 @@ public sealed class ComponentScriptTests
     private static readonly TimeSpan timeout = TimeSpan.FromSeconds(10);
     private static readonly FrameContext frame = new(10, new(60)) { ClipSourceSeconds = 1.5, CanvasWidth = 640 };
 
+    [Theory]
+    [InlineData("RigAnimation.md")]
+    [InlineData("RigAnimation.zh-CN.md")]
+    public async Task PublishedAnimatorExampleWritesTypedCommands(string resource)
+    {
+        using var reader = new StreamReader(typeof(ComponentScriptTests).Assembly.GetManifestResourceStream(resource)!);
+        var document = await reader.ReadToEndAsync();
+        var body = Assert.Single(document.Split("```csharp").Skip(1), part => part.Contains("inputs.Animator.SetFloat"))
+            .Split("```")[0];
+        var script = Asset("Motion", $$"""
+            using NanoVideo.Core.Frames;
+            using NanoVideo.Core.Scripting;
+            using NanoVideo.Scripting;
+
+            [AddComponentMenu("Motion/Accent")]
+            public sealed class Motion
+            {
+                public void Evaluate(FrameContext frame, ComponentInputs inputs)
+                {
+                    {{body}}
+                }
+            }
+            """);
+        var build = ProjectScripts.Compile([script]);
+        Assert.True(build.Success, build.Message);
+        await using var worker = new ScriptWorkerClient();
+        worker.SetProject(build);
+        var inputs = new ComponentInputs(Guid.NewGuid(), Guid.NewGuid());
+        var chorus = Guid.NewGuid();
+        foreach (var (tick, high) in new[] { (1, true), (2, false) })
+        {
+            var context = new FrameContext(tick, new(10))
+            {
+                SourceProgress = .75,
+                Chapter = new(3, "Verse", 0, 1),
+                ClipSeconds = VideoTime.FromFrames(tick, new(10)),
+                Blackboard = new([new(chorus, "Chorus", BlackboardKind.Boolean, new() { Value = high ? 1 : 0 })])
+            };
+            var result = await worker.ExecuteComponentAsync(script.Id, context, inputs, timeout, true);
+            Assert.True(result.Success, Message(result));
+            RigParameterWrite[] expected =
+            [
+                new(inputs.ObjectId, default, "Energy", RigParameterKind.Float, .75),
+                new(inputs.ObjectId, default, "Section", RigParameterKind.Int, 3),
+                new(inputs.ObjectId, default, "InChorus", RigParameterKind.Bool, high ? 1 : 0),
+                new(inputs.ObjectId, default, "Accent", RigParameterKind.Trigger, high ? 1 : 0)
+            ];
+            Assert.Equal(expected, result.AnimatorWrites);
+        }
+    }
+
     [Fact]
     public void ComponentSchemaSurvivesCachingAndNeverRegistersAsANodeOrLoadsUserCode()
     {

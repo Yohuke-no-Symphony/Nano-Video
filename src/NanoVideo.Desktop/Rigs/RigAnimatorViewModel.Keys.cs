@@ -72,19 +72,19 @@ internal sealed partial class RigAnimatorViewModel
         }
     }
 
-    private void RefreshChannels()
+    private void RefreshChannels(RigBinding binding)
     {
         if (Draft.Animation is not { } animation)
         {
             return;
         }
         var previous = Channel;
-        var rig = RigResources.Get<RigAsset>(document, Draft.RigId);
+        var rig = binding.Asset;
         var names = rig.Bones.Select(b => (b.Id, b.Name))
             .Concat(rig.Constraints.Select(c => (c.Id, c.Name))).Concat(rig.Slots.Select(s => (s.Id, s.Name)))
             .ToDictionary(p => p.Id, p => p.Name);
         var keyed = animation.Curves.Select(c => c.Property).ToHashSet();
-        channels = RigChannels.Defaults(rig).Keys.Union(keyed).ToArray();
+        channels = binding.Bind.Values.Keys.Union(keyed).ToArray();
         ChannelNames = channels.Select(c => new RigActionChannel(
             $"{names.GetValueOrDefault(RigChannels.Id(c), "?")} · {UiLanguage.Get("Rig." + c[37..])}",
             c.AsSpan(37) switch

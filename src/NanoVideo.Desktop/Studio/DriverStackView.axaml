@@ -40,49 +40,55 @@
       </Grid>
       <TextBlock Text="{Binding Error}" IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                  Foreground="#E5AC74" TextWrapping="Wrap" ToolTip.Tip="{Binding Error}" Margin="6,0,2,3" MaxLines="3" />
-      <ItemsControl ItemsSource="{Binding Steps}" IsVisible="{Binding Expanded}">
-        <ItemsControl.ItemTemplate>
-          <DataTemplate x:DataType="studio:DriverStepViewModel">
-            <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" Margin="0,0,0,3">
-              <Button Grid.Column="0" Classes="tool" Command="{Binding Toggle}"
-                      AutomationProperties.Name="{DynamicResource NV.DriverToggle}" ToolTip.Tip="{DynamicResource NV.DriverToggle}">
-                <wb:WorkbenchIcon Kind="{Binding Icon}" Width="15" Height="15" />
-              </Button>
-              <Button Classes="flat" Grid.Column="1" Command="{Binding Edit}" Padding="4,2"
-                      HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Background="Transparent"
-                      ToolTip.Tip="{Binding Source}" AutomationProperties.Name="{DynamicResource NV.DriverEdit}">
-                <StackPanel>
-                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="5">
-                    <TextBlock Text="{Binding Caption}" />
-                    <TextBlock Grid.Column="1" Classes="dim" Text="{Binding Source}" />
+      <wb:DeferredPanel Active="{Binding Expanded}">
+        <DataTemplate x:DataType="studio:DriverStackViewModel">
+          <StackPanel Spacing="2">
+            <ItemsControl ItemsSource="{Binding Steps}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="studio:DriverStepViewModel">
+                  <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" Margin="0,0,0,3">
+                    <Button Grid.Column="0" Classes="tool" Command="{Binding Toggle}"
+                            AutomationProperties.Name="{DynamicResource NV.DriverToggle}" ToolTip.Tip="{DynamicResource NV.DriverToggle}">
+                      <wb:WorkbenchIcon Kind="{Binding Icon}" Width="15" Height="15" />
+                    </Button>
+                    <Button Classes="flat" Grid.Column="1" Command="{Binding Edit}" Padding="4,2"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Background="Transparent"
+                            ToolTip.Tip="{Binding Source}" AutomationProperties.Name="{DynamicResource NV.DriverEdit}">
+                      <StackPanel>
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="5">
+                          <TextBlock Text="{Binding Caption}" />
+                          <TextBlock Grid.Column="1" Classes="dim" Text="{Binding Source}" />
+                        </Grid>
+                        <TextBlock Classes="dim" Text="{Binding Result}" ToolTip.Tip="{Binding Result}" />
+                      </StackPanel>
+                    </Button>
+                    <Button Grid.Column="2" Classes="tool" Command="{Binding Earlier}"
+                            AutomationProperties.Name="{DynamicResource NV.DriverEarlier}" ToolTip.Tip="{DynamicResource NV.DriverEarlier}">
+                      <wb:WorkbenchIcon Kind="Max" Width="15" Height="15" />
+                    </Button>
+                    <Button Grid.Column="3" Classes="tool" Command="{Binding Later}"
+                            AutomationProperties.Name="{DynamicResource NV.DriverLater}" ToolTip.Tip="{DynamicResource NV.DriverLater}">
+                      <wb:WorkbenchIcon Kind="Min" Width="15" Height="15" />
+                    </Button>
+                    <Button Grid.Column="4" Classes="tool" Command="{Binding Remove}"
+                            AutomationProperties.Name="{DynamicResource NV.DriverRemove}" ToolTip.Tip="{DynamicResource NV.DriverRemove}">
+                      <wb:WorkbenchIcon Kind="Close" Width="15" Height="15" />
+                    </Button>
                   </Grid>
-                  <TextBlock Classes="dim" Text="{Binding Result}" ToolTip.Tip="{Binding Result}" />
-                </StackPanel>
-              </Button>
-              <Button Grid.Column="2" Classes="tool" Command="{Binding Earlier}"
-                      AutomationProperties.Name="{DynamicResource NV.DriverEarlier}" ToolTip.Tip="{DynamicResource NV.DriverEarlier}">
-                <wb:WorkbenchIcon Kind="Max" Width="15" Height="15" />
-              </Button>
-              <Button Grid.Column="3" Classes="tool" Command="{Binding Later}"
-                      AutomationProperties.Name="{DynamicResource NV.DriverLater}" ToolTip.Tip="{DynamicResource NV.DriverLater}">
-                <wb:WorkbenchIcon Kind="Min" Width="15" Height="15" />
-              </Button>
-              <Button Grid.Column="4" Classes="tool" Command="{Binding Remove}"
-                      AutomationProperties.Name="{DynamicResource NV.DriverRemove}" ToolTip.Tip="{DynamicResource NV.DriverRemove}">
-                <wb:WorkbenchIcon Kind="Close" Width="15" Height="15" />
-              </Button>
-            </Grid>
-          </DataTemplate>
-        </ItemsControl.ItemTemplate>
-      </ItemsControl>
-      <WrapPanel IsVisible="{Binding Expanded}" Margin="2,0,0,3">
-        <Button IsVisible="{Binding CanBake}" Classes="flat" FontSize="11" Padding="6,3"
-                Command="{Binding Bake}" Content="{DynamicResource NV.DriverBake}" />
-        <Button IsVisible="{Binding IsBaked}" Classes="flat" FontSize="11" Padding="6,3"
-                Command="{Binding EditBake}" Content="{DynamicResource NV.DriverBaked}" />
-        <Button IsVisible="{Binding IsBaked}" Classes="flat" FontSize="11" Padding="6,3"
-                Command="{Binding Restore}" Content="{DynamicResource NV.DriverRestore}" />
-      </WrapPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <WrapPanel Margin="2,0,0,3">
+              <Button IsVisible="{Binding CanBake}" Classes="flat" FontSize="11" Padding="6,3"
+                      Command="{Binding Bake}" Content="{DynamicResource NV.DriverBake}" />
+              <Button IsVisible="{Binding IsBaked}" Classes="flat" FontSize="11" Padding="6,3"
+                      Command="{Binding EditBake}" Content="{DynamicResource NV.DriverBaked}" />
+              <Button IsVisible="{Binding IsBaked}" Classes="flat" FontSize="11" Padding="6,3"
+                      Command="{Binding Restore}" Content="{DynamicResource NV.DriverRestore}" />
+            </WrapPanel>
+          </StackPanel>
+        </DataTemplate>
+      </wb:DeferredPanel>
     </StackPanel>
   </Border>
 </UserControl>

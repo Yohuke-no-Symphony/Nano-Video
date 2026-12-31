@@ -11,16 +11,16 @@
     <Setter Property="FontSize" Value="12"/>
   </Style>
   <Style Selector="wb|VectorEditor > TextBlock.axisX">
-    <Setter Property="Foreground" Value="#F19B91"/>
+    <Setter Property="Foreground" Value="{DynamicResource WorkbenchAxisX}"/>
   </Style>
   <Style Selector="wb|VectorEditor > TextBlock.axisY">
-    <Setter Property="Foreground" Value="#8AD5BF"/>
+    <Setter Property="Foreground" Value="{DynamicResource WorkbenchAxisY}"/>
   </Style>
   <Style Selector="wb|VectorEditor > TextBlock.axisZ">
-    <Setter Property="Foreground" Value="#91B8F5"/>
+    <Setter Property="Foreground" Value="{DynamicResource WorkbenchAxisZ}"/>
   </Style>
   <Style Selector="wb|VectorEditor > TextBlock.axisW">
-    <Setter Property="Foreground" Value="#C5A1FF"/>
+    <Setter Property="Foreground" Value="{DynamicResource WorkbenchAxisW}"/>
   </Style>
   <Style Selector="wb|InspectorRow.variableDrop">
     <Setter Property="Background" Value="{DynamicResource WorkbenchSelection}" />
@@ -37,8 +37,8 @@
       <ControlTemplate>
         <Grid Background="Transparent">
           <Border Name="Box" Width="15" Height="15" CornerRadius="3" BorderThickness="1"
-                  BorderBrush="#96A7AA" Background="#22000000">
-            <PathIcon Name="Mark" Width="10" Height="8" Foreground="#102D28" IsVisible="False"
+                  BorderBrush="{DynamicResource WorkbenchMuted}" Background="{DynamicResource WorkbenchField}">
+            <PathIcon Name="Mark" Width="10" Height="8" Foreground="{DynamicResource WorkbenchOnAccent}" IsVisible="False"
                       Data="M0,4 L1.4,2.6 L4,5.2 L9.2,0 L10.6,1.4 L4,8 Z"/>
           </Border>
         </Grid>
@@ -53,7 +53,7 @@
     <Setter Property="IsVisible" Value="True"/>
   </Style>
   <Style Selector="wb|InspectorCard CheckBox.componentSwitch:pointerover /template/ Border#Box, wb|InspectorCard CheckBox.componentSwitch:focus-visible /template/ Border#Box">
-    <Setter Property="BorderBrush" Value="White"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchText}"/>
   </Style>
   <Style Selector="wb|InspectorCard CheckBox.componentSwitch:disabled /template/ Border#Box">
     <Setter Property="Opacity" Value=".5"/>
@@ -69,7 +69,7 @@
     </Setter>
   </Style>
   <Style Selector="wb|InspectorCard ToggleButton#Fold:pointerover /template/ Border#Hit">
-    <Setter Property="Background" Value="#12FFFFFF"/>
+    <Setter Property="Background" Value="{DynamicResource WorkbenchListHover}"/>
   </Style>
   <Style Selector="wb|InspectorCard ToggleButton#Fold:focus-visible /template/ Border#Hit">
     <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchAccent}"/>
@@ -86,10 +86,10 @@
     </Setter>
   </Style>
   <Style Selector="wb|InspectorSection ToggleButton#InspectorSectionToggle:checked /template/ Border#Bar">
-    <Setter Property="BorderBrush" Value="#373D40"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchBorder}"/>
   </Style>
   <Style Selector="wb|InspectorSection ToggleButton#InspectorSectionToggle:pointerover /template/ Border#Bar">
-    <Setter Property="Background" Value="#282E31"/>
+    <Setter Property="Background" Value="{DynamicResource WorkbenchListHover}"/>
   </Style>
   <Style Selector="wb|InspectorSection ToggleButton#InspectorSectionToggle:focus-visible /template/ Border#Bar">
     <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchAccent}"/>
@@ -97,6 +97,6 @@
   <Style Selector="TextBlock.validationError">
     <Setter Property="TextWrapping" Value="Wrap"/>
     <Setter Property="FontSize" Value="12"/>
-    <Setter Property="Foreground" Value="#E5AC74"/>
+    <Setter Property="Foreground" Value="{DynamicResource WorkbenchWarning}"/>
   </Style>
 </Styles>

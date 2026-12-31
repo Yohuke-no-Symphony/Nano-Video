@@ -4,10 +4,12 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Assets;
 using NanoVideo.Desktop.Playback;
 using NanoVideo.Desktop.Rigs;
 using NanoVideo.Desktop.Timeline;
@@ -49,6 +51,123 @@ public sealed class RigDraftSafetyTests : IDisposable
         return ((PlaybackViewModel)((TimelinePanel)panel!).DataContext!).Editor;
     }
 
+    [AvaloniaFact]
+    public async Task SlotImageReferenceKeepsCandidateSeparateFromTheBaseImageAndAlternatives()
+    {
+        var file = RigEditorFixture.Create(folder.FullName);
+        var image = file.Document.Assets.Single();
+        var other = image with { Id = Guid.NewGuid(), Path = "Assets/Alternate.png" };
+        File.Copy(Path.Combine(folder.FullName, image.Path), Path.Combine(folder.FullName, other.Path));
+        file = ProjectStore.Persist(file with { Document = file.Document with { Assets = [image, other] } });
+        await using var app = new McpStudioFixture(existing: file);
+        var studio = app.Studio;
+        var window = studio.Window;
+        var rig = studio.Document.Resources.Single();
+        studio.OpenRig(rig);
+        await app.Host.Tasks.DrainAsync(TestContext.Current.CancellationToken);
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        var model = studio.RigEditors[rig.Id];
+        var field = window.GetVisualDescendants().OfType<AssetReferencePicker>().Single(p => p.Picker.Name == "SlotImage");
+        var tree = Assert.IsType<AssetTreeView>(window.Workbench.Tools.Single(t => t.Panel == WorkbenchPanel.Assets).Body.Content);
+        using var data = new DataTransfer();
+        data.Add(DataTransferItem.Create(AssetTreeView.RowFormat, tree.Model.Find(other.Id)!));
+        var drop = new DragEventArgs(DragDrop.DropEvent, data, field, default, KeyModifiers.None);
+        field.RaiseEvent(drop);
+        Assert.Equal(DragDropEffects.Copy, drop.DragEffects);
+        Assert.Equal(other.Id, model.Images[model.ImageIndex].Id);
+        Assert.Equal(image.Id, model.Slot!.ImageId);
+        Assert.False(model.Dirty);
+        model.AddAlternativeCommand.Execute(null);
+        Assert.Equal(other.Id, Assert.Single(model.Slot!.Alternatives));
+        Assert.Equal(image.Id, model.Slot.ImageId);
+        model.Undo();
+        Assert.Empty(model.Slot!.Alternatives);
+        field.Picker.SelectedItem = other.Name;
+        model.AssignImageCommand.Execute(null);
+        Assert.Equal(other.Id, model.Slot!.ImageId);
+        model.Undo();
+        Assert.Equal(image.Id, model.Slot!.ImageId);
+        Assert.Equal(image.Name, field.Picker.SelectedItem);
+    }
+
+    [AvaloniaFact]
+    public async Task RigReferencesRejectWrongTypesAndCancelMappingWithoutChangingTheClip()
+    {
+        var file = RigEditorFixture.Create(folder.FullName);
+        var rig = file.Document.Resources.Single();
+        var other = RigResources.Read<RigAsset>(rig) with { Id = Guid.NewGuid() };
+        var action = new RigAnimation(Guid.NewGuid(), rig.Id, 1, []);
+        var pose = new RigPose(Guid.NewGuid(), other.Id, new() { [RigChannels.Target(other.Constraints[0].Id)] = new Vector2(120, 75) });
+        file = AssetDatabase.SaveResources(file with
+        {
+            Document = file.Document with
+            {
+                Resources = [rig, new(other.Id, "Assets/Other.nvrig", JsonSerializer.Serialize(other)),
+                    new(action.Id, "Assets/Reach.nvanim", RigResources.Write(action)),
+                    new(pose.Id, "Assets/Other.nvpose", JsonSerializer.Serialize(pose))]
+            }
+        });
+        await using var app = new McpStudioFixture(existing: file);
+        var studio = app.Studio;
+        var window = studio.Window;
+        var editor = Editor(app);
+        editor.InsertRig(rig);
+        var clip = editor.Sequence.Tracks[0].Clips[0];
+        window.ShowPanel(WorkbenchPanel.Properties);
+        var tree = Assert.IsType<AssetTreeView>(window.Workbench.Tools.Single(t => t.Panel == WorkbenchPanel.Assets).Body.Content);
+        AssetReferencePicker Field(string name)
+        {
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            return window.GetVisualDescendants().OfType<AssetReferencePicker>().Single(item => item.Picker.Name == name);
+        }
+        DragDropEffects Drop(AssetReferencePicker field, Guid id)
+        {
+            using var data = new DataTransfer();
+            data.Add(DataTransferItem.Create(AssetTreeView.RowFormat, tree.Model.Find(id)!));
+            var drop = new DragEventArgs(DragDrop.DropEvent, data, field, default, KeyModifiers.None);
+            field.RaiseEvent(drop);
+            return drop.DragEffects;
+        }
+        var token = TestContext.Current.CancellationToken;
+        await app.Host.Tasks.DrainAsync(token);
+        var original = studio.Document;
+        var poseField = Field("RigPose");
+        Assert.Equal(DragDropEffects.None, Drop(poseField, action.Id));
+        Assert.Equal(DragDropEffects.None, Drop(Field("RigMotion"), pose.Id));
+        poseField.Picker.SelectedIndex = 1;
+        Dispatcher.UIThread.RunJobs();
+        Assert.Single(window.OwnedWindows.OfType<RigMappingDialog>()).Close(false);
+        await app.Host.Tasks.DrainAsync(token);
+        Assert.Same(original, studio.Document);
+        Assert.Equal(0, Field("RigPose").Picker.SelectedIndex);
+        Assert.True(Field("RigPose").IsEffectivelyEnabled);
+        var motion = Field("RigMotion");
+        motion.FindControl<Button>("BrowseAsset")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Dispatcher.UIThread.RunJobs();
+        var dialog = Assert.Single(window.OwnedWindows.OfType<AssetSelectionWindow>());
+        var choices = Assert.IsType<AssetSelectionViewModel>(dialog.DataContext);
+        Assert.Contains(choices.Matches, item => item.Id == action.Id && item.Available);
+        Assert.DoesNotContain(choices.Matches, item => item.Id == pose.Id);
+        dialog.Close();
+        Assert.Same(original, studio.Document);
+        Assert.Equal(DragDropEffects.Copy, Drop(motion, action.Id));
+        await app.Host.Tasks.DrainAsync(token);
+        Assert.Equal(action.Id, editor.Sequence.Tracks[0].Clips[0].Rig!.AnimationId);
+        var button = Field("RigMotion").FindControl<Button>("AssetPreviewField")!;
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Assert.True(tree.Model.Find(action.Id)!.IsPinged);
+        Assert.Equal(clip.Id, editor.Selection.ClipId);
+        using var mouse = new Pointer(Pointer.GetNextFreeId(), PointerType.Mouse, true);
+        var down = new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed);
+        var point = button.TranslatePoint(new Rect(button.Bounds.Size).Center, window)!.Value;
+        button.RaiseEvent(new PointerPressedEventArgs(button, mouse, window, point, 0, down, KeyModifiers.None, 2));
+        await app.Host.Tasks.DrainAsync(token);
+        Assert.Contains(action.Id, studio.MotionEditors.Keys);
+        Assert.Empty(studio.RigEditors);
+    }
+
     [AvaloniaTheory]
     [InlineData(".nvpose")]
     [InlineData(".nvanim")]
@@ -64,7 +183,7 @@ public sealed class RigDraftSafetyTests : IDisposable
         var clip = track.Clips[0];
         var missing = clip.Rig! with { PoseId = Guid.NewGuid(), AnimationId = Guid.NewGuid() };
         editor.Commit(s => TimelineProperties.ChangeClip(s, clip.Id, c => c with { Rig = missing }));
-        async Task<RigInspectorViewModel> Inspector()
+        async Task<(ComboBox Pose, ComboBox Motion)> Inspector()
         {
             await app.Host.Tasks.DrainAsync(TestContext.Current.CancellationToken);
             editor.Select(new(track.Id, clip.Id));
@@ -72,32 +191,38 @@ public sealed class RigDraftSafetyTests : IDisposable
             Dispatcher.UIThread.RunJobs();
             studio.Window.UpdateLayout();
             var view = Assert.Single(studio.Window.GetVisualDescendants().OfType<RigInspector>());
-            return Assert.IsType<RigInspectorViewModel>(view.DataContext);
+            var references = view.GetVisualDescendants().OfType<AssetReferencePicker>().ToArray();
+            Assert.Equal(2, references.Length);
+            Assert.DoesNotContain(view.GetVisualDescendants().OfType<Button>(),
+                button => button.Name == "RigOpen" || Equals(button.Content, UiLanguage.Get("RigAnimator.New")) ||
+                    Equals(button.Content, UiLanguage.Get("Rig.Extract")));
+            return (references.Single(r => r.Picker.Name == "RigPose").Picker,
+                references.Single(r => r.Picker.Name == "RigMotion").Picker);
         }
-        var vm = await Inspector();
-        Assert.Contains(missing.PoseId.ToString()!, vm.PoseNames[vm.PoseIndex]);
-        Assert.Contains(missing.AnimationId.ToString()!, vm.MotionNames[vm.MotionIndex]);
+        var fields = await Inspector();
+        Assert.Contains(missing.PoseId.ToString()!, fields.Pose.SelectedItem!.ToString());
+        Assert.Contains(missing.AnimationId.ToString()!, fields.Motion.SelectedItem!.ToString());
         if (resource is null)
         {
-            vm.PoseIndex = 0;
-            vm = await Inspector();
+            fields.Pose.SelectedIndex = 0;
+            fields = await Inspector();
             Assert.Null(editor.Sequence.Tracks[0].Clips[0].Rig!.PoseId);
             Assert.Equal(missing.AnimationId, editor.Sequence.Tracks[0].Clips[0].Rig!.AnimationId);
-            vm.MotionIndex = 0;
+            fields.Motion.SelectedIndex = 0;
         }
         else if (extension == ".nvpose")
         {
-            vm.PoseIndex = Array.IndexOf(vm.PoseNames, resource.Name);
-            vm = await Inspector();
+            fields.Pose.SelectedItem = resource.Name;
+            fields = await Inspector();
             Assert.Equal(resource.Id, editor.Sequence.Tracks[0].Clips[0].Rig!.PoseId);
-            vm.MotionIndex = 0;
+            fields.Motion.SelectedIndex = 0;
         }
         else
         {
-            vm.MotionIndex = Array.IndexOf(vm.MotionNames, resource.Name);
-            vm = await Inspector();
+            fields.Motion.SelectedItem = resource.Name;
+            fields = await Inspector();
             Assert.Equal(resource.Id, editor.Sequence.Tracks[0].Clips[0].Rig!.AnimationId);
-            vm.PoseIndex = 0;
+            fields.Pose.SelectedIndex = 0;
         }
         await app.Host.Tasks.DrainAsync(TestContext.Current.CancellationToken);
         var repaired = editor.Sequence.Tracks[0].Clips[0].Rig!;
@@ -171,12 +296,81 @@ public sealed class RigDraftSafetyTests : IDisposable
         Assert.Equal(.25, values[RigChannels.Weight(ik.Id)].Scalar);
         Assert.Equal(new Vector2(180, 110), values[RigChannels.Target(ik.Id)].Vector);
         Assert.Same(draft, model.Draft);
-        Assert.False(model.CanUndo);
+        Assert.True(model.CanUndo);
+        model.Undo();
+        Assert.Equal(ik.Target, model.Target);
+        Assert.Equal(.25, model.Blend);
+        model.Redo();
+        Assert.Equal(new Vector2(180, 110), model.Target);
+        Assert.Same(draft, model.Draft);
         Assert.Contains(view.GetVisualDescendants().OfType<VectorEditor>(), editor => editor.X == 100 && editor.Y == 5);
         model.ResetTestCommand.Execute(null);
+        Assert.False(model.CanUndo);
+        Assert.False(model.CanRedo);
         Assert.True(view.FindControl<ComboBox>("RigParent")!.IsEffectivelyEnabled);
         Assert.Equal(ik.Target, model.Target);
         Assert.Equal(tip.Rotation, model.Rotation);
+        Assert.False(model.Dirty);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public async Task RotationDragUsesOneLocalUndoEvenWhenFloating(bool preview, bool floating)
+    {
+        await using var app = Open();
+        var studio = app.Studio;
+        await studio.ResourceCommandAsync("NewRig", null);
+        var model = Assert.Single(studio.RigEditors).Value;
+        var draft = model.Draft;
+        var key = "rig:" + draft.Id.ToString("N");
+        var workbench = studio.Window.Workbench;
+        model.TransformTool = 2;
+        model.Mode = preview ? 4 : 0;
+        if (floating)
+        {
+            workbench.FloatEditor(key);
+        }
+        Dispatcher.UIThread.RunJobs();
+        var view = Assert.IsType<RigEditorWindow>(workbench.Editors[key].Body.Content);
+        var window = Assert.IsAssignableFrom<Window>(TopLevel.GetTopLevel(view));
+        Assert.Equal(floating, window != studio.Window);
+        window.UpdateLayout();
+        var canvas = view.FindControl<RigCanvas>("RigCanvas")!;
+        var center = canvas.TranslatePoint(new(canvas.Bounds.Width / 2, canvas.Bounds.Height / 2), window)!.Value;
+        var radius = model.Bone.Length * model.Zoom * Math.Min((canvas.Bounds.Width - 20) / draft.Width,
+            (canvas.Bounds.Height - 20) / draft.Height);
+        var start = center + new Point(radius, 0);
+        var end = center + new Point(radius, radius);
+        window.MouseDown(start, MouseButton.Left);
+        window.MouseMove(center + new Point(radius, radius / 2));
+        window.MouseMove(end);
+        window.MouseUp(end, MouseButton.Left);
+        Assert.Equal(45, model.Rotation, 5);
+        Assert.Equal(!preview, model.Dirty);
+        Assert.True(model.CanUndo);
+        var primary = OperatingSystem.IsMacOS() ? RawInputModifiers.Meta : RawInputModifiers.Control;
+        void Press(Key code, RawInputModifiers modifiers)
+        {
+            window.KeyPress(code, modifiers, PhysicalKey.None, null);
+            window.KeyRelease(code, modifiers, PhysicalKey.None, null);
+            Dispatcher.UIThread.RunJobs();
+        }
+        Press(Key.Z, primary);
+        Assert.Equal(0, model.Rotation);
+        Assert.Same(draft, model.Draft);
+        Assert.False(model.CanUndo);
+        Assert.True(model.CanRedo);
+        Press(Key.Z, primary);
+        Assert.Same(model, studio.RigEditors[draft.Id]);
+        Assert.Contains(studio.Document.Resources, resource => resource.Id == draft.Id);
+        Press(Key.Z, primary | RawInputModifiers.Shift);
+        Assert.Equal(45, model.Rotation, 5);
+        studio.Window.SetShortcuts(new Dictionary<string, string> { ["Undo"] = "F8" });
+        Press(Key.F8, RawInputModifiers.None);
+        Assert.Equal(0, model.Rotation);
         Assert.False(model.Dirty);
     }
 

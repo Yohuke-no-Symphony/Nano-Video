@@ -1,0 +1,24 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:w="using:NanoVideo.Desktop.Workbench" xmlns:r="using:NanoVideo.Desktop.Rigs"
+             x:Class="NanoVideo.Desktop.Rigs.RigMotionPanel" x:DataType="r:RigAnimatorViewModel"
+             Background="{DynamicResource WorkbenchBackground}">
+  <UserControl.Content>
+    <Grid RowDefinitions="Auto,*,Auto">
+      <Grid ColumnDefinitions="Auto,*,Auto" Background="{DynamicResource WorkbenchSurface}" Margin="0,0,0,3">
+        <StackPanel Orientation="Horizontal">
+          <Button Classes="tool" Command="{Binding UndoCommand}" IsEnabled="{Binding CanUndo}" ToolTip.Tip="{DynamicResource NV.Undo}" AutomationProperties.Name="{DynamicResource NV.Undo}"><w:WorkbenchIcon Kind="Undo" Width="16" Height="16"/></Button>
+          <Button Classes="tool" Command="{Binding RedoCommand}" IsEnabled="{Binding CanRedo}" ToolTip.Tip="{DynamicResource NV.Redo}" AutomationProperties.Name="{DynamicResource NV.Redo}"><w:WorkbenchIcon Kind="Redo" Width="16" Height="16"/></Button>
+          <Button Classes="tool" Command="{Binding DiscardCommand}" IsEnabled="{Binding Dirty}" ToolTip.Tip="{DynamicResource NV.Discard}" AutomationProperties.Name="{DynamicResource NV.Discard}"><w:WorkbenchIcon Kind="Refresh" Width="16" Height="16"/></Button>
+        </StackPanel>
+        <TextBlock Grid.Column="1" Text="{Binding RigName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="8,0"/>
+        <StackPanel Grid.Column="2" Orientation="Horizontal">
+          <Button Classes="tool" Name="MotionSave" Command="{Binding SaveCommand}" IsEnabled="{Binding CanSave}" ToolTip.Tip="{DynamicResource NV.Save}" AutomationProperties.Name="{DynamicResource NV.Save}"><w:WorkbenchIcon Kind="Save" Width="16" Height="16"/></Button>
+          <Button Content="{DynamicResource NV.ProjectApply}" Command="{Binding AssignCommand}" IsEnabled="{Binding CanAssign}"/>
+        </StackPanel>
+      </Grid>
+      <Decorator Name="EditorHost" Grid.Row="1"/>
+      <TextBlock Grid.Row="2" Text="{Binding Status}" IsVisible="{Binding !!Status}" TextWrapping="Wrap"
+                 Foreground="{DynamicResource WorkbenchAccent}" Margin="6,3"/>
+    </Grid>
+  </UserControl.Content>
+</UserControl>

@@ -31,6 +31,25 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
         document.Subclips.Where(item => item.Selection.AssetId == asset);
     public event Action? Rebuilding;
     public event Action? Rebuilt;
+    public event Action? FileNamesChanged;
+    public bool ShowFileExtensions
+    {
+        get;
+        set
+        {
+            if (!SetProperty(ref field, value))
+            {
+                return;
+            }
+            foreach (var row in index.Values)
+            {
+                row.ShowFileExtensions = value;
+            }
+            OnPropertyChanged(nameof(SelectionTitle));
+            FileNamesChanged?.Invoke();
+        }
+    } = true;
+
     public bool OpenScriptsExternally { get; set; } = true;
     private Dictionary<Guid, AssetTreeRow> index = [];
     private Dictionary<Guid, AssetInfo> descriptions = [];
@@ -92,7 +111,7 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
     public AssetTreeRow? CurrentDirectory => folders.GetValueOrDefault(location);
     public AssetTreeRow? DetailRow => SelectionCount > 1 ? null : Selected ?? CurrentDirectory;
     public string? SelectionTitle => SelectionCount > 1
-        ? UiLanguage.Format("ProjectSelectionCount", SelectionCount) : DetailRow?.Name;
+        ? UiLanguage.Format("ProjectSelectionCount", SelectionCount) : DetailRow?.DisplayName;
     public bool CanBrowseReferences => DetailRow?.ReferencedBy.Count > 0;
     public Guid CurrentFolder => Selected is { ReadOnly: false } row ? row.IsFolder ? row.Id : row.ParentId!.Value :
         CurrentDirectory is { ReadOnly: false } folder ? folder.Id : AssetFolders.Root;
@@ -141,10 +160,18 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
             OpeningIndex = null;
         }
         document = current;
-        folders = AssetFolders.All(document).ToDictionary(folder => folder.Id,
+        descriptions = (OpeningIndex?.Items ?? AssetDatabase.DescribeAssets(current)).ToDictionary(item => item.Id);
+        var projectFolders = AssetFolders.All(document);
+        // AssetDisk.Folder matches exact paths, whereas AssetInfo.FolderId also accepts case and normalization variants.
+        var folderIds = projectFolders.ToDictionary(folder => descriptions[folder.Id].Path!, folder => folder.Id,
+            StringComparer.Ordinal);
+        Guid FolderForPath(string path) =>
+            folderIds.GetValueOrDefault(Path.GetDirectoryName(path)?.Replace('\\', '/') ?? "", AssetFolders.Root);
+
+        folders = projectFolders.ToDictionary(folder => folder.Id,
             folder => new AssetTreeRow(folder.Id, folder.Name, folder.ParentId)
             {
-                Folder = folder, FilePath = file is null ? null : Path.Combine(file.DirectoryPath, AssetFolders.RelativePath(document, folder.Id))
+                Folder = folder, FilePath = file is null ? null : Path.Combine(file.DirectoryPath, descriptions[folder.Id].Path!)
             });
         string? Full(string? path) => file is null || string.IsNullOrEmpty(path) ? path : Path.Combine(file.DirectoryPath, path);
         AddPresets();
@@ -188,7 +215,7 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
         }
         foreach (var timeline in current.Timelines)
         {
-            var parent = AssetDisk.Folder(current, timeline.Path);
+            var parent = FolderForPath(timeline.Path);
             folders[parent].Children.Add(new(timeline.Id, timeline.Name, parent)
             {
                 Timeline = true, Variant = timeline.Variant, ActiveTimeline = timeline.Id == current.TimelineId,
@@ -197,7 +224,7 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
         }
         foreach (var graph in current.Graphs)
         {
-            var parent = AssetDisk.Folder(current, graph.Path);
+            var parent = FolderForPath(graph.Path);
             folders[parent].Children.Add(new(graph.Id, graph.Name, parent)
             {
                 Graph = true, IsEffectGraph = graph.HasTimelineOutput, FilePath = Full(graph.Path), Details = graph.Path,
@@ -215,11 +242,12 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
         }
         foreach (var resource in current.Resources)
         {
-            var parent = AssetFolders.FolderOf(current, resource);
+            var parent = FolderForPath(resource.Path);
             var data = resource.Extension == ".nvasset" ? DataAssetDocument.Parse(resource.Source) : null;
             Add(new(resource.Id, resource.Name, resource.Origin?.ParentId ?? parent)
             {
-                CustomIcon = data is null ? null : AssetIcons.ResolveIcon(file, data.Icon ?? TypeIcon?.Invoke(data.TypeId)),
+                CustomIcon = data is null ? null : AssetIcons.ResolveIcon(file, data.Icon ?? TypeIcon?.Invoke(data.TypeId),
+                    data.TypeId == RigMask.TYPE_ID ? "RigMask" : "DataAsset"),
                 ReadOnly = resource.Origin is not null, Resource = resource, Missing = resource.Missing, Details = resource.Path,
                 FilePath = file is not null && resource.Origin is not null
                     ? AssetDisk.Resolve(file.DirectoryPath, resource.Path) : Full(resource.Path)
@@ -275,7 +303,6 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
                 }
             }
         }
-        descriptions = (OpeningIndex?.Items ?? AssetDatabase.DescribeAssets(current)).ToDictionary(item => item.Id);
         foreach (var row in index.Values)
         {
             descriptions[row.Id] = descriptions.TryGetValue(row.Id, out var info)
@@ -310,8 +337,9 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
         }
     }
 
-    private static void Prepare(AssetTreeRow row, Guid root, int depth)
+    private void Prepare(AssetTreeRow row, Guid root, int depth)
     {
+        row.ShowFileExtensions = ShowFileExtensions;
         row.RootId = root;
         row.Indent = depth * 13;
         if (!row.IsFolder && !row.HasOutputs)

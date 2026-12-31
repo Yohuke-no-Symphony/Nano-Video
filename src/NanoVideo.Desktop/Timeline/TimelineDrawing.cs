@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Media;
 using NanoVideo.Core.Projects;
@@ -16,6 +17,8 @@ internal static class TimelineDrawing
     private static readonly IBrush effectFill = Brush.Parse("#57496F");
     private static readonly IBrush midiFill = Brush.Parse("#3C344F");
     private static readonly Pen line = new(notes, 1.4);
+    // Edits replace the key array. A weak key lets undo revisions and temporary drag previews expire with their owner.
+    private static readonly ConditionalWeakTable<Keyframe[], TimelineCurveMetrics> curves = new();
 
     public static IBrush Tint(TrackKind kind) => kind == TrackKind.Group ? group : visual;
 
@@ -38,20 +41,41 @@ internal static class TimelineDrawing
         _ => pictureFill
     };
 
-    public static (double Min, double Span) ValueRange(AnimationCurve curve)
+    internal static TimelineCurveMetrics Metrics(AnimationCurve curve) =>
+        curves.GetValue(curve.Keys, static keys => new TimelineCurveMetrics(keys));
+
+    public static (double Min, double Span) ValueRange(AnimationCurve curve) => Metrics(curve).Values;
+
+    // Search in the caller's coordinates so zooming and floating-point rounding cannot move edge keys.
+    internal static (int First, int End) KeyWindow<T>(T[] keys, double left, double right, Func<T, double> position,
+        bool ordered = true)
     {
-        var min = double.PositiveInfinity;
-        var max = double.NegativeInfinity;
-        foreach (var key in curve.Keys)
+        if (!ordered || keys.Length == 0)
         {
-            var value = key.NumericValue;
-            for (var axis = 0; axis < value.Count; axis++)
-            {
-                min = Math.Min(min, value[axis]);
-                max = Math.Max(max, value[axis]);
-            }
+            return (0, keys.Length);
         }
-        return min == max ? (min - .5, 1) : (min, max - min);
+        var first = position(keys[0]) < left ? Bound(1, left, false) : 0;
+        var end = position(keys[^1]) > right ? Bound(first, right, true) : keys.Length;
+        return (first, end);
+
+        int Bound(int low, double edge, bool upper)
+        {
+            var high = keys.Length;
+            while (low < high)
+            {
+                var middle = low + (high - low) / 2;
+                var x = position(keys[middle]);
+                if (upper ? x <= edge : x < edge)
+                {
+                    low = middle + 1;
+                }
+                else
+                {
+                    high = middle;
+                }
+            }
+            return low;
+        }
     }
 
     public static void DrawMedia(DrawingContext context, TimelineEditorViewModel editor, Clip clip, double top,

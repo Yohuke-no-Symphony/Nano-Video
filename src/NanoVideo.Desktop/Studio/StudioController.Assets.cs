@@ -23,6 +23,7 @@ internal sealed partial class StudioController
     private Control CreateAssets()
     {
         assets.ImportRequested += () => _ = RunAsync(ImportAsync);
+        assets.ExtractAssetRequested += row => _ = RunAsync(() => ExtractDataAssetAsync(row));
         assets.ExportAssetPackageRequested += id => _ = RunAsync(() => ExportAssetPackageAsync(id));
         assets.NewLayerEffectRequested += () => _ = RunAsync(() => ShowLayerEffectAsync());
         assets.Model.TypeIcon = type => InspectorVersion?.AvailableEditors.DataAssets.GetValueOrDefault(type)?.Icon;

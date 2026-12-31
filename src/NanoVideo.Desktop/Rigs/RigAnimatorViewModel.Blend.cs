@@ -24,6 +24,18 @@ internal sealed partial class RigAnimatorViewModel
     }
 
     public bool HasBlend => Blend is not null;
+    public bool ShowSamples
+    {
+        get => field && !IsDirect;
+        set => SetProperty(ref field, value);
+    }
+    public int BlendCount => Blend?.Children.Length ?? 0;
+    public string ChildName(RigBlendChild child) => child.BlendTree is { } nested ? BlendLabel(nested.Mode) :
+        MotionName(child.AnimationId);
+    public string BlendBreadcrumb => string.Join("  ›  ", new[] { Breadcrumb, StateName }.Concat(blendPath.Select(i => $"{i + 1}")));
+    public string ChildCommandLabel => UiLanguage.Get(ChildIsTree ? "Animator.EditBlend" : "Animator.ConvertBlend");
+    public string ChildTitle => $"{UiLanguage.Get(ChildIsTree ? "Animator.Blend" : "Rig.Motion")}  ·  {ChildIndex + 1}";
+    public bool NeedsBlendParameter => !Parameters.Any(p => p.Kind is RigParameterKind.Float or RigParameterKind.Int);
     public string BlendHint
     {
         get
@@ -73,8 +85,7 @@ internal sealed partial class RigAnimatorViewModel
         {
             var weights = Weights;
             return Blend?.Children.Select((c, i) => $"{i + 1}  ·  {weights[i]:P0}  " +
-                (c.BlendTree is { } nested ? BlendLabel(nested.Mode) : Path.GetFileNameWithoutExtension(available.FirstOrDefault(a => a.Id == c.AnimationId)?.Name)
-                ?? UiLanguage.Get("Missing"))).ToArray() ?? [];
+                ChildName(c)).ToArray() ?? [];
         }
     }
 
@@ -268,21 +279,34 @@ internal sealed partial class RigAnimatorViewModel
         Update();
     }
 
-    private RigBlendTree MakeTree(Guid id) => new(RigBlendMode.Simple1D,
-        [new(id) { ParameterId = Axes[0].Id }, new(available.FirstOrDefault(a => a.Id != id)?.Id ?? id)
+    private RigBlendTree MakeTree(Guid id, RigParameter[] axes) => new(RigBlendMode.Simple1D,
+        [new(id) { ParameterId = axes[0].Id }, new(available.FirstOrDefault(a => a.Id != id)?.Id ?? id)
         {
-            ParameterId = Axes[^1].Id, Threshold = 1, Position = new(1, 0)
+            ParameterId = axes[^1].Id, Threshold = 1, Position = new(1, 0)
         }])
     {
-        ParameterX = Axes[0].Id, ParameterY = Axes[^1].Id
+        ParameterX = axes[0].Id, ParameterY = axes[^1].Id
     };
 
-    [RelayCommand]
+    private RigState WithBlend(RigState node, out RigParameter? parameter)
+    {
+        var axes = Axes;
+        parameter = axes.Length == 0 ? MakeParameter() : null;
+        return node with
+        {
+            AnimationId = Guid.Empty,
+            BlendTree = MakeTree(node.AnimationId, parameter is null ? axes : [parameter])
+        };
+    }
+
     public void CreateBlend()
     {
-        if (State is { } node && IsAction && CanBlend)
+        if (!refreshing && Layer is { } layer && State is { } node && IsAction && CanEditAction)
         {
-            SetState(node with { AnimationId = Guid.Empty, BlendTree = MakeTree(node.AnimationId) });
+            var states = layer.States.ToArray();
+            states[stateIndex] = WithBlend(node, out var parameter);
+            InspectState();
+            SetLayer(layer with { States = states }, parameter);
         }
     }
 
@@ -291,7 +315,7 @@ internal sealed partial class RigAnimatorViewModel
     {
         if (Child is { } c && !ChildIsTree && CanBlend)
         {
-            SetChild(c with { AnimationId = Guid.Empty, BlendTree = MakeTree(c.AnimationId) });
+            SetChild(c with { AnimationId = Guid.Empty, BlendTree = MakeTree(c.AnimationId, Axes) });
         }
         if (ChildIsTree)
         {
@@ -310,6 +334,10 @@ internal sealed partial class RigAnimatorViewModel
             blendPath = blendPath[..^1];
             RefreshSelection();
         }
+        else if (EditingBlend)
+        {
+            SelectNode(stateIndex);
+        }
     }
 
     [RelayCommand]
@@ -324,7 +352,7 @@ internal sealed partial class RigAnimatorViewModel
     public bool CanDropChild(Guid id, int index) => HasBlend && CanBlend && AcceptsAction(id) &&
         (index == -1 || Blend!.Children.ElementAtOrDefault(index) is { BlendTree: null });
 
-    public void DropChild(Guid id, int index = -1)
+    public void DropChild(Guid id, int index = -1, bool nested = false)
     {
         if (!CanDropChild(id, index))
         {
@@ -340,8 +368,20 @@ internal sealed partial class RigAnimatorViewModel
         {
             var x = tree.Children.Max(c => Math.Max(c.Position.X, c.Threshold)) + 1;
             var child = new RigBlendChild(id) { Position = new(x, 0), Threshold = x, ParameterId = Axes[0].Id };
+            if (nested)
+            {
+                child = child with { AnimationId = Guid.Empty, BlendTree = MakeTree(id, Axes) };
+            }
             blendIndex = tree.Children.Length;
             SetBlend(tree with { Children = [.. tree.Children, child] });
+        }
+    }
+
+    public void AddBlendChild()
+    {
+        if (CanBlend)
+        {
+            DropChild(available[0].Id, nested: true);
         }
     }
 

@@ -193,7 +193,7 @@ internal sealed partial class StudioController
             Field("SequenceDuration", VideoTime.FromSeconds(Math.Max(0, end - timeline.Range.Start)).Format());
             if (timeline.Variant is { } variant)
             {
-                Field("InspectorSource", assets.Model.Find(variant.SourceId)?.Name ?? UiLanguage.Get("Missing"));
+                Field("InspectorSource", assets.Model.Find(variant.SourceId)?.DisplayName ?? UiLanguage.Get("Missing"));
             }
             foreach (var input in sequence.Parameters)
             {

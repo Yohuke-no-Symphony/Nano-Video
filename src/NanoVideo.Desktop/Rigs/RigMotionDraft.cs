@@ -27,10 +27,17 @@ internal sealed record RigMotionDraft(RigAnimation? Animation, RigAnimator? Cont
                 .SelectMany(l => RigResources.MaskChannels(RigResources.Get<RigMask>(document, l.MaskId!.Value))))
             .Distinct();
 
-    public static IEnumerable<ProjectResource> Available(ProjectDocument document, Guid rig)
+    public static IEnumerable<ProjectResource> Available(ProjectDocument document, Guid rig, RigAnimator? validated = null)
     {
+        // Constructing the layer mixer already read and validated all of its referenced actions.
+        var loaded = validated?.RigId == rig ? RigResources.Motions(validated).ToHashSet() : null;
         foreach (var resource in document.Resources.Where(r => !r.Missing && RigResources.IsAnimation(r)))
         {
+            if (loaded?.Contains(resource.Id) == true)
+            {
+                yield return resource;
+                continue;
+            }
             RigAnimation animation;
             try
             {

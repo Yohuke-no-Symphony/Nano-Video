@@ -19,6 +19,8 @@ internal sealed partial class RigCanvas : Control
     private Vector offset;
     private Point anchor;
     private Point? cursor;
+    private RigMesh? wireMesh;
+    private StreamGeometry? wireGeometry;
 
     public RigCanvas()
     {
@@ -118,27 +120,32 @@ internal sealed partial class RigCanvas : Control
         if (vm.Slot is { } slot && vm.ShowLayer(slot.Id) && (vm.MeshMode || vm.WeightMode || vm.Wireframe))
         {
             var vertices = slot.Mesh.Vertices;
-            var points = vertices.Select(v => vm.Binding is { } b && vm.Frame is { } f && vm.TestMode
-                ? Screen(b.Skin(v, f)) : Screen(v.Position)).ToArray();
             if (vm.Wireframe)
             {
-                var edges = new Pen(Brushes.DeepSkyBlue, .75);
-                var indices = slot.Mesh.Indices;
-                for (var i = 0; i + 2 < indices.Length; i += 3)
+                var mesh = slot.Mesh;
+                StreamGeometry geometry;
+                if (vm.TestMode && vm.Binding is { } skin && vm.Frame is { } frame)
                 {
-                    for (var j = 0; j < 3; j++)
+                    geometry = Wireframe(mesh, v => skin.Skin(v, frame));
+                }
+                else
+                {
+                    if (wireGeometry is null || !ReferenceEquals(wireMesh, mesh))
                     {
-                        var a = indices[i + j];
-                        var b = indices[i + (j + 1) % 3];
-                        if ((uint)a < points.Length && (uint)b < points.Length)
-                        {
-                            context.DrawLine(edges, points[a], points[b]);
-                        }
+                        wireGeometry = Wireframe(mesh, v => v.Position);
+                        wireMesh = mesh;
                     }
+                    geometry = wireGeometry;
+                }
+                using (context.PushTransform(Transform))
+                {
+                    context.DrawGeometry(null, new Pen(Brushes.DeepSkyBlue, .75 / Scale), geometry);
                 }
             }
             if (vm.WeightMode || vm.MeshMode)
             {
+                var transform = Transform;
+                var points = vertices.Select(v => transform.Transform(new(v.Position.X, v.Position.Y))).ToArray();
                 var size = points.Length == 0 ? 0 :
                     Math.Sqrt((points.Max(p => p.X) - points.Min(p => p.X)) *
                         (points.Max(p => p.Y) - points.Min(p => p.Y)) / points.Length);
@@ -157,6 +164,34 @@ internal sealed partial class RigCanvas : Control
                 }
             }
         }
+    }
+
+    private static StreamGeometry Wireframe(RigMesh mesh, Func<RigVertex, Vector2> position)
+    {
+        var points = mesh.Vertices.Select(v =>
+        {
+            var point = position(v);
+            return new Point(point.X, point.Y);
+        }).ToArray();
+        var lines = new StreamGeometry();
+        using var path = lines.Open();
+        var indices = mesh.Indices;
+        HashSet<(int, int)> drawn = [];
+        for (var i = 0; i + 2 < indices.Length; i += 3)
+        {
+            for (var j = 0; j < 3; j++)
+            {
+                var a = indices[i + j];
+                var b = indices[i + (j + 1) % 3];
+                if ((uint)a < points.Length && (uint)b < points.Length && drawn.Add(a < b ? (a, b) : (b, a)))
+                {
+                    path.BeginFigure(points[a], false);
+                    path.LineTo(points[b]);
+                    path.EndFigure(false);
+                }
+            }
+        }
+        return lines;
     }
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)

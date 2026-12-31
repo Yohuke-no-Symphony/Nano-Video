@@ -66,8 +66,8 @@
           <TextBlock Text="{Binding Selected}" ToolTip.Tip="{Binding Selected}" MaxLines="1" FontWeight="Medium"
                      TextTrimming="CharacterEllipsis"/>
           <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="6" RowSpacing="3">
-            <TextBlock Classes="label" Text="{DynamicResource NV.TextCueStart}"/>
-            <TextBlock Classes="label" Grid.Column="1" Text="{DynamicResource NV.TextCueEnd}"/>
+            <w:NumericDragLabel Classes="label" Padding="0" Text="{DynamicResource NV.TextCueStart}" Editor="{Binding #CueStart}"/>
+            <w:NumericDragLabel Classes="label" Padding="0" Grid.Column="1" Text="{DynamicResource NV.TextCueEnd}" Editor="{Binding #CueEnd}"/>
             <w:TimeEditor FrameRate="{Binding Playback.Editor.Document.FrameRate}" Grid.Row="1" x:Name="CueStart" Time="{Binding From, Mode=TwoWay}" Minimum="0" Step="0.01"
                             Focusable="True" AutomationProperties.Name="{DynamicResource NV.TextCueStart}"/>
             <w:TimeEditor FrameRate="{Binding Playback.Editor.Document.FrameRate}" Grid.Row="1" Grid.Column="1" x:Name="CueEnd" Time="{Binding To, Mode=TwoWay}" Minimum="0" Step="0.01"
@@ -75,9 +75,10 @@
           </Grid>
           <Grid ColumnDefinitions="*,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="6" RowSpacing="3">
             <TextBlock Classes="label" Text="{DynamicResource NV.SequenceDuration}"/>
-            <TextBlock Classes="label" Grid.Column="1" Grid.ColumnSpan="2" Text="{DynamicResource NV.PortCueMotion}"/>
+            <w:NumericDragLabel Classes="label" Padding="0" Grid.Column="1" Grid.ColumnSpan="2"
+                                Text="{DynamicResource NV.PortCueMotion}" Editor="{Binding #CueMotion}"/>
             <TextBlock Classes="label" Grid.Row="1" Text="{Binding DurationText}"/>
-            <w:ScalarEditor Grid.Row="1" Grid.Column="1" Value="{Binding Motion, Mode=TwoWay}" Integer="True"
+            <w:ScalarEditor Grid.Row="1" Grid.Column="1" x:Name="CueMotion" Value="{Binding Motion, Mode=TwoWay}" Integer="True"
                             Minimum="0" Maximum="{Binding MaximumMotion}" Step="1" AutomationProperties.Name="{DynamicResource NV.PortCueMotion}"/>
             <Button Grid.Row="1" Grid.Column="2" Classes="tool" Command="{Binding AddMotionCommand}"
                     ToolTip.Tip="{DynamicResource NV.TextCueAddMotion}" AutomationProperties.Name="{DynamicResource NV.TextCueAddMotion}">

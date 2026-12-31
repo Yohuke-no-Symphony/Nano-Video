@@ -12,6 +12,7 @@ public sealed record UserSettings
     public string Language { get; init; } = "system";
     public Dictionary<string, string> Shortcuts { get; init; } = [];
     public bool AutoRefreshAssets { get; init; } = true;
+    public bool ShowFileExtensions { get; init; } = true;
     public bool ProjectTwoColumns { get; init; }
     public double ProjectThumbnailSize { get; init; }
     public int EditorPreferenceVersion { get; init; }

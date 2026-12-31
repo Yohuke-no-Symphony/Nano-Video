@@ -3,6 +3,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using NanoVideo.Application.Projects;
+using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Studio;
 using NanoVideo.Desktop.Timeline;
@@ -14,6 +15,65 @@ namespace NanoVideo.Desktop.Ui.Tests;
 
 public sealed class ClipComponentInspectorTests
 {
+    private static IEnumerable<MenuItem> GraphMenu(InspectorCard card)
+    {
+        var trigger = card.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "InspectorCardMenu");
+        return Assert.IsType<MenuFlyout>(trigger.Flyout).Items.OfType<MenuItem>();
+    }
+
+    [AvaloniaTheory]
+    [InlineData(GraphKind.Vfx)]
+    [InlineData(GraphKind.Generator)]
+    public async Task CreatingAGraphFromACollapsedComponentBindsOnlyItsOwnSlot(GraphKind expected)
+    {
+        var descriptor = ComponentCatalog.Get(EffectRole.VisualEffect);
+        var first = descriptor.Create(Guid.NewGuid());
+        var second = expected == GraphKind.Generator
+            ? new EffectInstance(Guid.NewGuid(), Guid.NewGuid())
+            : descriptor.Create(Guid.NewGuid());
+        var clip = expected == GraphKind.Generator
+            ? new Clip(Guid.NewGuid(), "Missing", ClipKind.Effect, 0, 3) { Generator = second, Effects = [first] }
+            : new Clip(Guid.NewGuid(), "Picture", ClipKind.Shape, 0, 3) { Shape = new(), Effects = [first, second] };
+        var track = new Track(Guid.NewGuid(), "Track", TrackKind.Standard) { Clips = [clip] };
+        await using var app = new McpStudioFixture(new ProjectDocument("Create", 320, 180, new(30))
+        {
+            Sequence = new() { Tracks = [track] }
+        });
+        app.Host.Configure(app.Host.Settings with { AutoRefreshAssets = false });
+        var studio = app.Studio;
+        var window = studio.Window;
+        var tools = window.Workbench.Tools.ToDictionary(tool => tool.Panel, tool => tool.Body.Content);
+        var editor = Assert.IsType<PlaybackViewModel>(Assert.IsType<TimelinePanel>(tools[WorkbenchPanel.Timeline]).DataContext).Editor;
+        var inspector = Assert.IsType<ScrollViewer>(tools[WorkbenchPanel.Properties]);
+        window.ShowPanel(WorkbenchPanel.Properties);
+        editor.Select(new(track.Id, clip.Id));
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        var card = inspector.GetVisualDescendants().OfType<InspectorCard>().Single(item => item.Id == second.Id);
+        Assert.DoesNotContain(card.GetVisualDescendants().OfType<Button>(), item => item.Name == "CreateComponentGraph");
+        card.IsExpanded = false;
+        var create = Assert.Single(GraphMenu(card), item => item.Name == "ComponentCreateGraph");
+        var before = studio.Document;
+        create.Command!.Execute(null);
+        Assert.Single(window.OwnedWindows.OfType<NameDialog>()).Close(false);
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+        Assert.Same(before, studio.Document);
+        create.Command!.Execute(null);
+        var dialog = Assert.Single(window.OwnedWindows.OfType<NameDialog>());
+        dialog.Model.Text = "Separate";
+        dialog.Close(true);
+        await Dispatcher.UIThread.InvokeAsync(() => { }, DispatcherPriority.Background);
+        await app.Host.Tasks.DrainAsync(TestContext.Current.CancellationToken);
+        var graph = Assert.Single(studio.Document.Graphs);
+        Assert.Equal(expected, graph.Kind);
+        Assert.Equal("Separate", graph.Name);
+        var saved = ProjectStore.Open(studio.File!.Path).Document;
+        Assert.Equal(graph.Id, Assert.Single(saved.Graphs).Id);
+        var effects = TimelineProperties.Instances(Assert.Single(saved.Sequence.Tracks));
+        Assert.Equal(Guid.Empty, effects.Single(item => item.Id == first.Id).GraphId);
+        Assert.Equal(graph.Id, effects.Single(item => item.Id == second.Id).GraphId);
+    }
+
     [AvaloniaFact]
     public async Task LockedAndRetiredMenusCannotEditAndCollapsedEffectsKeepTheirOwnCommands()
     {
@@ -126,11 +186,17 @@ public sealed class ClipComponentInspectorTests
             var slot = Current().Effects.Single(e => e.Role == EffectRole.VisualEffect);
             Assert.Equal(Guid.Empty, slot.GraphId);
             Assert.Equal(slot.Id, editor.Selection.EffectId);
-            Assert.Contains(window.GetVisualDescendants().OfType<Button>(), item =>
-                item.Name == "CreateComponentGraph" && item.IsEffectivelyVisible);
+            InspectorCard SlotCard() => window.GetVisualDescendants().OfType<InspectorCard>()
+                .Single(card => card.Id == slot.Id && card.Slot == "Effect");
+            var create = Assert.Single(GraphMenu(SlotCard()), item => item.Name == "ComponentCreateGraph");
+            Assert.True(create.IsEnabled);
             var preset = VfxPresets.All[0];
             var bound = studio.SetReference(studio.Document, slot.Id, nameof(EffectInstance.GraphId), preset.Id);
             editor.Commit(_ => bound.Sequence);
+            Refresh();
+            Assert.DoesNotContain(GraphMenu(SlotCard()), item => item.Name == "ComponentCreateGraph");
+            create.Command!.Execute(null);
+            Assert.Empty(window.OwnedWindows.OfType<NameDialog>());
             Assert.Equal(preset.Id, Current().Effects.Single(e => e.Id == slot.Id).GraphId);
             Assert.Throws<InvalidOperationException>(() => studio.SetReference(studio.Document, slot.Id,
                 nameof(EffectInstance.GraphId), TransitionPresets.All[0].Id));

@@ -83,6 +83,34 @@ public sealed class RigLayerMotionTests
     }
 
     [Fact]
+    public void TimedEdgesAtTheSameClockKeepNestedPriorityAndExactBoundaries()
+    {
+        var angle = RigChannels.Rotation(bone);
+        var start = Action();
+        var child = Action(new AnimationCurve(angle, [new(0, 15)]));
+        var end = Action(new AnimationCurve(angle, [new(0, 40)]));
+        var parent = new RigState(Guid.NewGuid(), "Parent", Guid.Empty)
+        {
+            SubMachine = new(start.Id, [start, child], [new(start.Id, child.Id, .5), new(child.Id, start.Id, 1)])
+        };
+        var player = Player(new RigAnimationLayer(Guid.NewGuid(), "Nested", parent.Id, [parent, end],
+            [new(parent.Id, end.Id, .5), new(Guid.Empty, end.Id, 1)]));
+        var actor = new RigInstance(rig) { AnimationId = controller };
+        Assert.Equal(0, player.Evaluate(actor, Math.BitDecrement(.5)).Values[angle].Scalar);
+        Assert.Equal(15, player.Evaluate(actor, .5).Values[angle].Scalar);
+        Assert.Equal(40, player.Evaluate(actor, 1).Values[angle].Scalar);
+    }
+
+    [Fact]
+    public void InMemoryActionPreviewRejectsDuplicateKeyTimes()
+    {
+        var binding = new RigBinding(new RigAsset(rig, 100, 100) { Bones = [new(bone, "Root", default, 10)] });
+        var animation = new RigAnimation(Guid.NewGuid(), rig, 1, [new(RigChannels.Rotation(bone), [new(0, 1), new(0, 2)])]);
+        var instance = new RigInstance(rig) { AnimationId = animation.Id };
+        Assert.Throws<InvalidDataException>(() => new RigPlayback(binding, instance, animation, new(30)));
+    }
+
+    [Fact]
     public void InvalidTransitionsAndHiddenBadChannelsFailBeforePlayback()
     {
         var a = Action();

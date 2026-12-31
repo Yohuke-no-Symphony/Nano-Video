@@ -10,6 +10,22 @@ internal sealed partial class AssetTreeRow(Guid id, string name, Guid? parentId)
 {
     public Guid Id { get; } = id;
     public string Name { get; } = name;
+    public string DisplayName => Display(Name);
+    internal bool ShowFileExtensions
+    {
+        get;
+        set
+        {
+            if (SetProperty(ref field, value))
+            {
+                OnPropertyChanged(nameof(DisplayName));
+            }
+        }
+    } = true;
+
+    internal string Display(string label) => IsFolder || PresetId.HasValue || Origin is not null || Asset?.Alias is not null
+        ? label : AssetNames.Display(label, Extension, ShowFileExtensions, (Graph || Timeline) && label == Name);
+
     public Guid? ParentId { get; } = parentId;
     public AssetFolder? Folder { get; init; }
     public ProjectAsset? Asset { get; init; }

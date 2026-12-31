@@ -2,15 +2,18 @@ using Avalonia;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Assets;
 using NanoVideo.Desktop.Workbench;
 using SkiaSharp;
 
 namespace NanoVideo.Desktop.Rigs;
 
-internal sealed partial class RigEditorViewModel : ObservableObject, IDisposable
+internal sealed partial class RigEditorViewModel : ObservableObject, IEditorHistory, IDisposable
 {
     private readonly Stack<RigAsset> undo = [];
     private readonly Stack<RigAsset> redo = [];
+    private readonly Stack<RigInstance> testUndo = [];
+    private readonly Stack<RigInstance> testRedo = [];
     private readonly HashSet<Guid> locked = [];
     private readonly Func<RigAsset, Task<bool>> apply;
     private readonly Func<ProjectAsset[]> images;
@@ -21,6 +24,7 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IDisposable
     private RigAsset? dragging;
     private RigInstance test;
     private RigInstance? previousTest;
+    private RigFrame? previousFrame;
     private RigPose? previewPose;
     private RigAnimation? previewMotion;
     private ProjectResource? previewResource;
@@ -35,6 +39,7 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IDisposable
     public RigEditorViewModel(RigAsset asset, Func<ProjectAsset[]> images, Func<Guid, SKImage> load,
         Func<RigAsset, Task<bool>> apply, Action<Guid> editMotion)
     {
+        Binding = new RigBinding(asset);
         Draft = baseline = asset;
         this.images = images;
         this.load = load;
@@ -50,10 +55,26 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IDisposable
     public IReadOnlyDictionary<Guid, SKImage> Textures => textures;
     public bool Dirty => Draft != baseline;
     public bool CanApply => Dirty && Binding is not null;
-    public bool CanUndo => undo.Count != 0;
-    public bool CanRedo => redo.Count != 0;
+    public bool CanUndo => TestMode ? testUndo.Count != 0 : undo.Count != 0;
+    public bool CanRedo => TestMode ? testRedo.Count != 0 : redo.Count != 0;
     public bool HasPreview => TestMode && (previewPose is not null || previewMotion is not null);
-    public string PreviewName { get; private set; } = "";
+    public string PreviewName => previewResource is null ? "" : AssetNames.Display(previewResource, ShowFileExtensions);
+    public bool ShowFileExtensions
+    {
+        get;
+        set
+        {
+            if (SetProperty(ref field, value))
+            {
+                var selected = AlternativeIndex;
+                RefreshImageNames();
+                RefreshAlternatives();
+                OnPropertyChanged(nameof(PreviewName));
+                OnPropertyChanged(nameof(ImageIndex));
+                AlternativeIndex = selected;
+            }
+        }
+    } = true;
     public bool HasMotion => previewMotion is not null;
 
     [RelayCommand]
@@ -79,9 +100,9 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IDisposable
 
     public void PreviewResource(ProjectResource resource, RigPose? pose, RigAnimation? animation)
     {
+        ClearTest();
         mode = 4;
         previewResource = resource;
-        PreviewName = resource.Name;
         previewTime = 0;
         previewPose = pose;
         previewMotion = animation;
@@ -112,7 +133,6 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IDisposable
             previewPose = pose;
             previewMotion = motion;
             previewTime = Math.Min(previewTime, PreviewDuration);
-            PreviewName = current.Name;
             Update();
         }
         catch (InvalidDataException ex)
@@ -123,12 +143,15 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IDisposable
 
     private void ClearTest()
     {
+        testUndo.Clear();
+        testRedo.Clear();
+        previousTest = null;
+        previousFrame = null;
         test = new(Draft.Id);
         previewResource = null;
         previewMotion = null;
         previewPose = null;
         previewTime = 0;
-        PreviewName = "";
     }
 
     public bool MeshMode => Mode == 1;
@@ -262,8 +285,7 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IDisposable
             if (!refreshing && value >= 0 && value < Draft.Bones.Length && value != boneIndex)
             {
                 boneIndex = value;
-                collapsed.ExceptWith(Ancestors(Bone));
-                Update();
+                RefreshBoneSelection();
             }
         }
     }
@@ -550,8 +572,6 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IDisposable
                 imageCandidate = null;
             }
             Status = "";
-            Binding = null;
-            Frame = null;
             foreach (var id in Draft.Images())
             {
                 if (!textures.ContainsKey(id))
@@ -559,7 +579,7 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IDisposable
                     textures.Add(id, load(id));
                 }
             }
-            var binding = new RigBinding(Draft);
+            var binding = Binding is { } previous && ReferenceEquals(previous.Asset, Draft) ? previous : new RigBinding(Draft);
             var frame = TestMode ? binding.Evaluate(test, previewTime, previewPose, previewMotion) : binding.Bind;
             Binding = binding;
             Frame = frame;
@@ -570,26 +590,18 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
         {
+            Binding = null;
+            Frame = null;
             Status = ex.Message;
         }
         finally
         {
             if (dragging is null)
             {
-                // Keep item collections stable while the selection changes. Replacing an ItemsSource resets its index.
-                static T[] Refresh<T>(T[] current, IEnumerable<T> values)
-                {
-                    var next = values.ToArray();
-                    return current.SequenceEqual(next) ? current : next;
-                }
                 Parents = Refresh(Parents, Draft.Bones.Select(b => new RigChoice(b.Id, b.Name)).Prepend(new(Guid.Empty, "—")));
-                ImageNames = Refresh(ImageNames, Images.Select(a => a.Name));
-                Alternatives = Refresh(Alternatives, Slot?.Alternatives.Select((id, i) =>
-                    $"{i + 1} · {Images.FirstOrDefault(a => a.Id == id)?.Name ?? "?"}") ?? []);
+                RefreshAlternatives();
                 RefreshTree();
                 OnPropertyChanged(nameof(Parents));
-                OnPropertyChanged(nameof(ImageNames));
-                OnPropertyChanged(nameof(Alternatives));
                 OnPropertyChanged(string.Empty);
                 OnPropertyChanged(nameof(SelectedParent));
             }
@@ -600,11 +612,10 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IDisposable
 
     public void Reload(RigAsset asset)
     {
-        _ = new RigBinding(asset);
+        Binding = new RigBinding(asset);
         Draft = baseline = asset;
         imageCandidate = null;
         dragging = null;
-        previousTest = null;
         ClearTest();
         undo.Clear();
         redo.Clear();
@@ -613,11 +624,37 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IDisposable
         RefreshImages();
     }
 
+    // Replacing an ItemsSource resets its index even when the labels have not changed.
+    private static T[] Refresh<T>(T[] current, IEnumerable<T> values)
+    {
+        var next = values.ToArray();
+        return current.SequenceEqual(next) ? current : next;
+    }
+
+    private void RefreshImageNames()
+    {
+        ImageNames = Refresh(ImageNames, Images.Select(image => image.Alias is not null || image.Origin is not null
+            ? image.Name : AssetNames.Display(image.Name, Path.GetExtension(image.Path), ShowFileExtensions)));
+        OnPropertyChanged(nameof(ImageNames));
+    }
+
+    private void RefreshAlternatives()
+    {
+        string Label(Guid id)
+        {
+            var index = Array.FindIndex(Images, image => image.Id == id);
+            return index < 0 ? "?" : ImageNames[index];
+        }
+        Alternatives = Refresh(Alternatives, Slot?.Alternatives.Select((id, i) => $"{i + 1} · {Label(id)}") ?? []);
+        OnPropertyChanged(nameof(Alternatives));
+    }
+
     [RelayCommand]
     public void RefreshImages()
     {
         ClearTextures();
         Images = images();
+        RefreshImageNames();
         if (imageCandidate is { } candidate && !Images.Any(image => image.Id == candidate.Id))
         {
             imageCandidate = null;
@@ -642,8 +679,13 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IDisposable
 
     public void StartDrag()
     {
+        if (dragging is not null)
+        {
+            return;
+        }
         dragging = Draft;
         previousTest = test;
+        previousFrame = TestMode ? Frame : null;
     }
 
     public void EndDrag(bool cancel)
@@ -656,22 +698,62 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IDisposable
                 Draft = previous;
                 test = previousTest ?? test;
             }
+            else if (previousTest is { } pose && test != pose)
+            {
+                if (previousFrame is { } frame && test.Overrides.All(pair =>
+                    frame.Values.TryGetValue(pair.Key, out var value) && value == pair.Value))
+                {
+                    test = pose;
+                }
+                else
+                {
+                    testUndo.Push(pose);
+                    testRedo.Clear();
+                }
+            }
             else if (previous != Draft)
             {
-                undo.Push(previous);
-                redo.Clear();
+                if (Draft with { Bones = previous.Bones } == previous && Draft.Bones.SequenceEqual(previous.Bones))
+                {
+                    Draft = previous;
+                }
+                else
+                {
+                    undo.Push(previous);
+                    redo.Clear();
+                }
             }
             previousTest = null;
+            previousFrame = null;
             Update();
         }
     }
 
     [RelayCommand]
-    public void Undo()
+    public void Undo() => RestoreHistory(true);
+
+    [RelayCommand]
+    public void Redo() => RestoreHistory(false);
+
+    private void RestoreHistory(bool backward)
     {
-        if (undo.TryPop(out var item))
+        if (dragging is not null)
         {
-            redo.Push(Draft);
+            return;
+        }
+        if (TestMode)
+        {
+            if ((backward ? testUndo : testRedo).TryPop(out var pose))
+            {
+                (backward ? testRedo : testUndo).Push(test);
+                test = pose;
+                Update();
+            }
+            return;
+        }
+        if ((backward ? undo : redo).TryPop(out var item))
+        {
+            (backward ? redo : undo).Push(Draft);
             var previousBone = Bone.Id;
             var previousLayer = Slot?.Id;
             Draft = item;
@@ -679,22 +761,6 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IDisposable
             boneIndex = Math.Max(0, Array.FindIndex(item.Bones, b => b.Id == previousBone));
             slotIndex = Math.Max(0, Array.FindIndex(item.Slots, s => s.Id == previousLayer));
             ClearTest();
-            Update();
-        }
-    }
-
-    [RelayCommand]
-    public void Redo()
-    {
-        if (redo.TryPop(out var item))
-        {
-            undo.Push(Draft);
-            var previousBone = Bone.Id;
-            var previousLayer = Slot?.Id;
-            Draft = item;
-            imageCandidate = null;
-            boneIndex = Math.Max(0, Array.FindIndex(item.Bones, b => b.Id == previousBone));
-            slotIndex = Math.Max(0, Array.FindIndex(item.Slots, s => s.Id == previousLayer));
             Update();
         }
     }

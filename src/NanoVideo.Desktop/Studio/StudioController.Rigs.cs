@@ -132,21 +132,32 @@ internal sealed partial class StudioController
     {
         var id = resource.Id;
         var key = RigKey(id);
-        var title = $"{UiLanguage.Get("Rig.Title")} · {Path.GetFileNameWithoutExtension(resource.Name)}";
+        var title = RigEditorTitle(resource);
         var project = ProjectId;
         var owner = workspace;
         var saving = false;
         Window.Workbench.OpenEditor(key, title, () =>
         {
             var asset = RigResources.Read<RigAsset>(resource);
-            _ = new RigBinding(asset);
             var model = new RigEditorViewModel(asset,
                 () => Document.Assets.Where(image => image.Kind == AssetKind.Image).ToArray(), Image, Apply,
                 motion => _ = RunAsync(() => ResourceCommandAsync("EditMotion", motion)));
+            model.ShowFileExtensions = host.Settings.ShowFileExtensions;
             RigEditorState.Restore(model, owner.Recall(key, "closed:" + key));
             rigEditors.Add(id, model);
             Changed += Refresh;
-            return new RigEditorWindow { DataContext = model };
+            var view = new RigEditorWindow { DataContext = model };
+            view.ConnectImageField(picker => DraftReferencePicker(
+                new(id, nameof(RigSlot.ImageId), ["Image"], null, false), picker, "RigEditor.Image",
+                () => !model.IsDisposed && rigEditors.GetValueOrDefault(id) == model,
+                index => model.Images.ElementAtOrDefault(index)?.Id, imageId =>
+                {
+                    if (assets.Model.Find(imageId) is { Missing: false } row)
+                    {
+                        assets.Model.Activate(row);
+                    }
+                }));
+            return view;
         }, () =>
         {
             if (!rigEditors.TryGetValue(id, out var vm) || !vm.Dirty)
@@ -412,7 +423,70 @@ internal sealed partial class StudioController
                             c => c with { SuspendedRigs = keep.Length > 0 ? keep : null }));
                     }
                 });
-            properties.Children.Add(new RigRecovery { DataContext = model, IsEnabled = !locked });
+            properties.Children.Add(new RigRecovery { DataContext = model, Tag = saved, IsEnabled = !locked });
+        }
+    }
+
+    private void AddRigContentMenu(InspectorCard card, Clip clip, bool editable)
+    {
+        if (clip.Rig is not { } rig)
+        {
+            return;
+        }
+        var available = Document.Resources.Any(resource => resource.Id == rig.RigId && !resource.Missing);
+        AddInspectorMenu(card, "RigPose", "Rig.StorePose", () => _ = RunAsync(() => CaptureRig(clip.Id, false)),
+            editable && available);
+        var hasChannels = rig.Overrides.Count != 0 || clip.Curves.Any(curve => RigChannels.IsChannel(curve.Property));
+        var extract = AddInspectorMenu(card, "RigAnimation", "Rig.Extract", () => _ = RunAsync(() => CaptureRig(clip.Id, true)),
+            editable && available && hasChannels);
+        if (!hasChannels)
+        {
+            ToolTip.SetTip(extract, UiLanguage.Get("Rig.NoCurves"));
+            ToolTip.SetShowOnDisabled(extract, true);
+        }
+    }
+
+    private AssetReferencePicker RigReference(Clip clip, RigInstance instance, bool pose, bool locked)
+    {
+        var document = Document;
+        var selected = pose ? instance.PoseId : instance.AnimationId;
+        var target = new AssetReferenceField(clip.Id, pose ? nameof(RigInstance.PoseId) : nameof(RigInstance.AnimationId),
+            pose ? ["RigPose"] : ["RigAnimation", "RigAnimator"], selected, true) { Locked = locked };
+        var choices = new List<(Guid? Id, string Name)> { (null, UiLanguage.Get("ComponentAssetEmpty")) };
+        foreach (var resource in document.Resources)
+        {
+            if (!resource.Missing && (pose ? resource.Extension == ".nvpose" : RigResources.IsMotion(resource)))
+            {
+                choices.Add((resource.Id, resource.Name));
+            }
+        }
+        if (selected is { } missing && choices.All(option => option.Id != missing))
+        {
+            var name = document.Resources.FirstOrDefault(r => r.Id == missing)?.Name ?? missing.ToString();
+            choices.Add((missing, $"{UiLanguage.Get("Missing")} · {name}"));
+        }
+        var initial = choices.FindIndex(choice => choice.Id == selected);
+        AssetReferencePicker field = null!;
+        field = ReferencePicker(target, [.. choices], selected, pose ? "RigPose" : "RigMotion",
+            id => _ = RunAsync(() => AssignAsync(id)));
+        return field;
+
+        async Task AssignAsync(Guid? id)
+        {
+            field.IsEnabled = false;
+            try
+            {
+                await BindRigResourceAsync(clip.Id, id, pose);
+            }
+            finally
+            {
+                // A cancelled mapping or invalid draft must leave the original selection visible.
+                if (ReferenceEquals(Document, document))
+                {
+                    field.Picker.SelectedIndex = initial;
+                    field.IsEnabled = !locked;
+                }
+            }
         }
     }
 
@@ -434,7 +508,8 @@ internal sealed partial class StudioController
             properties.Children.Add(InspectorRow.Description(ex.Message));
             return;
         }
-        var panel = new RigInspector();
+        var panel = new RigInspector(RigReference(clip, instance, true, locked),
+            RigReference(clip, instance, false, locked));
         var channels = SequenceEditor.RigRows(clip).ToArray();
         var active = Math.Max(0, Array.FindIndex(channels, c => c.Key == SequenceEditor.Selection.Property));
         void ShowChannel(int index)
@@ -447,17 +522,10 @@ internal sealed partial class StudioController
                     UiLanguage.Resource("Rig." + field.Key[37..]), panel.Fields);
             }
         }
-        var vm = new RigInspectorViewModel(Document, instance, SequenceEditor.KeyRigOnDrag,
-            () => _ = RunAsync(() => ResourceCommandAsync("Open", resource.Id)),
+        var vm = new RigInspectorViewModel(instance, SequenceEditor.KeyRigOnDrag,
             value => SequenceEditor.KeyRigOnDrag = value,
-            id => _ = RunAsync(() => BindRigResourceAsync(clip.Id, id, true)),
-            id => _ = RunAsync(() => BindRigResourceAsync(clip.Id, id, false)),
             enabled => SequenceEditor.Commit(s => TimelineProperties.ChangeClip(s, clip.Id, c =>
                 c with { Rig = c.Rig! with { Loop = enabled } })),
-            () => _ = RunAsync(() => CaptureRig(clip.Id, false)),
-            () => _ = RunAsync(() => CaptureRig(clip.Id, true)),
-            command => _ = RunAsync(() => ResourceCommandAsync(command,
-                command == "EditMotion" ? instance.AnimationId : instance.RigId)),
             channels.Select(c => c.Label).ToArray(), active, ShowChannel);
         ShowChannel(active);
         panel.DataContext = vm;
@@ -530,7 +598,6 @@ internal sealed partial class StudioController
                 var review = new RigMappingViewModel(origin, target, properties, instance.Mapping);
                 if (!await new RigMappingDialog(review).ShowDialog<bool>(Window))
                 {
-                    InspectSelection();
                     return;
                 }
                 next = next with { Mapping = review.Commit(instance.Mapping) };
