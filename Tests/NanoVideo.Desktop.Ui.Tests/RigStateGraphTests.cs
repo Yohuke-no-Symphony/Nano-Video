@@ -144,7 +144,7 @@ public sealed class RigStateGraphTests : IDisposable
     }
 
     [AvaloniaFact]
-    public async Task LayerKeyboardOrderGraphDragLinkUndoAndCompactFieldUseRealViews()
+    public async Task LayerKeyboardOrderGraphDragUndoAndCompactFieldUseRealViews()
     {
         await using var app = Open();
         var vm = await Controller(app);
@@ -183,12 +183,11 @@ public sealed class RigStateGraphTests : IDisposable
         Assert.Equal(new Vector2(220, 120), vm.State!.Position);
         vm.Undo();
         Assert.Null(vm.State!.Position);
-        Drag(new(360, 24), new(360, 24));
+        Drag(new(360, 24), new(320, 44));
         Assert.Empty(vm.Layer!.Transitions);
-        Drag(new(360, 24), new(255, 124));
-        Assert.Single(vm.Layer!.Transitions);
+        Assert.Equal(new Vector2(160, 20), vm.Layer.States[0].Position);
         vm.Undo();
-        Assert.Empty(vm.Layer!.Transitions);
+        Assert.Null(vm.Layer!.States[0].Position);
         var field = view.FindControl<ScalarEditor>("MotionWeight")!;
         var input = Assert.Single(field.GetVisualDescendants().OfType<TextBox>());
         vm.Weight = 1d / 3;
@@ -196,6 +195,104 @@ public sealed class RigStateGraphTests : IDisposable
         input.Text = "NaN";
         Assert.True(graph.Focus());
         Assert.Equal(1d / 3, vm.Weight);
+    }
+
+    [AvaloniaFact]
+    public async Task GraphMenuConnectsTheClickedSourceToTheNextTargetAndCancelsWithoutEdits()
+    {
+        await using var app = Open();
+        var vm = await Controller(app);
+        var window = app.Studio.Window;
+        var graph = window.GetVisualDescendants().OfType<RigStateGraph>().Single();
+        var first = new Point(280, 24);
+        var second = new Point(280, 124);
+        var entry = new Point(62, 24);
+        var any = new Point(62, 124);
+        var exit = new Point(62, 224);
+        Point Screen(Point p) => graph.TranslatePoint(p * vm.GraphZoom + new Point(vm.GraphX, vm.GraphY), window)!.Value;
+        void Click(Point point, MouseButton button = MouseButton.Left)
+        {
+            window.MouseMove(point);
+            window.MouseDown(point, button);
+            window.MouseUp(point, button);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+        }
+        void Begin(Point source, string key = "RigAnimator.MakeTransition")
+        {
+            Click(Screen(source), MouseButton.Right);
+            var menu = Assert.Single(window.GetVisualDescendants().OfType<ContextMenu>());
+            var item = Assert.Single(menu.Items.OfType<MenuItem>(), i => Equals(i.Header, UiLanguage.Get(key)));
+            Assert.True(item.IsEffectivelyEnabled);
+            Click(item.TranslatePoint(new Rect(item.Bounds.Size).Center, window)!.Value);
+            Assert.False(menu.IsOpen);
+            Assert.True(graph.IsFocused);
+        }
+
+        graph.Fit();
+        Begin(first);
+        Click(Screen(first));
+        var loop = Assert.Single(vm.Layer!.Transitions);
+        Assert.Equal(vm.State!.Id, loop.From);
+        Assert.Equal(loop.From, loop.To);
+        Assert.True(loop.CanTransitionToSelf);
+        vm.Undo();
+        vm.AddState();
+        var states = vm.Layer!.States;
+        var draft = vm.Draft;
+        Begin(first);
+        Assert.Same(draft, vm.Draft);
+        window.MouseMove(Screen(second));
+        window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+        window.KeyRelease(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+        Click(Screen(second));
+        Assert.Same(draft, vm.Draft);
+        Assert.Equal(states[1].Id, vm.State!.Id);
+
+        Begin(first);
+        Click(Screen(new(160, 175)));
+        Click(Screen(second));
+        Assert.Same(draft, vm.Draft);
+        Begin(first);
+        Click(Screen(second), MouseButton.Right);
+        Assert.Empty(window.GetVisualDescendants().OfType<ContextMenu>());
+        Assert.Same(draft, vm.Draft);
+        Begin(entry, "RigAnimator.ChooseEntry");
+        Click(Screen(exit));
+        Assert.Same(draft, vm.Draft);
+
+        Begin(first);
+        Click(Screen(second));
+        var edge = Assert.Single(vm.Layer!.Transitions);
+        Assert.Equal(states[0].Id, edge.From);
+        Assert.Equal(states[1].Id, edge.To);
+        Assert.True(vm.IsEdge);
+        vm.Undo();
+        Assert.Empty(vm.Layer!.Transitions);
+
+        Begin(entry, "RigAnimator.ChooseEntry");
+        Click(Screen(second));
+        Assert.Equal(states[1].Id, vm.Layer!.InitialState);
+        Assert.Empty(vm.Layer.Transitions);
+        vm.Undo();
+        Assert.Equal(states[0].Id, vm.Layer!.InitialState);
+        Begin(any);
+        Click(Screen(first));
+        var global = Assert.Single(vm.Layer!.Transitions);
+        Assert.Equal(Guid.Empty, global.From);
+        Assert.Equal(states[0].Id, global.To);
+        vm.Undo();
+        Begin(second);
+        Click(Screen(exit));
+        var leave = Assert.Single(vm.Layer!.Transitions);
+        Assert.Equal(states[1].Id, leave.From);
+        Assert.Equal(Guid.Empty, leave.To);
+        vm.Undo();
+
+        Begin(second);
+        vm.AddLayer();
+        Click(Screen(first));
+        Assert.Empty(vm.Layer!.Transitions);
     }
 
     [AvaloniaFact]

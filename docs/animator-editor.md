@@ -6,7 +6,9 @@ Open a `.nvcontroller` in the project panel. Select a layer or parameter on the 
 
 ## Organize states
 
-- Drop a compatible `.nvanim` onto the graph. Drag the right port to a destination. Entry chooses the initial state. Any State applies in the current scope. Connect a state to Exit to leave a sub-machine.
+- Drop a compatible `.nvanim` onto the graph to create a state. Drag anywhere on a node to move it.
+- Right-click the source state, choose **Make transition** and click the destination. Click the source again for a self-transition. Press Esc, right-click or click empty space to cancel. Start from **Any state** to match any state in the current scope, or connect a state to **Exit** to leave a sub-machine.
+- Right-click a state and choose **Set as entry state** to make it the default. You can also right-click the **Entry state** node, choose **Choose entry state** and click the destination.
 - Drop a compatible `.nvanim` onto a plain state or motion row to replace its reference, or onto empty list space to add one. Sub-machines and nested blend trees are protected. Drop a compatible mask `.nvasset` onto a layer to bind it.
 - Zoom around the pointer with the wheel. Pan with the middle button or Alt-drag. Press F to fit. The asset stores node positions. The local workspace remembers the path, zoom, pan and pane widths.
 - Drag an empty area to select a rectangle or add states with a modifier. Right-click to align left, copy, paste or group. Shortcuts include Cmd/Ctrl + C, V, Z and Shift + Z. Copies get new node and transition IDs and retain action references. Only timed events contained inside copied nodes are duplicated because the current scope already owns the original timestamps.

@@ -9,6 +9,10 @@ namespace NanoVideo.Desktop.Rigs;
 
 internal sealed class RigStateGraph : RigMotionCanvas
 {
+    private const int ENTRY = -1;
+    private const int ANY = -2;
+    private const int EXIT = -3;
+
     private readonly HashSet<Guid> selected = [];
     private readonly List<(Point A, Point B, int[] Events)> segments = [];
     private Guid? machine;
@@ -16,15 +20,16 @@ internal sealed class RigStateGraph : RigMotionCanvas
     private Point cursor;
     private Point origin;
     private int? moving;
-    private int? linking;
-    private bool leftNode;
+    private (RigState[] States, int Source)? linking;
     private readonly List<(Point Center, int[] Events)> badges = [];
     private bool marquee;
     private bool pan;
     private bool followSize;
     private IPointer? pointer;
+
     public RigStateGraph()
     {
+        LostFocus += (_, _) => CancelLink();
         SizeChanged += (_, _) =>
         {
             if (Model?.Layer is not null && Bounds.Width > 0 && Bounds.Height > 0 &&
@@ -41,7 +46,7 @@ internal sealed class RigStateGraph : RigMotionCanvas
     private Point Offset => new(Editor.GraphX, Editor.GraphY);
     private double Zoom => Editor.GraphZoom;
     private Point World(Point point) => (point - Offset) / Zoom;
-    private IEnumerable<int> Nodes => Enumerable.Range(-3, Layer.States.Length + 3);
+    private IEnumerable<int> Nodes => Enumerable.Range(EXIT, Layer.States.Length - EXIT);
     private IEnumerable<int> Chosen => Nodes.Where(i => i >= 0 && selected.Contains(Layer.States[i].Id));
     internal int EdgeCount => segments.Count;
     internal IReadOnlyCollection<Guid> Selected => selected;
@@ -70,6 +75,8 @@ internal sealed class RigStateGraph : RigMotionCanvas
         return new(point.X, point.Y, i < 0 ? 124 : 160, 48);
     }
 
+    private RoundedRect Shape(int i, double padding = 0) => new(Box(i).Inflate(padding), (i < 0 ? 24 : 5) + padding);
+
     public void Fit()
     {
         if (Model?.Layer is null)
@@ -87,6 +94,10 @@ internal sealed class RigStateGraph : RigMotionCanvas
     private void Sync()
     {
         var id = Editor.InMachine ? Editor.MachinePath[^1] : Layer.Id;
+        if (linking is { } link && (machine != id || link.States != Layer.States))
+        {
+            linking = null;
+        }
         selected.RemoveWhere(x => !Layer.States.Any(s => s.Id == x));
         if (id != machine || Editor.State is { } state && !selected.Contains(state.Id) && !marquee)
         {
@@ -123,35 +134,38 @@ internal sealed class RigStateGraph : RigMotionCanvas
         using var transform = context.PushTransform(Matrix.CreateScale(Zoom, Zoom) * Matrix.CreateTranslation(Offset.X, Offset.Y));
         var live = Editor.Live;
         var index = layer.States.Select((s, i) => (s.Id, i)).ToDictionary(p => p.Id, p => p.i);
-        DrawEdge(context, -1, index[layer.InitialState], [], palette.Accent);
+        DrawEdge(context, ENTRY, index[layer.InitialState], [], palette.Accent);
         foreach (var group in layer.Transitions.Select((t, i) => (t, i)).GroupBy(x => (x.t.From, x.t.To)))
         {
             var active = group.Any(x => x.t.Id != Guid.Empty && x.t.Id == live?.TransitionId ||
                 Editor.IsEdge && Editor.TransitionIndex == x.i);
-            DrawEdge(context, index.GetValueOrDefault(group.Key.From, -2), index.GetValueOrDefault(group.Key.To, -3),
+            DrawEdge(context, index.GetValueOrDefault(group.Key.From, ANY), index.GetValueOrDefault(group.Key.To, EXIT),
                 group.Select(x => x.i).ToArray(), active ? palette.Accent : palette.Muted);
         }
-        if (linking is { } link)
+        int? target = null;
+        if (linking is { } pending)
         {
-            context.DrawLine(new Pen(palette.Accent, 2), Box(link).Center, World(cursor));
+            target = LinkTarget(pending.Source, World(cursor));
+            DrawEdge(context, pending.Source, target, [], palette.Accent);
         }
         foreach (var i in Nodes)
         {
-            var box = Box(i);
+            var shape = Shape(i);
+            var box = shape.Rect;
             var node = layer.States.ElementAtOrDefault(i);
             var active = node is not null && live?.Path.Contains(node.Id) == true;
             var source = node is not null && live?.FromPath.Contains(node.Id) == true;
             var chosen = node is not null && selected.Contains(node.Id) && !Editor.IsEdge;
             var title = i switch
             {
-                -1 => UiLanguage.Get("RigAnimator.Entry"),
-                -2 => UiLanguage.Get("RigAnimator.Any"),
-                -3 => UiLanguage.Get("Animator.Exit"),
+                ENTRY => UiLanguage.Get("RigAnimator.Entry"),
+                ANY => UiLanguage.Get("RigAnimator.Any"),
+                EXIT => UiLanguage.Get("Animator.Exit"),
                 _ => node!.Name
             };
-            var outline = active || source ? palette.Accent : chosen ? palette.Text : palette.Border;
-            context.DrawRectangle(chosen ? palette.Selection : palette.Surface, new Pen(outline, active || chosen ? 2 : 1),
-                box, i < 0 ? 24 : 5, i < 0 ? 24 : 5);
+            var highlighted = active || i == target || i == linking?.Source;
+            var outline = highlighted || source ? palette.Accent : chosen ? palette.Text : palette.Border;
+            context.DrawRectangle(chosen ? palette.Selection : palette.Surface, new Pen(outline, highlighted || chosen ? 2 : 1), shape);
             Label(context, box.Center - new Point(0, i < 0 ? 0 : 8), title, palette.Text, box.Width - 18);
             if (node is not null)
             {
@@ -165,10 +179,6 @@ internal sealed class RigStateGraph : RigMotionCanvas
                     context.DrawLine(new Pen(palette.Accent, 3), box.BottomLeft, box.BottomLeft + new Point(box.Width * progress, 0));
                 }
             }
-            if (i != -3)
-            {
-                context.DrawEllipse(palette.Accent, null, new(box.Right, box.Center.Y), 5, 5);
-            }
         }
         if (marquee)
         {
@@ -176,21 +186,44 @@ internal sealed class RigStateGraph : RigMotionCanvas
         }
     }
 
-    private void DrawEdge(DrawingContext context, int from, int to, int[] events, IBrush brush)
+    private static double DistanceToBorder(RoundedRect shape, Point inside, Point direction)
     {
-        var a = Box(from);
-        var b = Box(to);
+        // Use the painted outline, including capsule ends and the offset of reverse edges.
+        var near = 0d;
+        var far = shape.Rect.Width;
+        while (far - near > .1)
+        {
+            var mid = (near + far) / 2;
+            if (shape.ContainsExclusive(inside + direction * mid))
+            {
+                near = mid;
+            }
+            else
+            {
+                far = mid;
+            }
+        }
+        return near;
+    }
+
+    private void DrawEdge(DrawingContext context, int from, int? to, int[] events, IBrush brush)
+    {
+        var a = Shape(from);
+        var b = to is { } target ? Shape(target) : default;
         var pen = new Pen(brush, 1.6);
-        var p = a.Center;
-        var q = b.Center;
+        var p = a.Rect.Center;
+        var q = to.HasValue ? b.Rect.Center : World(cursor);
         if (from == to)
         {
-            p = a.TopRight + new Point(-55, -18);
-            q = a.TopRight + new Point(-16, -18);
-            segments.Add((p, new(p.X, a.Top), events));
-            segments.Add((q, new(q.X, a.Top), events));
-            context.DrawLine(pen, p, new(p.X, a.Top));
-            context.DrawLine(pen, q, new(q.X, a.Top));
+            p = a.Rect.TopRight + new Point(-55, -18);
+            q = a.Rect.TopRight + new Point(-16, -18);
+            if (events.Length > 0)
+            {
+                segments.Add((p, new(p.X, a.Rect.Top), events));
+                segments.Add((q, new(q.X, a.Rect.Top), events));
+            }
+            context.DrawLine(pen, p, new(p.X, a.Rect.Top));
+            context.DrawLine(pen, q, new(q.X, a.Rect.Top));
         }
         var d = q - p;
         var length = Math.Sqrt(d.X * d.X + d.Y * d.Y);
@@ -202,32 +235,64 @@ internal sealed class RigStateGraph : RigMotionCanvas
         var normal = new Point(-d.Y, d.X);
         if (from != to)
         {
-            var reverse = from >= 0 && to >= 0 && Layer.Transitions.Any(t =>
-                t.From == Layer.States[to].Id && t.To == Layer.States[from].Id);
+            var reverse = from >= 0 && to is >= 0 && Layer.Transitions.Any(t =>
+                t.From == Layer.States[to.Value].Id && t.To == Layer.States[from].Id);
             var offset = reverse ? normal * 6 : default;
-            // Nodes are drawn over these lines. Start inside both nodes so offset and rounded edges meet.
-            p += offset;
-            q += offset;
+            var start = DistanceToBorder(a, p + offset, d);
+            var end = to.HasValue ? DistanceToBorder(b, q + offset, d * -1) : 0;
+            length -= start + end;
+            if (length < 1)
+            {
+                return;
+            }
+            p += offset + d * start;
+            q += offset - d * end;
         }
         context.DrawLine(pen, p, q);
         var mid = (p + q) / 2;
-        var tip = mid + d * 6;
-        context.DrawLine(pen, tip, mid - d * 3 + normal * 5);
-        context.DrawLine(pen, tip, mid - d * 3 - normal * 5);
+        var size = Math.Min(1, length / 12);
+        var tip = mid + d * (6 * size);
+        context.DrawLine(pen, tip, mid + (normal * 5 - d * 3) * size);
+        context.DrawLine(pen, tip, mid - (normal * 5 + d * 3) * size);
         if (events.Length > 0)
         {
             segments.Add((p, q, events));
         }
         if (events.Length > 1)
         {
-            var badge = mid + normal * 12;
+            var badge = mid + normal * 18;
             badges.Add((badge, events));
             context.DrawEllipse(Palette.Surface, pen, badge, 10, 10);
             Label(context, badge, events.Length.ToString(), brush, 24, 10);
         }
     }
 
-    private int? Hit(Point world) => Nodes.Reverse().Cast<int?>().FirstOrDefault(i => Box(i!.Value).Inflate(6).Contains(world));
+    private int? Hit(Point world)
+    {
+        for (var i = Layer.States.Length - 1; i >= EXIT; i--)
+        {
+            if (Shape(i, 1).ContainsExclusive(world))
+            {
+                return i;
+            }
+        }
+        return null;
+    }
+
+    private int? LinkTarget(int source, Point world)
+    {
+        var hit = Hit(world);
+        return hit >= 0 || hit == EXIT && source != ENTRY ? hit : null;
+    }
+
+    private void CancelLink()
+    {
+        if (linking is not null)
+        {
+            linking = null;
+            InvalidateVisual();
+        }
+    }
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
@@ -240,9 +305,26 @@ internal sealed class RigStateGraph : RigMotionCanvas
         press = cursor = e.GetPosition(this);
         origin = Offset;
         var world = World(press);
-        var hit = Hit(world);
         var buttons = e.GetCurrentPoint(this).Properties;
         e.Handled = true;
+        if (linking is { } link)
+        {
+            CancelLink();
+            if (buttons.IsLeftButtonPressed && LinkTarget(link.Source, world) is { } end)
+            {
+                if (link.Source == ENTRY)
+                {
+                    Editor.InitialStateIndex = end;
+                }
+                else
+                {
+                    Editor.Connect(link.Source == ANY ? Guid.Empty : Layer.States[link.Source].Id,
+                        end == EXIT ? Guid.Empty : Layer.States[end].Id);
+                }
+            }
+            return;
+        }
+        var hit = Hit(world);
         if (buttons.IsRightButtonPressed)
         {
             Menu(hit);
@@ -255,30 +337,22 @@ internal sealed class RigStateGraph : RigMotionCanvas
         }
         else if (hit is { } i)
         {
-            if (i != -3 && Math.Abs(world.X - Box(i).Right) < 12 && Math.Abs(world.Y - Box(i).Center.Y) <= 12)
+            if (i >= 0)
             {
-                linking = i;
-                leftNode = false;
-            }
-            else
-            {
-                if (i >= 0)
+                var id = Layer.States[i].Id;
+                if (!selected.Contains(id) && e.KeyModifiers == KeyModifiers.None)
                 {
-                    var id = Layer.States[i].Id;
-                    if (!selected.Contains(id) && e.KeyModifiers == KeyModifiers.None)
-                    {
-                        selected.Clear();
-                    }
-                    selected.Add(id);
-                    Editor.SelectNode(i);
-                    if (e.ClickCount == 2)
-                    {
-                        Editor.OpenNode();
-                        return;
-                    }
+                    selected.Clear();
                 }
-                moving = i;
+                selected.Add(id);
+                Editor.SelectNode(i);
+                if (e.ClickCount == 2)
+                {
+                    Editor.OpenNode();
+                    return;
+                }
             }
+            moving = i;
         }
         else
         {
@@ -317,15 +391,11 @@ internal sealed class RigStateGraph : RigMotionCanvas
 
     protected override void OnPointerMoved(PointerEventArgs e)
     {
-        if (e.Pointer != pointer)
+        if (e.Pointer != pointer && linking is null)
         {
             return;
         }
         cursor = e.GetPosition(this);
-        if (linking is { } start && !Box(start).Inflate(6).Contains(World(cursor)))
-        {
-            leftNode = true;
-        }
         if (pan)
         {
             var next = origin + (cursor - press);
@@ -353,18 +423,6 @@ internal sealed class RigStateGraph : RigMotionCanvas
             followSize = false;
             Editor.MoveNodes(i < 0 ? new Dictionary<int, Vector2> { [i] = Position(i) } : Chosen.ToDictionary(n => n, Position));
         }
-        else if (linking is { } start && ((Vector)(cursor - press)).Length >= 5 &&
-            Hit(World(cursor)) is { } end && (end >= 0 || end == -3) && (start != end || leftNode))
-        {
-            if (start == -1 && end >= 0)
-            {
-                Editor.InitialStateIndex = end;
-            }
-            else if (start != -1)
-            {
-                Editor.Connect(start == -2 ? Guid.Empty : Layer.States[start].Id, end == -3 ? Guid.Empty : Layer.States[end].Id);
-            }
-        }
         else if (marquee && selected.Count > 0)
         {
             Editor.SelectNode(Chosen.First());
@@ -376,7 +434,7 @@ internal sealed class RigStateGraph : RigMotionCanvas
     protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
     {
         pointer = null;
-        moving = linking = null;
+        moving = null;
         pan = marquee = false;
         InvalidateVisual();
         base.OnPointerCaptureLost(e);
@@ -410,12 +468,21 @@ internal sealed class RigStateGraph : RigMotionCanvas
         var menu = new ContextMenu();
         void Item(string icon, string key, Action action, bool enabled = true) =>
             menu.Items.Add(WorkbenchMenu.Item(icon, UiLanguage.Get(key), action, enabled));
-        Item("Plus", "RigAnimator.AddState", Editor.AddState, Editor.CanAddState);
+        if (hit is { } source && source != EXIT)
+        {
+            var states = Layer.States;
+            Item("Transition", source == ENTRY ? "RigAnimator.ChooseEntry" : "RigAnimator.MakeTransition", () =>
+            {
+                Focus();
+                linking = (states, source);
+                InvalidateVisual();
+            });
+        }
         if (hit is >= 0)
         {
-            Item("Play", "RigAnimator.Entry", () => Editor.InitialStateIndex = hit.Value);
-            Item("Transition", "RigAnimator.AddTransition", Editor.AddTransition, Editor.CanRemoveState);
+            Item("Play", "RigAnimator.SetEntry", () => Editor.InitialStateIndex = hit.Value);
         }
+        Item("Plus", "RigAnimator.AddState", Editor.AddState, Editor.CanAddState);
         Item("Group", "Animator.Group", Group, selected.Count > 0);
         Item("MoveRange", "Animator.Align", () =>
         {
@@ -462,6 +529,7 @@ internal sealed class RigStateGraph : RigMotionCanvas
                 Delete();
                 break;
             case Key.Escape:
+                CancelLink();
                 pointer?.Capture(null);
                 break;
             case Key.F:
