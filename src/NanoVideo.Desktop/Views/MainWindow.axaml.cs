@@ -103,8 +103,13 @@ public sealed partial class MainWindow : Window
     internal void SetShortcuts(IReadOnlyDictionary<string, string>? bindings)
     {
         overrides = bindings;
-        var active = ShortcutMap.Resolve(commands, bindings);
-        shortcuts.Configure(commands, active);
+        var all = commands.Concat(scriptShortcuts.Keys).ToArray();
+        var active = ShortcutMap.Resolve(all, bindings);
+        shortcuts.Configure(all, active);
+        foreach (var (command, menu) in scriptShortcuts)
+        {
+            menu.InputGesture = active[command.Id];
+        }
         foreach (var action in commands)
         {
             var item = items[action.Id];

@@ -35,7 +35,7 @@ Spectrum, waveform and energy analysis read the mono [AudioSource](media.md) cac
 
 ## MIDI and event scores
 
-Put MIDI or JSON event scores on any standard track. They provide notes and beats without synthesizing audio or extending output. The desktop pipeline loads the score at zero offset. Clips own movement, trim and speed so queries map time once. A global effect bound to a MIDI track can span multiple visual cuts while sustained notes keep showing. `EventScore.Load` reads JSON. Effects query both formats through `ScorePerformance`. See [track groups](note-groups.md) for bindings, automatic and manual beat sources and assignment rules.
+Put MIDI or `.nvasset` event scores on any standard track. They provide notes and beats without synthesizing audio or extending output. The desktop pipeline loads the score at zero offset. Clips own movement, trim and speed so queries map time once. A global effect bound to a MIDI track can span multiple visual cuts while sustained notes keep showing. `EventScore.Load` reads the typed score. Effects query both formats through `ScorePerformance`. See [track groups](note-groups.md) for bindings, automatic and manual beat sources and assignment rules.
 
 `MidiSource.LoadAsync` reads standard MIDI formats 0 and 1 with pulses per quarter note. Format 2 and SMPTE timing report errors. Missing tempo or meter defaults to 120 quarter notes per minute and 4/4. The tempo map merges all tracks. Notes spanning tempo changes use the corresponding tempo segment at each endpoint. Parsing uses Note On and Note Off. Zero-velocity Note On ends a note. Pedal resonance does not lengthen notes.
 

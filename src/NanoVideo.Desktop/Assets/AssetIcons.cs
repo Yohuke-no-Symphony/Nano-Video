@@ -1,15 +1,45 @@
 using NanoVideo.Core.Graph;
+using NanoVideo.Core.Assets;
+using NanoVideo.Application.Projects;
+using NanoVideo.Desktop.Workbench;
 using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Desktop.Assets;
 
 internal static class AssetIcons
 {
+    public static string ResolveIcon(ProjectFile? file, string? icon, string fallback = "DataAsset")
+    {
+        if (string.IsNullOrWhiteSpace(icon))
+        {
+            return fallback;
+        }
+        try
+        {
+            if (file is not null && file.Document.Assets.FirstOrDefault(a => a.Kind == AssetKind.Image &&
+                (a.Path == icon || Guid.TryParse(icon, out var id) && a.Id == id)) is { } image)
+            {
+                var path = AssetCatalog.Resolve(file, image);
+                if (File.Exists(path))
+                {
+                    return WorkbenchIcon.ImageKey(path, image.Fingerprint);
+                }
+                return fallback;
+            }
+            _ = WorkbenchIcon.PathData(icon);
+            return icon;
+        }
+        catch (Exception e) when (e is IOException or ArgumentException or InvalidDataException or UnauthorizedAccessException)
+        {
+            return fallback;
+        }
+    }
+
     public static string Media(ProjectAsset asset, SourceStreams streams = SourceStreams.All) => asset.Kind switch
     {
         AssetKind.Video when streams == SourceStreams.VideoOnly => "Screen",
         AssetKind.Video when streams == SourceStreams.AudioOnly => "Audio",
-        AssetKind.Midi when Path.GetExtension(asset.Path).Equals(".json", StringComparison.OrdinalIgnoreCase) => "Note",
+        AssetKind.Midi when Path.GetExtension(asset.Path).Equals(".nvasset", StringComparison.OrdinalIgnoreCase) => "Note",
         _ => asset.Kind.ToString()
     };
 

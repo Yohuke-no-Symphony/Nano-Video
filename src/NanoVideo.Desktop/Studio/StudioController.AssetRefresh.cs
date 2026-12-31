@@ -50,7 +50,7 @@ internal sealed partial class StudioController
                 RecurseSubdirectories = true, AttributesToSkip = FileAttributes.Hidden | FileAttributes.ReparsePoint
             }))
             {
-                if (path.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase))
+                if (Path.GetFileName(path).StartsWith(".nvimport-", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
                 }
@@ -75,7 +75,7 @@ internal sealed partial class StudioController
 
     private static bool IsScript(string path) => Path.GetExtension(path).ToLowerInvariant() is ".cs" or ".hlsl";
     private static bool IsDocument(string path) => Path.GetExtension(path).ToLowerInvariant() is
-        ".nvproj" or ".nvtimeline" or ".nvgraph" or ".nvmat" or ".nvstyle" or ".nvrig" or ".nvpose" or ".nvanim";
+        ".nvproj" or ".nvasset" or ".asmdef" or ".asmref" or ".nvtimeline" or ".nvgraph" or ".nvmat" or ".nvstyle" or ".nvrig" or ".nvpose" or ".nvanim";
 
     internal async Task InspectAssetsAsync(bool onActivation = false)
     {
@@ -130,7 +130,7 @@ internal sealed partial class StudioController
             {
                 try
                 {
-                    await RefreshScriptsAsync();
+                    await RefreshScriptSnapshotAsync();
                 }
                 catch (OperationCanceledException) when (ReferenceEquals(current, File))
                 {
@@ -151,6 +151,19 @@ internal sealed partial class StudioController
 
     internal async Task RefreshScriptsAsync()
     {
+        // The activating window can already be scanning an earlier disk revision. Queue a fresh read after that scan.
+        while (!assetInspection.IsCompleted)
+        {
+            await assetInspection;
+        }
+        assetInspection = RefreshScriptSnapshotAsync();
+        await assetInspection;
+    }
+
+    private async Task RefreshScriptSnapshotAsync()
+    {
+        // Opening a project can still publish normalized ports and replace the file snapshot.
+        await compilation;
         if (File is not { } file || code.HasUnappliedChanges)
         {
             return;
@@ -162,13 +175,18 @@ internal sealed partial class StudioController
             var (next, build) = await Task.Run(() =>
             {
                 var document = ScriptFiles.Refresh(file).Document;
-                if (document.Scripts.SequenceEqual(file.Document.Scripts) &&
-                    document.Resources.Where(r => r.Extension == ".hlsli").SequenceEqual(file.Document.Resources.Where(r => r.Extension == ".hlsli")))
+                static bool IsInput(ProjectResource item) => item.Extension == ".hlsli" || ScriptAssemblyPlan.IsInput(item);
+                if (document.Resources.Where(IsInput).SequenceEqual(file.Document.Resources.Where(IsInput)) &&
+                    document.Scripts.Length == file.Document.Scripts.Length &&
+                    document.Scripts.Zip(file.Document.Scripts).All(pair =>
+                        pair.First == pair.Second with { SourceHash = pair.First.SourceHash }))
                 {
-                    return (file.Document, (ScriptVersion?)null);
+                    // An IDE can save the draft we just compiled. Keep the active version and its evaluated frame.
+                    var same = document.Scripts.SequenceEqual(file.Document.Scripts);
+                    return (same ? file.Document : file.Document with { Scripts = document.Scripts }, (ScriptVersion?)null);
                 }
                 context.ReportProgress(new("Tasks.CompileScripts"));
-                return (document, ScriptVersion.Compile(document.Scripts, token, document.Resources, document.Graphs));
+                return (document, ScriptVersion.Compile(document.Scripts, token, document.Resources, document.Graphs, file.DirectoryPath));
             }, token);
             if (!ReferenceEquals(file, File) || previous != observedFiles || code.HasUnappliedChanges ||
                 !Window.IsVisible || !host.Settings.AutoRefreshAssets)
@@ -179,8 +197,16 @@ internal sealed partial class StudioController
             pendingScripts = false;
             if (next != file.Document)
             {
-                currentVersion = build;
-                Edit(next, null, record: false);
+                if (build is null)
+                {
+                    model.Project = next;
+                    File = file with { Document = next };
+                }
+                else
+                {
+                    currentVersion = build;
+                    Edit(next, null, record: false);
+                }
             }
         }, restrictEditing: false, canCancel: true, keepHistory: false, resource: file.Path);
     }
@@ -232,7 +258,7 @@ internal sealed partial class StudioController
             {
                 return;
             }
-            var (snapshot, refreshed) = await Task.Run(() =>
+            var (snapshot, prepared) = await Task.Run(() =>
             {
                 if (backup)
                 {
@@ -256,14 +282,22 @@ internal sealed partial class StudioController
                         source = source with { Document = TimelineFiles.Select(source.Document, file.Document.TimelineId) };
                     }
                 }
-                return (next, AssetDisk.Refresh(source, reload || backup));
+                return (next, ProjectWritePlan.PrepareRefresh(source, reload || backup, context.CancellationToken,
+                    (count, total, path) => context.ReportProgress(new("Tasks.IndexAssets", count, total, path))));
             }, context.CancellationToken);
+            using var staged = prepared;
             if (!ReferenceEquals(file, File) || code.HasUnappliedChanges)
             {
                 return;
             }
             context.EnterCommit();
+            var refreshed = await Task.Run(() => prepared.Commit());
+            if (!ReferenceEquals(file, File))
+            {
+                return;
+            }
             File = refreshed;
+            importedInputs = null;
             var result = refreshed.Document;
             observedFiles = snapshot;
             pendingRefresh = pendingDocuments = pendingScripts = false;

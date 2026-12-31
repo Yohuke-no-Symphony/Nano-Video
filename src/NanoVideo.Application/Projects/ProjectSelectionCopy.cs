@@ -72,8 +72,41 @@ public sealed class ProjectSelectionCopy
 
     public string ResourceSource(ProjectResource original) => RemapSource(original, id => files.GetValueOrDefault(id, id));
 
+    public ImportProfile? Profile(ImportProfile? profile) => RemapProfile(profile, id => files.GetValueOrDefault(id, id));
+
+    public string? Icon(string? icon) => RemapIcon(icon, id => files.GetValueOrDefault(id, id));
+
+    internal static ImportProfile? RemapProfile(ImportProfile? profile, Func<Guid, Guid> map) => profile is null
+        ? null : profile with { Settings = DataReferences.RewriteSettings(profile.Settings, map) };
+
+    internal static string? RemapIcon(string? icon, Func<Guid, Guid> map) =>
+        Guid.TryParse(icon, out var id) && id != Guid.Empty && map(id) is var replacement && replacement != id
+            ? replacement.ToString() : icon;
+
     internal static string RemapSource(ProjectResource original, Func<Guid, Guid> map)
     {
+        if (original.Extension is ".asmdef" or ".asmref")
+        {
+            var assembly = JsonNode.Parse(original.Source)!.AsObject();
+            var changed = false;
+            JsonNode?[] references = original.Extension == ".asmdef"
+                ? assembly["references"]?.AsArray().ToArray() ?? [] : [assembly["reference"]];
+            foreach (var reference in references)
+            {
+                if (reference is JsonValue item && item.TryGetValue<string>(out var value) &&
+                    value.StartsWith("GUID:", StringComparison.OrdinalIgnoreCase) && Guid.TryParse(value[5..], out var id) &&
+                    map(id) is var mapped && mapped != id)
+                {
+                    item.ReplaceWith($"GUID:{mapped:N}");
+                    changed = true;
+                }
+            }
+            return changed ? assembly.ToJsonString(new() { WriteIndented = true }) : original.Source;
+        }
+        if (original.Extension == ".nvasset")
+        {
+            return DataReferences.Rewrite(original.Source, map);
+        }
         if (!RigResources.Recognizes(original.Extension) && original.Extension is not (".nvstyle" or ".nvmat"))
         {
             return original.Source;

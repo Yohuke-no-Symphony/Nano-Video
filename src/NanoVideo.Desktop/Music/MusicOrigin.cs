@@ -12,7 +12,7 @@ internal sealed record MusicOrigin(string Label, Guid? TrackId, Guid? AssetId, P
         Assets.Length == 0 ? "Clock" : AssetIcons.Media(Assets[0]);
 
     internal static bool ProvidesChannels(ProjectAsset item) => item.Kind == AssetKind.Midi &&
-        !Path.GetExtension(item.Path).Equals(".json", StringComparison.OrdinalIgnoreCase);
+        (item.Origin is not null || !Path.GetExtension(item.Path).Equals(".nvasset", StringComparison.OrdinalIgnoreCase));
 
     internal MusicController Apply(MusicController controller, BeatMap? beats = null) => controller with
     {

@@ -15,7 +15,9 @@ internal static class ScriptAssetsSession
 
         AssetMediaInfo Probe(string path)
         {
-            switch (AssetCatalog.CandidateKind(path))
+            var kind = Path.GetExtension(path).Equals(".nvasset", StringComparison.OrdinalIgnoreCase)
+                ? AssetKind.Midi : AssetCatalog.CandidateKind(path);
+            switch (kind)
             {
                 case AssetKind.Image:
                     using (var codec = SKCodec.Create(path) ??

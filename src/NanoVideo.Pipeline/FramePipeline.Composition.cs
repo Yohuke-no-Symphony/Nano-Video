@@ -305,10 +305,11 @@ internal sealed partial class FramePipeline
         }
         else if (clip.Clip.AssetId is { } id)
         {
-            if (images.TryGetValue(id, out var image))
+            if (importedImages.TryGetValue(id, out var image))
             {
                 var placement = Placement(layer, image);
-                draw = canvas => DrawPlacedImage(canvas, image, placement, layer.Box?.Fit == ImageFit.Cover);
+                var divisor = renderRequest.Value?.Divisor ?? 1;
+                draw = canvas => DrawPlacedImage(canvas, image, placement, layer.Box?.Fit == ImageFit.Cover, divisor);
                 if (RecordingPreview)
                 {
                     draw = new ImageLayer(draw).Draw;

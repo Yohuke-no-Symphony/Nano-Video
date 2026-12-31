@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using NanoVideo.Core.Projects;
 using NanoVideo.Rendering;
 using SkiaSharp;
@@ -7,20 +6,22 @@ namespace NanoVideo.Pipeline;
 
 internal sealed partial class FramePipeline
 {
-    private readonly ConcurrentDictionary<Guid, Lazy<SKRect>> alphaBounds = new();
-
-    private LayerLayout Placement(Clip clip, SKImage image)
+    private async Task LoadImageAsync(ProjectAsset asset, string path, CancellationToken token)
     {
-        var visible = clip.Box?.Fit == ImageFit.Visible && clip.AssetId is { } id
-            ? alphaBounds.GetOrAdd(id, _ => new(() => LayerLayout.AlphaBounds(image))).Value : default;
-        return LayerLayout.Place(Size, clip.Box, new(image.Width, image.Height), visible);
+        var image = await ImportedImage.OpenAsync(file.CacheProjectDirectory, path, asset.ImportSettings ?? new(), token)
+            .ConfigureAwait(false);
+        importedImages.Add(asset.Id, image);
+        images.Add(asset.Id, image.Image);
     }
+
+    private LayerLayout Placement(Clip clip, ImportedImage image) =>
+        LayerLayout.Place(Size, clip.Box, image.LogicalSize, image.AlphaBounds);
 
     public SKRect ContentBounds(Clip clip)
     {
         if (clip.AssetId is { } id)
         {
-            if (images.TryGetValue(id, out var image))
+            if (importedImages.TryGetValue(id, out var image))
             {
                 return Placement(clip, image).Bounds;
             }
@@ -44,6 +45,17 @@ internal sealed partial class FramePipeline
             Anchor = new((bounds.Left + bounds.Width * transform.Anchor.X) / Size.Width,
                 (bounds.Top + bounds.Height * transform.Anchor.Y) / Size.Height)
         };
+    }
+
+    private static void DrawPlacedImage(SKCanvas canvas, ImportedImage image, LayerLayout placement, bool crop,
+        int divisor = 1)
+    {
+        using var save = new SKAutoCanvasRestore(canvas);
+        if (crop)
+        {
+            canvas.ClipRect(placement.Bounds);
+        }
+        image.Draw(canvas, placement.Image, divisor);
     }
 
     private static void DrawPlacedImage(SKCanvas canvas, SKImage image, LayerLayout placement, bool crop)

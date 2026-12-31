@@ -34,6 +34,10 @@ public static class ResourceReferences
     public static IEnumerable<Guid> Dependencies(ProjectDocument document, Guid resourceId)
     {
         var resource = document.Resources.FirstOrDefault(item => item.Id == resourceId);
+        if (resource is { Missing: false, Extension: ".nvasset" })
+        {
+            return DataReferences.Enumerate(resource);
+        }
         if (resource is { Missing: false } && RigResources.Recognizes(resource.Extension))
         {
             try

@@ -76,5 +76,6 @@
                    FontSize="12" Foreground="{DynamicResource WorkbenchMuted}" VerticalAlignment="Center" />
       </Grid>
     </Border>
+    <tasks:RefreshOverlay x:Name="AssetProgress" Grid.RowSpan="3" ZIndex="100" />
   </Grid>
 </Window>

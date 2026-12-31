@@ -209,7 +209,7 @@ internal sealed partial class StudioController
         }
         var asset = Document.Assets.Single(a => a.Id == video.AssetId);
         var info = await Operations.RunAsync("Tasks.ReadMedia",
-            context => MediaProbe.ReadAsync(AssetCatalog.Resolve(file, asset), context.CancellationToken), canCancel: true);
+            context => MediaProbe.ReadAsync(AssetCatalog.ResolvePlayback(file, asset), context.CancellationToken), canCancel: true);
         if (file != File)
         {
             return;

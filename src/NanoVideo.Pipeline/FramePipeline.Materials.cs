@@ -122,16 +122,16 @@ internal sealed partial class FramePipeline
             if (!images.ContainsKey(id) && !videos.ContainsKey(id) &&
                 file.Document.Assets.FirstOrDefault(a => a.Id == id) is { } dynamicSource)
             {
-                var path = AssetCatalog.Resolve(file, dynamicSource);
+                var path = AssetCatalog.ResolvePlayback(file, dynamicSource);
                 if (dynamicSource.Kind == AssetKind.Image)
                 {
-                    using var bitmap = SKBitmap.Decode(path) ?? throw new InvalidDataException(dynamicSource.Name);
-                    bitmap.SetImmutable();
-                    images.Add(id, SKImage.FromBitmap(bitmap));
+                    await LoadImageAsync(dynamicSource, path, token).ConfigureAwait(false);
                 }
                 else if (dynamicSource.Kind == AssetKind.Video)
                 {
-                    videos.Add(id, await NanoVideo.Media.VideoSource.OpenAsync(path, token).ConfigureAwait(false));
+                    var dynamicVideo = await NanoVideo.Media.VideoSource.OpenAsync(path, token).ConfigureAwait(false);
+                    videos.Add(id, dynamicVideo);
+                    proxies.Attach(dynamicVideo, file.CacheProjectDirectory, path, dynamicSource.ImportSettings);
                 }
             }
             if (images.TryGetValue(id, out var image))

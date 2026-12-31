@@ -10,7 +10,7 @@ internal sealed partial class CompiledProject
         if (request.Registration is { Executable: true } registration && registration.SourceId == id &&
             Build.Inspectors.Contains(registration))
         {
-            assembly ??= Load();
+            var assembly = AssemblyFor(id);
             var type = assembly.GetType(registration.Editor, throwOnError: true)!;
             if (typeof(IInspectorEditor).IsAssignableFrom(type) && Activator.CreateInstance(type) is IInspectorEditor editor)
             {
@@ -24,7 +24,7 @@ internal sealed partial class CompiledProject
         {
             if (!nodes.TryGetValue(id, out var node))
             {
-                assembly ??= Load();
+                var assembly = AssemblyFor(id);
                 node = new(Build, id, assembly);
                 nodes.Add(id, node);
             }

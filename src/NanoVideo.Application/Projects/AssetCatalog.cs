@@ -1,3 +1,4 @@
+using NanoVideo.Core.Assets;
 using System.Text.Json;
 using NanoVideo.Core.Graph;
 using NanoVideo.Localization;
@@ -78,22 +79,13 @@ public static class AssetCatalog
     public static AssetKind Classify(string path)
     {
         var kind = CandidateKind(path);
-        if (kind != AssetKind.Midi || !Path.GetExtension(path).Equals(".json", StringComparison.OrdinalIgnoreCase))
+        if (!Path.GetExtension(path).Equals(".nvasset", StringComparison.OrdinalIgnoreCase))
         {
             return kind;
         }
-        using var stream = File.OpenRead(path);
-        try
+        if (DataAssetDocument.Parse(File.ReadAllText(path))?.TypeId == EventScoreAsset.TYPE_ID)
         {
-            using var document = JsonDocument.Parse(stream);
-            if (EventScoreFormat.Matches(document.RootElement))
-            {
-                return kind;
-            }
-        }
-        catch (JsonException)
-        {
-            // Another program may be writing JSON during asset refresh. Retry on the next refresh.
+            return AssetKind.Midi;
         }
         throw new NotSupportedException(LanguageCatalog.Format("AssetImportUnsupported", Path.GetFileName(path)));
     }
@@ -101,12 +93,21 @@ public static class AssetCatalog
     /// <summary>Drag previews infer possible types. Import and relink operations inspect the file contents.</summary>
     public static AssetKind CandidateKind(string path) => Path.GetExtension(path).ToLowerInvariant() switch
     {
-        ".mid" or ".midi" or ".json" => AssetKind.Midi,
+        ".mid" or ".midi" or ".nvasset" => AssetKind.Midi,
         ".png" or ".jpg" or ".jpeg" or ".webp" or ".bmp" => AssetKind.Image,
         ".mp4" or ".mov" or ".m4v" or ".mkv" or ".webm" or ".avi" or ".ts" or ".m2ts" or ".mpg" or ".mpeg" => AssetKind.Video,
         ".wav" or ".flac" or ".mp3" or ".m4a" or ".aac" or ".ogg" or ".aiff" or ".opus" => AssetKind.Audio,
         _ => throw new NotSupportedException(LanguageCatalog.Format("AssetImportUnsupported", Path.GetFileName(path)))
     };
+
+    /// <summary>Keep authoring and copying on original bytes. A same-kind main import can replace the playback stream.</summary>
+    public static string ResolvePlayback(ProjectFile file, ProjectAsset asset)
+    {
+        var output = asset.Origin is null
+            ? file.Document.Assets.FirstOrDefault(item => item.Origin is { Main: true } origin &&
+                origin.ParentId == asset.Id && asset.Kind == item.Kind) : null;
+        return Resolve(file, output ?? asset);
+    }
 
     public static string Resolve(ProjectFile file, ProjectAsset asset) =>
         AssetDisk.Resolve(file.DirectoryPath, asset.Path);
@@ -187,7 +188,12 @@ public static class AssetCatalog
         {
             var fingerprint = AssetDisk.Stamp(destination);
             AssetMetadata.Ensure(directory, destination, asset.Id, "Media");
-            return asset with { Path = relative, Fingerprint = fingerprint };
+            return asset with
+            {
+                Path = relative, Fingerprint = fingerprint,
+                Icon = relative.EndsWith(".nvasset", StringComparison.OrdinalIgnoreCase)
+                    ? DataAssetDocument.Parse(File.ReadAllText(destination))?.Icon : null
+            };
         }
         catch
         {

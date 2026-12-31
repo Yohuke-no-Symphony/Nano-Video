@@ -1,5 +1,6 @@
 using NanoVideo.Application.Tasks;
 using NanoVideo.Media;
+using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Desktop.Timeline;
 
@@ -12,11 +13,12 @@ internal sealed class TimelineAudioLibrary(IStudioTaskService tasks)
     private readonly TimelineAudioLru<(TimelineAudioSession, TimelineTileKey), TimelineAudioTile> tiles = new(CACHE_BYTES);
     private readonly Lock blockGate = new();
 
-    public TimelineAudioSession Acquire(TimelineAudioView view, string directory, string path, string hash)
+    public TimelineAudioSession Acquire(TimelineAudioView view, string directory, string path, string hash,
+        MediaImportSettings? settings = null)
     {
         if (!sessions.TryGetValue((directory, hash), out var session))
         {
-            session = new(this, tasks, directory, path, hash);
+            session = new(this, tasks, directory, path, hash, settings);
             sessions.Add((directory, hash), session);
         }
         session.Attach(view);

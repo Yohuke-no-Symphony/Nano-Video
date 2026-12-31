@@ -1,15 +1,16 @@
 using Avalonia.Threading;
 using NanoVideo.Application.Tasks;
 using NanoVideo.Media;
+using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Desktop.Timeline;
 
 // Coalesce subscriptions and viewport requests on the UI thread. Run one cancellable batch per source.
 internal sealed class TimelineAudioSession(TimelineAudioLibrary library, IStudioTaskService tasks,
-    string directory, string path, string hash)
+    string directory, string path, string hash, MediaImportSettings? settings = null)
 {
     private readonly HashSet<TimelineAudioView> subscribers = [];
-    private readonly TimelineAnalysisStore store = new(directory);
+    private readonly TimelineAnalysisStore store = new(directory, settings);
     private TimelineAudioSource? source;
     private long sampleCount;
     private StudioTaskHandle? running;

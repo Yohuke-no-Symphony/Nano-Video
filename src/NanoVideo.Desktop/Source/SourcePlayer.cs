@@ -3,7 +3,6 @@ using NanoVideo.Core.Projects;
 using NanoVideo.Localization;
 using NanoVideo.Media;
 using NanoVideo.Pipeline;
-using SkiaSharp;
 
 namespace NanoVideo.Desktop.Source;
 
@@ -19,6 +18,8 @@ internal sealed partial class SourcePlayer : IDisposable
     private readonly TimelineAnalysisStore analysis;
     private readonly SemaphoreSlim analysisGate = new(1, 1);
     private TimelineAudioSource? audio;
+    private readonly string projectDirectory;
+    private AudioMix? audition;
     private int disposed;
 
     private SourcePlayer(ProjectFile file, ProjectAsset asset, string path, double duration,
@@ -26,9 +27,14 @@ internal sealed partial class SourcePlayer : IDisposable
     {
         this.path = path;
         this.video = video;
+        if (video is not null)
+        {
+            proxies.Attach(video, file.CacheProjectDirectory, path, asset.ImportSettings);
+        }
         this.image = image;
         rate = file.Document.FrameRate;
-        analysis = new(file.DirectoryPath);
+        projectDirectory = file.CacheProjectDirectory;
+        analysis = new(projectDirectory, asset.ImportSettings);
         Asset = asset;
         DurationSeconds = duration;
         Performance = score == null ? null : new(asset, score);
@@ -38,7 +44,7 @@ internal sealed partial class SourcePlayer : IDisposable
     public double DurationSeconds { get; }
     public int Width => video?.Width ?? image?.Width ?? 0;
     public int Height => video?.Height ?? image?.Height ?? 0;
-    public bool HasAudio => Asset.Kind == AssetKind.Audio || video is { HasAudio: true };
+    public bool HasAudio => Asset.Kind == AssetKind.Audio || video is { HasAudio: true } && Asset.ImportSettings?.VideoAudio != false;
     public double AudioOffsetSeconds => video?.Info.AudioOffsetSeconds ?? 0;
     internal ScorePerformance? Performance { get; }
     public EventScore? Score => Performance?.Score;
@@ -50,16 +56,19 @@ internal sealed partial class SourcePlayer : IDisposable
         CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        var path = AssetCatalog.Resolve(file, asset);
+        var path = AssetCatalog.ResolvePlayback(file, asset);
         switch (asset.Kind)
         {
             case AssetKind.Video:
                 var video = await VideoSource.OpenAsync(path, token, mode: mode).ConfigureAwait(false);
                 return new(file, asset, path, video.DurationSeconds, video: video);
             case AssetKind.Image:
-                var image = await Task.Run(() => DecodeImage(path, asset.Name), token).ConfigureAwait(false);
-                token.ThrowIfCancellationRequested();
-                return new(file, asset, path, 5, image: image);
+                using (var image = await ImportedImage.OpenAsync(file.CacheProjectDirectory, path, asset.ImportSettings ?? new(), token)
+                    .ConfigureAwait(false))
+                {
+                    token.ThrowIfCancellationRequested();
+                    return new(file, asset, path, 5, image: image.Frame());
+                }
             case AssetKind.Audio:
                 var info = await MediaProbe.ReadAsync(path, token).ConfigureAwait(false);
                 if (!info.HasAudio)
@@ -68,7 +77,7 @@ internal sealed partial class SourcePlayer : IDisposable
                 }
                 return new(file, asset, path, info.DurationSeconds);
             case AssetKind.Midi:
-                var score = await EventScore.LoadAsync(path, token).ConfigureAwait(false);
+                var score = await MediaImporter.OpenScoreAsync(file.CacheProjectDirectory, asset, path, token).ConfigureAwait(false);
                 token.ThrowIfCancellationRequested();
                 return new(file, asset, path, score.DurationSeconds, score: score);
             default:
@@ -110,21 +119,41 @@ internal sealed partial class SourcePlayer : IDisposable
         return Task.FromResult(Math.Clamp(position, 0, DurationSeconds));
     }
 
-    public Task PlayAsync(double start, double end, bool muted, CancellationToken token)
+    public async Task PlayAsync(double start, double end, bool muted, CancellationToken token)
     {
         ObjectDisposedException.ThrowIf(disposed != 0, this);
         token.ThrowIfCancellationRequested();
         end = Math.Clamp(end, 0, DurationSeconds);
         start = Math.Clamp(start, 0, end);
-        if (HasAudio && !muted)
-        {
-            playback.Play(path, start, end, AudioOffsetSeconds);
-        }
-        else
+        if (!HasAudio || muted)
         {
             playback.Play(AudioMix.Silent, start, end);
         }
-        return Task.CompletedTask;
+        else if (Asset.ImportSettings is not { Preload: false, ProcessesAudio: false })
+        {
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(token, lifetime.Token);
+            var mix = audition ?? await AudioMix.AuditionAsync(projectDirectory, Asset, path, DurationSeconds,
+                AudioOffsetSeconds, stop.Token);
+            if (stop.IsCancellationRequested || disposed != 0)
+            {
+                if (audition != mix)
+                {
+                    mix.Dispose();
+                }
+                stop.Token.ThrowIfCancellationRequested();
+                throw new ObjectDisposedException(nameof(SourcePlayer));
+            }
+            if (audition is not null && audition != mix)
+            {
+                mix.Dispose();
+            }
+            audition ??= mix;
+            playback.Play(audition, start, end);
+        }
+        else
+        {
+            playback.Play(path, start, end, AudioOffsetSeconds);
+        }
     }
 
     public void Pause() => playback.Pause();
@@ -148,6 +177,7 @@ internal sealed partial class SourcePlayer : IDisposable
         }
         lifetime.Cancel();
         playback.Dispose();
+        audition?.Dispose();
         video?.Dispose();
         proxies.Clear();
         analysisGate.Wait();
@@ -160,15 +190,5 @@ internal sealed partial class SourcePlayer : IDisposable
         {
             analysisGate.Release();
         }
-    }
-
-    private static VideoFrame DecodeImage(string path, string name)
-    {
-        using var codec = SKCodec.Create(path)
-            ?? throw new InvalidDataException(LanguageCatalog.Format("PipelineReadArtwork", name));
-        var info = new SKImageInfo(codec.Info.Width, codec.Info.Height, SKColorType.Bgra8888, SKAlphaType.Unpremul);
-        using var bitmap = SKBitmap.Decode(codec, info)
-            ?? throw new InvalidDataException(LanguageCatalog.Format("PipelineReadArtwork", name));
-        return new(bitmap.Width, bitmap.Height, 0, bitmap.Bytes);
     }
 }

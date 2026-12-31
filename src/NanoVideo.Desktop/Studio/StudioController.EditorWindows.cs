@@ -25,6 +25,7 @@ internal sealed partial class StudioController
 
     private void InitializeEditorWindows()
     {
+        InitializeScriptMenus();
         Opened += () =>
         {
             StopEditorWindows();
@@ -155,6 +156,7 @@ internal sealed partial class StudioController
 
     private void RefreshEditorWindows()
     {
+        RefreshScriptMenus();
         if (windowMenuVersion != (currentVersion?.EditorBuild.CacheKey ?? ""))
         {
             RefreshEditorMenu();
@@ -199,6 +201,7 @@ internal sealed partial class StudioController
 
     private void StopEditorWindows()
     {
+        ReleaseMenuWorker();
         foreach (var key in scriptWindows.Keys.ToArray())
         {
             Window.Workbench.CloseEditor(key, force: true);

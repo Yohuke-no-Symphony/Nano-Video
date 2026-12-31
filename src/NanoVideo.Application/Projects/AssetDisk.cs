@@ -22,6 +22,9 @@ public static class AssetDisk
         }
     }
 
+    public static bool IsImportOutput(string relative) =>
+        relative.StartsWith("Assets/.nvimport-", StringComparison.OrdinalIgnoreCase);
+
     public static string Resolve(string directory, string relative)
     {
         if (!relative.StartsWith("Assets/", StringComparison.Ordinal) || relative.Contains('\\') ||
@@ -90,6 +93,11 @@ public static class AssetDisk
         var assets = document.Assets.Select(asset =>
         {
             var source = AssetCatalog.Resolve(file, asset);
+            if (asset.Origin is not null)
+            {
+                var binary = plan?.StagedBinary(source) ?? source;
+                return File.Exists(binary) ? asset with { Fingerprint = Stamp(binary) } : asset;
+            }
             var folder = AssetFolders.RelativePath(document, AssetFolders.FolderOf(document, asset));
             var target = Path.Combine(file.DirectoryPath, folder, Path.GetFileName(source));
             CheckPath(file.DirectoryPath, target);

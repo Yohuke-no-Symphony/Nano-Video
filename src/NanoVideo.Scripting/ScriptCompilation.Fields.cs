@@ -59,11 +59,15 @@ internal sealed partial class ScriptCompilation
         {
             return Basic(type.Name);
         }
-        if (Matches<Guid>(type))
+        if (IsAssetNumber(type))
+        {
+            return Basic("Number");
+        }
+        if (Matches<Guid>(type) || IsAssetReference(type))
         {
             return Basic("Object");
         }
-        if (type is IArrayTypeSymbol { Rank: 1, ElementType.SpecialType: SpecialType.System_Single })
+        if (!readingAsset && type is IArrayTypeSymbol { Rank: 1, ElementType.SpecialType: SpecialType.System_Single })
         {
             return Basic("Series");
         }
@@ -86,7 +90,7 @@ internal sealed partial class ScriptCompilation
             return item is null ? null : Basic("List") with { Children = [item] };
         }
         if (type is not INamedTypeSymbol { IsAbstract: false, TypeKind: TypeKind.Class or TypeKind.Struct } value ||
-            !SymbolEqualityComparer.Default.Equals(value.ContainingAssembly, Compilation.Assembly) ||
+            !readingAsset && !SymbolEqualityComparer.Default.Equals(value.ContainingAssembly, Compilation.Assembly) ||
             !value.InstanceConstructors.Any(c => c.Parameters.Length == 0 && c.DeclaredAccessibility == Accessibility.Public) ||
             !value.GetAttributes().Any(attr => attr.AttributeClass?.ToDisplayString() == "System.SerializableAttribute") ||
             !parents.Add(value.OriginalDefinition))

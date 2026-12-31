@@ -19,13 +19,18 @@ public static partial class AssetDatabase
     public static void WriteMetadata(ProjectFile file, Action<string>? metadataCreated = null) =>
         WriteMetadata(file, metadataCreated, null);
 
-    internal static void WriteMetadata(ProjectFile file, Action<string>? metadataCreated, ProjectWritePlan? plan)
+    internal static void WriteMetadata(ProjectFile file, Action<string>? metadataCreated, ProjectWritePlan? plan,
+        bool updateExisting = true)
     {
         var entries = ValidateIndex(file);
         foreach (var (path, metadata) in entries)
         {
+            if (AssetDisk.IsImportOutput(path))
+            {
+                continue;
+            }
             var full = AssetDisk.Resolve(file.DirectoryPath, path);
-            if (AssetMetadata.Ensure(file.DirectoryPath, full, metadata.Id, metadata.Kind, plan))
+            if (AssetMetadata.Ensure(file.DirectoryPath, full, metadata.Id, metadata.Kind, plan, metadata, updateExisting))
             {
                 metadataCreated?.Invoke(full + ".meta");
             }
@@ -66,6 +71,7 @@ public static partial class AssetDatabase
         foreach (var item in document.Assets)
         {
             Register(item.Path, item.Id, "Media");
+            entries[item.Path] = new(item.Id, "Media") { ImportProfile = item.ImportProfile, ImportSettings = item.ImportSettings };
         }
         foreach (var script in document.Scripts)
         {
@@ -78,6 +84,7 @@ public static partial class AssetDatabase
                 throw AssetMetadata.Invalid(resource.Path);
             }
             Register(resource.Path, resource.Id, "Resource");
+            entries[resource.Path] = new(resource.Id, "Resource") { ImportProfile = resource.ImportProfile };
         }
         if (document.Timelines.Length == 0)
         {
@@ -128,7 +135,7 @@ public static partial class AssetDatabase
             {
                 throw AssetMetadata.Invalid(item.Path);
             }
-            if (item.Missing)
+            if (item.Missing || item.Origin is not null && !item.IsText)
             {
                 continue;
             }
@@ -138,6 +145,10 @@ public static partial class AssetDatabase
                 var binary = plan?.StagedBinary(path) ?? path;
                 resources[i] = item with { Missing = !File.Exists(binary), Revision = File.Exists(binary) ? AssetDisk.Stamp(binary) : null };
                 continue;
+            }
+            if (item.Origin is not null && (!AssetDisk.IsImportOutput(item.Path) || item.Origin.StableId() != item.Id))
+            {
+                throw AssetMetadata.Invalid(item.Path);
             }
             if (EmbeddedId(item.Extension, item.Source) is { } id && id != item.Id)
             {
@@ -160,9 +171,10 @@ public static partial class AssetDatabase
         {
             ScriptFiles.Write(file, path, source, previous, plan);
         }
-        foreach (var item in resources.Where(r => !r.Missing))
+        foreach (var item in resources.Where(r => !r.Missing && r.Origin is null))
         {
-            AssetMetadata.Ensure(file.DirectoryPath, AssetDisk.Resolve(file.DirectoryPath, item.Path), item.Id, "Resource", plan);
+            AssetMetadata.Ensure(file.DirectoryPath, AssetDisk.Resolve(file.DirectoryPath, item.Path), item.Id, "Resource", plan,
+                new(item.Id, "Resource") { ImportProfile = item.ImportProfile });
         }
         return file with { Document = file.Document with { Resources = resources } };
     }

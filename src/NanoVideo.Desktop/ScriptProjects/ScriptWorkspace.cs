@@ -8,7 +8,7 @@ using NanoVideo.Scripting;
 namespace NanoVideo.Desktop.ScriptProjects;
 
 /// <summary>Creates a standalone script workspace and reads edits without executing user code.</summary>
-public static class ScriptWorkspace
+public static partial class ScriptWorkspace
 {
     // Export in-memory snippets independently. Saved projects reference source files directly under Assets.
     private static bool Legacy(ProjectFile file) => file.Document.Scripts.All(s => s.Path is null) &&
@@ -75,6 +75,10 @@ public static class ScriptWorkspace
         }
         var project = ProjectPath(file);
         var sync = new WorkspaceSync(project, direct, regenerate);
+        if (direct && file.Document.Resources.Any(r => r.Extension is ".asmdef" or ".asmref"))
+        {
+            return WriteAssemblies(file, project, sync);
+        }
         var links = direct ? null : new ScriptLinks(file.Document);
         var entries = new StringBuilder();
         foreach (var script in file.Document.Scripts.OrderBy(item => item.Id))
@@ -154,7 +158,7 @@ public static class ScriptWorkspace
         if (!Legacy(file))
         {
             var next = ScriptFiles.Refresh(file);
-            var result = ScriptVersion.Compile(next.Document.Scripts, resources: next.Document.Resources, graphs: next.Document.Graphs);
+            var result = ScriptVersion.Compile(next.Document.Scripts, resources: next.Document.Resources, graphs: next.Document.Graphs, projectDirectory: next.DirectoryPath);
             if (!result.Success)
             {
                 throw new InvalidDataException(string.Join(Environment.NewLine, result.Errors

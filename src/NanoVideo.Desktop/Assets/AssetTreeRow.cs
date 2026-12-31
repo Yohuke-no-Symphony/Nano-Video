@@ -47,8 +47,10 @@ internal sealed partial class AssetTreeRow(Guid id, string name, Guid? parentId)
     [NotifyPropertyChangedFor(nameof(TreeIndent), nameof(ShowExpander))]
     private bool columns;
 
-    public double TreeIndent => Columns ? 0 : Indent + (IsFolder ? 0 : 18);
-    public bool ShowExpander => !Columns && IsFolder;
+    public AssetOrigin? Origin => Asset?.Origin ?? Resource?.Origin;
+    public bool HasOutputs => !IsFolder && Children.Count != 0;
+    public double TreeIndent => Columns ? Origin is null ? 0 : 18 : Indent + (ShowExpander ? 0 : 18);
+    public bool ShowExpander => HasOutputs || !Columns && IsFolder;
     public Func<int, CancellationToken, Task<byte[]>>? Preview { get; init; }
 
     public bool IsFolder => Folder is not null;
@@ -59,6 +61,7 @@ internal sealed partial class AssetTreeRow(Guid id, string name, Guid? parentId)
 
     internal static string ResourceType(string extension) => extension switch
     {
+        ".nvasset" => "DataAsset",
         ".nvmat" => "Material",
         ".nvstyle" => "TextStyle",
         ".nvrig" => "Rig",
@@ -99,7 +102,8 @@ internal sealed partial class AssetTreeRow(Guid id, string name, Guid? parentId)
         }
     }
 
-    public string Icon => this switch
+    public string? CustomIcon { get; init; }
+    public string Icon => CustomIcon ?? this switch
     {
         { IsFolder: true } => PresetSection ? "Presets" : Expanded ? "FolderOpen" : "Folder",
         { Graph: true } => AssetIcons.Graph(Kind),

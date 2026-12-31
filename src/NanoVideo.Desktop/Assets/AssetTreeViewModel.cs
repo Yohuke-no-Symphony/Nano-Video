@@ -20,6 +20,7 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
     private ProjectDocument document = null!;
     private HashSet<Guid> Collapsed => string.IsNullOrWhiteSpace(Search) ? collapsed : searchCollapsed;
 
+    public Func<string, string?>? TypeIcon { get; set; }
     public event Action<ProjectDocument>? EditRequested;
     public event Action<Guid>? ScriptRequested;
     public event Action<Guid>? TimelineRequested;
@@ -86,7 +87,7 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
     public bool CanMoveSelection => Selected is { Editable: true } row && folders.Keys.Any(id => CanMove(row, id));
     public bool CanRemove => Selected is { Editable: true } row && RemovalBlock([row]) is null;
     public bool SelectedScript => SelectionCount <= 1 && Selected is { Script: true, CanInsert: true };
-    public bool CanRelink => Selected?.Asset is not null;
+    public bool CanRelink => Selected is { Asset: not null, ReadOnly: false };
     public AssetTreeRow? CurrentDirectory => folders.GetValueOrDefault(location);
     public AssetTreeRow? DetailRow => SelectionCount > 1 ? null : Selected ?? CurrentDirectory;
     public string? SelectionTitle => SelectionCount > 1
@@ -146,6 +147,18 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
         {
             folders[folder.ParentId!.Value].Children.Add(folder);
         }
+        var generated = new List<AssetTreeRow>();
+        void Add(AssetTreeRow row)
+        {
+            if (row.Origin is not null)
+            {
+                generated.Add(row);
+            }
+            else
+            {
+                folders[row.ParentId!.Value].Children.Add(row);
+            }
+        }
         foreach (var asset in current.Assets)
         {
             var parent = AssetFolders.FolderOf(current, asset);
@@ -155,15 +168,16 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
             {
                 AssetKind.Image => UiLanguage.Get("AssetImages"),
                 AssetKind.Video => UiLanguage.Get("AssetVideos"),
-                AssetKind.Midi => Path.GetExtension(path).Equals(".json", StringComparison.OrdinalIgnoreCase)
+                AssetKind.Midi => Path.GetExtension(path).Equals(".nvasset", StringComparison.OrdinalIgnoreCase)
                     ? UiLanguage.Get("AssetEvents") : "MIDI",
                 _ => UiLanguage.Get("AssetAudio")
             };
-            folders[parent].Children.Add(new(asset.Id, asset.Name, parent)
+            Add(new(asset.Id, asset.Name, asset.Origin?.ParentId ?? parent)
             {
-                Asset = asset, Missing = missing, FilePath = path,
+                Asset = asset, Missing = missing, FilePath = path, ReadOnly = asset.Origin is not null,
+                CustomIcon = asset.Icon is null ? null : AssetIcons.ResolveIcon(file, asset.Icon, AssetIcons.Media(asset)),
                 Preview = !missing && asset.Kind is AssetKind.Audio or AssetKind.Image or AssetKind.Video
-                    ? (size, token) => Previews.ReadMediaAsync(path, asset, PreviewDecodeMode, size, token) : null,
+                    ? (size, token) => Previews.ReadMediaAsync(path, asset, PreviewDecodeMode, size, token, file?.CacheProjectDirectory) : null,
                 Details = $"{kind}\n{path}"
             });
         }
@@ -197,10 +211,24 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
         foreach (var resource in current.Resources)
         {
             var parent = AssetFolders.FolderOf(current, resource);
-            folders[parent].Children.Add(new(resource.Id, resource.Name, parent)
+            var data = resource.Extension == ".nvasset" ? DataAssetDocument.Parse(resource.Source) : null;
+            Add(new(resource.Id, resource.Name, resource.Origin?.ParentId ?? parent)
             {
-                Resource = resource, Missing = resource.Missing, FilePath = Full(resource.Path), Details = resource.Path
+                CustomIcon = data is null ? null : AssetIcons.ResolveIcon(file, data.Icon ?? TypeIcon?.Invoke(data.TypeId)),
+                ReadOnly = resource.Origin is not null, Resource = resource, Missing = resource.Missing, FilePath = Full(resource.Path), Details = resource.Path
             });
+        }
+        var parents = folders.Values.SelectMany(row => row.Children).Where(row => !row.IsFolder).ToDictionary(row => row.Id);
+        foreach (var output in generated)
+        {
+            if (parents.TryGetValue(output.ParentId!.Value, out var parent))
+            {
+                if (!index.TryGetValue(parent.Id, out var before) || !before.HasOutputs)
+                {
+                    collapsed.Add(parent.Id);
+                }
+                parent.Children.Add(output);
+            }
         }
         var roots = folders.Values.Where(row => row.ParentId is null).ToArray();
         foreach (var root in roots)
@@ -208,7 +236,7 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
             Prepare(root, root.Id, 0);
         }
         index = roots.SelectMany(row => row.DescendantsAndSelf()).ToDictionary(row => row.Id);
-        foreach (var item in index.Values.Where(row => !row.IsFolder && !row.ReadOnly && row.Asset is null))
+        foreach (var item in index.Values.Where(row => !row.IsFolder && (row.Origin is not null || !row.ReadOnly && row.Asset is null)))
         {
             // Count individual uses while showing each referring file once.
             foreach (var usage in AssetDatabase.Usages(current, item.Id))
@@ -279,7 +307,7 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
     {
         row.RootId = root;
         row.Indent = depth * 13;
-        if (!row.IsFolder)
+        if (!row.IsFolder && !row.HasOutputs)
         {
             return;
         }
@@ -309,7 +337,7 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
     {
         if (Selected is { } row)
         {
-            location = row.IsFolder ? row.Id : row.ParentId ?? AssetFolders.Root;
+            location = row.IsFolder ? row.Id : (row.Origin is null ? row.ParentId : Find(row.Origin.ParentId)?.ParentId) ?? AssetFolders.Root;
         }
         Rebuild();
     }
@@ -350,7 +378,14 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
         }
         if (TwoColumns && !Searching && CurrentDirectory is { } folder)
         {
-            rows.AddRange(folder.Children);
+            foreach (var entry in folder.Children)
+            {
+                rows.Add(entry);
+                if (entry.HasOutputs && entry.Expanded)
+                {
+                    rows.AddRange(entry.Children);
+                }
+            }
         }
         // A selection made through an editor command can span folders in the split layout.
         if (retain is not null)
@@ -378,7 +413,7 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
             var item = descriptions[row.Id];
             var matches = include || query.MatchesName(item);
             var accepted = !Searching || query.Matches(item, matches, target => row.Dependencies.Any(child => child.Id == target));
-            if (!row.IsFolder)
+            if (!row.IsFolder && !row.HasOutputs)
             {
                 if (accepted && (!TwoColumns || Searching))
                 {
@@ -387,7 +422,7 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
                 return;
             }
             row.Expanded = !Collapsed.Contains(row.Id);
-            if (showDirectory)
+            if (showDirectory && row.IsFolder)
             {
                 directories.Add(row);
             }
@@ -459,7 +494,7 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
         }
         else if (Selected?.ParentId is { } id)
         {
-            Selected = folders[id];
+            Selected = Find(id);
         }
     }
 
@@ -520,7 +555,7 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
         var path = row.Name;
         while (row.ParentId is { } parent)
         {
-            row = folders[parent];
+            row = index[parent];
             path = $"{row.Name} / {path}";
         }
         return path;
@@ -543,7 +578,7 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
                 {
                     return true;
                 }
-                row = folders[id];
+                row = index[id];
             }
             return false;
         }
@@ -612,6 +647,11 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
 
     private void Reveal(Guid folder)
     {
+        if (Find(folder) is { IsFolder: false, ParentId: { } owner })
+        {
+            collapsed.Remove(folder);
+            folder = owner;
+        }
         location = folder;
         Search = null;
         var current = folders[folder];

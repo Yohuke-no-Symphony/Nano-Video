@@ -83,15 +83,20 @@ internal sealed partial class InspectorCard : UserControl
         Glyph.Opacity = Caption.Opacity = toggle.IsChecked == true ? 1 : .55;
     }
 
-    internal MenuItem AddMenu(string icon, string key, Action? execute, int? index = null)
+    private InspectorMenu EnsureMenu()
     {
         if (menu is null)
         {
             menu = new("InspectorCardMenu");
             Actions.Children.Add(menu.Trigger);
         }
-        return index is { } at ? menu.Insert(at, icon, key, execute) : menu.Add(icon, key, execute);
+        return menu;
     }
+
+    internal void AppendMenu(Control item) => EnsureMenu().Append(item);
+
+    internal MenuItem AddMenu(string icon, string key, Action? execute, int? index = null) =>
+        index is { } at ? EnsureMenu().Insert(at, icon, key, execute) : EnsureMenu().Add(icon, key, execute);
 
     internal void RemoveMenu(MenuItem item) => menu?.Remove(item);
 

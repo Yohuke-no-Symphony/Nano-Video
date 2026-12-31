@@ -28,5 +28,5 @@ public sealed class ProjectOpenPlan
     }
 
     private static ProjectAsset[] MissingMedia(ProjectFile file) =>
-        file.Document.Assets.Where(asset => !System.IO.File.Exists(AssetCatalog.Resolve(file, asset))).ToArray();
+        file.Document.Assets.Where(asset => asset.Origin is null && !System.IO.File.Exists(AssetCatalog.Resolve(file, asset))).ToArray();
 }

@@ -41,6 +41,12 @@ internal sealed class InspectorMenu
         return item;
     }
 
+    internal void Append(Control item)
+    {
+        flyout.Items.Add(item);
+        Trigger.IsVisible = true;
+    }
+
     internal void Remove(MenuItem item)
     {
         item.Command = null;

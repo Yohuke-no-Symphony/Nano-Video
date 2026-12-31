@@ -28,7 +28,7 @@ public sealed class AssetReader
         this.directory = Copy(directory);
         this.read = read;
         byId = this.directory.Assets.ToDictionary(item => item.Id);
-        byPath = this.directory.Assets.Where(item => item.Path is { Length: > 0 })
+        byPath = this.directory.Assets.Where(item => item.ParentAssetId is null && item.Path is { Length: > 0 })
             .ToDictionary(item => item.Path!.Normalize(), StringComparer.OrdinalIgnoreCase);
         references = this.directory.Dependencies.SelectMany(pair => pair.Value.Select(id => (id, pair.Key)))
             .ToLookup(edge => edge.id, edge => edge.Key);
@@ -51,9 +51,22 @@ public sealed class AssetReader
         return path.EndsWith('/') && item?.Type != AssetType.Folder ? null : item;
     }
 
+    public AssetInfo[] GetSubAssets(Guid parentId) =>
+        directory.Assets.Where(item => item.ParentAssetId == parentId).ToArray();
+
+    public AssetInfo? GetMainAssetAtPath(string path)
+    {
+        var owner = GetAssetInfo(path);
+        return owner is null ? null : GetSubAssets(owner.Id).FirstOrDefault(item => item.IsMainOutput) ?? owner;
+    }
+
+    public AssetInfo[] LoadAllAssetsAtPath(string path) =>
+        GetAssetInfo(path) is { } owner ? [owner, .. GetSubAssets(owner.Id)] : [];
+
     public Guid AssetPathToGUID(string path) => GetAssetInfo(path)?.Id ?? Guid.Empty;
 
-    public string? GUIDToAssetPath(Guid id) => GetAssetInfo(id)?.Path;
+    public string? GUIDToAssetPath(Guid id) => GetAssetInfo(id) is { ParentAssetId: { } parent }
+        ? GetAssetInfo(parent)?.Path : GetAssetInfo(id)?.Path;
 
     public string? GetAssetPath(Guid id) => GUIDToAssetPath(id);
 
@@ -61,7 +74,7 @@ public sealed class AssetReader
 
     public bool AssetPathExists(string path) => GetAssetInfo(path) is { Missing: false };
 
-    public AssetType? GetMainAssetTypeAtPath(string path) => GetAssetInfo(path)?.Type;
+    public AssetType? GetMainAssetTypeAtPath(string path) => GetMainAssetAtPath(path)?.Type;
 
     public bool IsValidFolder(string path) => GetAssetInfo(path) is { Type: AssetType.Folder, Missing: false };
 
@@ -110,7 +123,7 @@ public sealed class AssetReader
             {
                 matchedFolders.Add(item.Id);
             }
-            if (item is { Type: AssetType.Folder, Path: "Assets" } || type is not null && !Supports(item.Type, type))
+            if (item is { Type: AssetType.Folder, Path: "Assets" } || type is not null && !Supports(item, type))
             {
                 continue;
             }
@@ -182,19 +195,31 @@ public sealed class AssetReader
     }
 
     public AssetRef<T> GetReference<T>(Guid id) where T : class =>
-        GetAssetInfo(id) is { } item && Supports(item.Type, typeof(T)) ? new(id) : default;
+        GetAssetInfo(id) is { } item && Supports(item, typeof(T)) ? new(id) : default;
 
-    public AssetRef<T> GetReference<T>(string path) where T : class => GetReference<T>(AssetPathToGUID(path));
+    public AssetRef<T> GetReference<T>(string path) where T : class =>
+        LoadAllAssetsAtPath(path).OrderByDescending(item => item.IsMainOutput)
+            .FirstOrDefault(item => Supports(item, typeof(T))) is { } item ? new(item.Id) : default;
 
-    public T? LoadAssetAtPath<T>(string path) where T : class => LoadAsset<T>(AssetPathToGUID(path));
+    public T? LoadAssetAtPath<T>(string path) where T : class => LoadAllAssetsAtPath(path).OrderByDescending(item => item.IsMainOutput)
+            .Where(item => Supports(item, typeof(T))).Select(item => LoadAsset<T>(item.Id)).FirstOrDefault();
 
     public T? LoadAsset<T>(AssetRef<T> reference) where T : class => LoadAsset<T>(reference.Id);
 
     public T? LoadAsset<T>(Guid id) where T : class
     {
-        if (GetAssetInfo(id) is not { Missing: false } item || !Supports(item.Type, typeof(T)))
+        if (GetAssetInfo(id) is not { Missing: false } item || !Supports(item, typeof(T)))
         {
             return null;
+        }
+        if (typeof(T) == typeof(TextAsset))
+        {
+            return new TextAsset(ReadAllText(id)) as T;
+        }
+        if (typeof(T) == typeof(DataAssetDocument) || typeof(DataAsset).IsAssignableFrom(typeof(T)))
+        {
+            var document = DataAssetDocument.Parse(ReadAllText(id));
+            return typeof(T) == typeof(DataAssetDocument) ? document as T : document?.Read<T>();
         }
         if (typeof(T) == typeof(AssetInfo))
         {
@@ -230,6 +255,21 @@ public sealed class AssetReader
         }
     }
 
+    public static bool Supports(AssetInfo item, Type target)
+    {
+        if (target == typeof(DataAssetDocument))
+        {
+            return item.DataType is not null;
+        }
+        if (typeof(DataAsset).IsAssignableFrom(target))
+        {
+            var id = target == typeof(EventScoreAsset) ? EventScoreAsset.TYPE_ID :
+                target.GetCustomAttributes(false).OfType<IDataAssetType>().FirstOrDefault()?.Id ?? target.FullName;
+            return item.DataType is not null && item.DataType == id;
+        }
+        return Supports(item.Type, target);
+    }
+
     public static bool Supports(AssetType type, Type target)
     {
         if (target == typeof(AssetInfo))
@@ -238,6 +278,9 @@ public sealed class AssetReader
         }
         return type switch
         {
+            AssetType.TextAsset => target == typeof(TextAsset) || target == typeof(ProjectResource),
+            AssetType.DataAsset => target == typeof(DataAssetDocument) || typeof(DataAsset).IsAssignableFrom(target) ||
+                target == typeof(ProjectResource),
             AssetType.Folder => target == typeof(AssetFolder),
             AssetType.Timeline => target == typeof(TimelineDocument),
             AssetType.Graph => target == typeof(GraphAsset),
@@ -251,9 +294,9 @@ public sealed class AssetReader
     }
 
     public bool TryLoadAsset<T>(string path, [NotNullWhen(true)] out T? asset) where T : class =>
-        TryLoadAsset(AssetPathToGUID(path), out asset);
+        TryLoadAsset(GetReference<T>(path).Id, out asset);
 
-    public AssetMediaInfo GetMediaInfo(string path) => GetMediaInfo(AssetPathToGUID(path));
+    public AssetMediaInfo GetMediaInfo(string path) => GetMediaInfo(GetReference<AssetMediaInfo>(path).Id);
 
     public AssetMediaInfo GetMediaInfo(Guid id) => Read(new(id, AssetReadKind.MediaInfo)).MediaInfo
         ?? throw new InvalidDataException(LanguageCatalog.Get("AssetRelinkTypeMismatch"));

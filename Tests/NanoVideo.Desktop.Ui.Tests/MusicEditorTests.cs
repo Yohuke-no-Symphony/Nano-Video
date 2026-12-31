@@ -82,11 +82,8 @@ public sealed class MusicEditorTests : IDisposable
     [AvaloniaFact]
     public async Task EventScoreInitiallyShowsAllTracksEvenWithALegacyChannel()
     {
-        var notes = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, Path.Combine(root.FullName, "事件谱.json"));
-        await File.WriteAllTextAsync(notes.Path, """
-            {"duration":4,"bpm":120,"beatsPerBar":4,"bars":2,
-             "tracks":[{"name":"Pulse","notes":[[0.25,1.2,60,60]]}]}
-            """, TestContext.Current.CancellationToken);
+        var notes = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, Path.Combine(root.FullName, "事件谱.nvasset"));
+        await File.WriteAllTextAsync(notes.Path, """{"TypeId":"NanoVideo.EventScore","Data":{"DurationSeconds":4,"TrackNames":["Pulse"],"Notes":[{"Start":0.25,"End":1.2,"Track":0,"Pitch":60,"Velocity":0.472440945}],"BarCount":2}}""", TestContext.Current.CancellationToken);
         var controller = new MusicController(Guid.NewGuid(), "事件脉冲") { AssetId = notes.Id, MidiChannel = 4 };
         using var editor = new MusicEditorViewModel(FileFor(new() { Controllers = [controller] }, notes));
         var window = new MusicEditorWindow(editor);
@@ -113,7 +110,7 @@ public sealed class MusicEditorTests : IDisposable
     public async Task SwitchingToAnEventScoreClearsAnIncompatibleChannelAndUndoRestoresTheMidiSource()
     {
         var midi = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, Path.Combine(root.FullName, "pulse.mid"));
-        var score = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, Path.Combine(root.FullName, "pulse.json"));
+        var score = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, Path.Combine(root.FullName, "pulse.nvasset"));
         using (var output = File.Create(midi.Path))
         {
             output.Write("MThd"u8);
@@ -121,10 +118,7 @@ public sealed class MusicEditorTests : IDisposable
             output.Write("MTrk"u8);
             output.Write([0, 0, 0, 12, 0, 0x91, 60, 127, 96, 0x81, 60, 0, 0, 0xff, 0x2f, 0]);
         }
-        await File.WriteAllTextAsync(score.Path, """
-            {"duration":2,"bpm":120,"beatsPerBar":4,"bars":1,
-             "tracks":[{"name":"Pulse","notes":[[0.25,1.2,60,60]]}]}
-            """, TestContext.Current.CancellationToken);
+        await File.WriteAllTextAsync(score.Path, """{"TypeId":"NanoVideo.EventScore","Data":{"DurationSeconds":2,"TrackNames":["Pulse"],"Notes":[{"Start":0.25,"End":1.2,"Track":0,"Pitch":60,"Velocity":0.472440945}],"BarCount":1}}""", TestContext.Current.CancellationToken);
         var controller = new MusicController(Guid.NewGuid(), "Pulse") { AssetId = midi.Id };
         using var editor = new MusicEditorViewModel(FileFor(new() { Controllers = [controller] }, midi, score));
         await editor.Pending;
@@ -301,11 +295,8 @@ public sealed class MusicEditorTests : IDisposable
         var previous = UiLanguage.Current;
         UiLanguage.Use(language, initialize: true);
         var audio = Wave("同步鼓点", false);
-        var midi = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, Path.Combine(root.FullName, "音符.json"));
-        await File.WriteAllTextAsync(midi.Path, """
-            {"duration":4,"bpm":120,"beatsPerBar":4,"bars":2,
-             "tracks":[{"name":"Pulse","notes":[[0.25,1.2,60,60],[1,1.5,67,86],[2,3.25,64,127]]}]}
-            """, TestContext.Current.CancellationToken);
+        var midi = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, Path.Combine(root.FullName, "音符.nvasset"));
+        await File.WriteAllTextAsync(midi.Path, """{"TypeId":"NanoVideo.EventScore","Data":{"DurationSeconds":4,"TrackNames":["Pulse"],"Notes":[{"Start":0.25,"End":1.2,"Track":0,"Pitch":60,"Velocity":0.472440945},{"Start":1,"End":1.5,"Track":0,"Pitch":67,"Velocity":0.677165354},{"Start":2,"End":3.25,"Track":0,"Pitch":64,"Velocity":1.0}],"BarCount":2}}""", TestContext.Current.CancellationToken);
         var lowConfidence = BeatMap.Manual(120, .25, 8) with { Confidence = .42 };
         var controller = new MusicController(Guid.NewGuid(), "节拍") { AssetId = audio.Id, Beats = lowConfidence };
         using var model = new MusicEditorViewModel(FileFor(new() { Controllers = [controller] }, audio, midi));

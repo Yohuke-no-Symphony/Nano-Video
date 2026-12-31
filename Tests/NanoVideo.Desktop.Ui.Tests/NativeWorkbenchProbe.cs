@@ -40,11 +40,12 @@ internal static class NativeWorkbenchProbe
     [STAThread]
     private static int Main(string[] args)
     {
+        var importsOnly = args is [_, "--native-imports" or "--headless-imports"];
         var rigOnly = args is [_, "--native-rig" or "--headless-rig"];
         var nestingOnly = args is [_, "--native-nesting" or "--headless-nesting"];
         var blackboardOnly = args is [_, "--native-blackboard" or "--headless-blackboard"];
         var outputOnly = args is [_, "--native-output" or "--headless-output"];
-        var headless = args is [_, "--headless-rig" or "--headless-blackboard" or "--headless-nesting" or "--headless-output" or "--headless-project" or "--headless-source" or "--headless-inspector" or "--headless-components" or "--headless-stack" or "--headless-example" or "--headless-cards"];
+        var headless = args is [_, "--headless-imports" or "--headless-rig" or "--headless-blackboard" or "--headless-nesting" or "--headless-output" or "--headless-project" or "--headless-source" or "--headless-inspector" or "--headless-components" or "--headless-stack" or "--headless-example" or "--headless-cards"];
         var exampleOnly = args is [_, "--native-example" or "--headless-example"];
         var cardsOnly = args is [_, "--native-cards" or "--headless-cards"];
         var stackOnly = args is [_, "--native-stack" or "--headless-stack"];
@@ -52,9 +53,9 @@ internal static class NativeWorkbenchProbe
         var projectOnly = args is [_, "--headless-project" or "--native-project"];
         var sourceOnly = args is [_, "--native-source" or "--headless-source"];
         var inspectorOnly = args is [_, "--native-inspector" or "--headless-inspector"];
-        if (args.Length != 1 && !rigOnly && !blackboardOnly && !nestingOnly && !outputOnly && !projectOnly && !sourceOnly && !inspectorOnly && !componentOnly && !exampleOnly && !stackOnly && !cardsOnly)
+        if (args.Length != 1 && !importsOnly && !rigOnly && !blackboardOnly && !nestingOnly && !outputOnly && !projectOnly && !sourceOnly && !inspectorOnly && !componentOnly && !exampleOnly && !stackOnly && !cardsOnly)
         {
-            Console.Error.WriteLine("请指定空的截图目录，可指定 --native-rig、--native-nesting、--native-blackboard、--native-output、--native-project、--native-source、--native-inspector、--native-components、--native-stack、--native-cards、--native-example 或相应的 --headless-… 模式。");
+            Console.Error.WriteLine("请指定空的截图目录，可指定 --native-imports、--native-rig、--native-nesting、--native-blackboard、--native-output、--native-project、--native-source、--native-inspector、--native-components、--native-stack、--native-cards、--native-example 或相应的 --headless-… 模式。");
             return 2;
         }
         var output = Path.GetFullPath(args[0]);
@@ -93,6 +94,16 @@ internal static class NativeWorkbenchProbe
             {
                 try
                 {
+                    if (importsOnly)
+                    {
+                        var source = Path.Combine(project.DirectoryPath, "Assets", "Pulse.mid");
+                        File.WriteAllBytes(source, Convert.FromHexString("4D546864000000060000000101E04D54726B0000000D00903C648360803C0000FF2F00"));
+                        project = AssetDatabase.Refresh(project);
+                        studio.Attach(project);
+                        await CaptureImports(studio, output, timeout.Token);
+                        result = 0;
+                        return;
+                    }
                     if (rigOnly)
                     {
                         studio.Attach(project);
@@ -218,6 +229,40 @@ internal static class NativeWorkbenchProbe
         {
             folder.Delete(true);
         }
+    }
+
+    private static async Task CaptureImports(StudioController studio, string output, CancellationToken token)
+    {
+        var window = studio.Window;
+        window.ShowPanel(WorkbenchPanel.Assets);
+        var assets = (AssetTreeView)window.Workbench.Tools.Single(tool => tool.Panel == WorkbenchPanel.Assets).Body.Content!;
+        var source = studio.Document.Assets.Single(a => a.Kind == AssetKind.Midi && a.Origin is null);
+        while (!studio.Document.Assets.Any(item => item.Origin?.ParentId == source.Id))
+        {
+            await Task.Delay(25, token);
+        }
+        var child = studio.Document.Assets.Single(item => item.Origin?.ParentId == source.Id);
+        foreach (var locale in new[] { "en-US", "ja-JP", "zh-CN" })
+        {
+            UiLanguage.Use(locale);
+            assets.SelectResource(child.Id);
+            await Task.Delay(250, token);
+            Save(window, output, $"score-{locale}.png");
+            assets.SelectResource(source.Id);
+            await Task.Delay(250, token);
+            Save(window, output, $"import-{locale}.png");
+            await studio.Operations.RunAsync("Tasks.RefreshAssets", async context =>
+            {
+                context.ReportProgress(new("Tasks.IndexAssets", 2, 5, source.Path));
+                await Task.Delay(250, token);
+                Save(window, output, $"refresh-assets-{locale}.png");
+            }, canCancel: true);
+        }
+        await studio.Operations.RunAsync("Tasks.CompileScripts", async _ =>
+        {
+            await Task.Delay(250, token);
+            Save(window, output, "compiling.png");
+        }, restrictEditing: false);
     }
 
     private static async Task CaptureRig(StudioController studio, string output, CancellationToken token)

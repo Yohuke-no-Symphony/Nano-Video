@@ -29,6 +29,25 @@ public sealed partial class ProjectWritePlan : IDisposable
     public static ProjectWritePlan Prepare(ProjectFile file, CancellationToken token = default) =>
         Stage(file, false, token);
 
+    public static ProjectWritePlan PrepareRefresh(ProjectFile file, bool reloadDocuments,
+        CancellationToken token = default, Action<int, int, string>? progress = null)
+    {
+        var plan = new ProjectWritePlan(file, token);
+        try
+        {
+            plan.GuardManifest();
+            plan.Result = new AssetScan(file).Run(false, reloadDocuments, token, progress);
+            AssetDatabase.WriteMetadata(plan.Result, null, plan, updateExisting: false);
+            plan.PrepareJournal();
+            return plan;
+        }
+        catch
+        {
+            plan.Dispose();
+            throw;
+        }
+    }
+
     public static ProjectWritePlan PrepareResources(ProjectFile file, CancellationToken token = default) =>
         Stage(file, true, token);
 
@@ -81,6 +100,8 @@ public sealed partial class ProjectWritePlan : IDisposable
             directories.Add(current);
         }
     }
+
+    internal bool IsStaged(string path) => changes.ContainsKey(path);
 
     internal bool Exists(string path) => changes.ContainsKey(path) || directories.Contains(path) || Path.Exists(path);
 

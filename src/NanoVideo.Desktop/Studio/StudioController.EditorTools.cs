@@ -19,7 +19,7 @@ internal sealed partial class StudioController
 
     private async Task ChooseEditorToolAsync()
     {
-        var tools = currentVersion?.Build.EditorTools.Values.OrderBy(t => t.MenuPath).ToArray() ?? [];
+        var tools = currentVersion?.AvailableEditors.EditorTools.Values.OrderBy(t => t.MenuPath).ToArray() ?? [];
         if (tools.Length == 0)
         {
             await Choose(Window, UiLanguage.Get("EditorToolNew"), UiLanguage.Get("EditorToolEmpty"), UiLanguage.Get("Ok"));
@@ -48,7 +48,7 @@ internal sealed partial class StudioController
         }
 
         CheckReady();
-        if (File is not { } file || currentVersion?.Build is not { } build ||
+        if (File is not { } file || currentVersion?.AvailableEditors is not { } build ||
             !build.EditorTools.TryGetValue(id, out var schema))
         {
             throw new InvalidOperationException(UiLanguage.Get("ScriptEditorToolMissing"));
@@ -62,7 +62,7 @@ internal sealed partial class StudioController
             }
         }
         CheckReady();
-        if (File != file || currentVersion?.Build.CacheKey != build.CacheKey)
+        if (File != file || currentVersion?.AvailableEditors.CacheKey != build.CacheKey)
         {
             throw new InvalidOperationException(UiLanguage.Get("ScriptEditorToolStale"));
         }
@@ -108,7 +108,7 @@ internal sealed partial class StudioController
         {
             CheckReady();
             if (Closing || project != ProjectId || generation != trust.Generation || !trust.IsTrusted ||
-                File != file || projectRevision != revision || currentVersion?.Build.CacheKey != build.CacheKey)
+                File != file || projectRevision != revision || currentVersion?.AvailableEditors.CacheKey != build.CacheKey)
             {
                 throw new InvalidOperationException(UiLanguage.Get("ScriptEditorToolStale"));
             }

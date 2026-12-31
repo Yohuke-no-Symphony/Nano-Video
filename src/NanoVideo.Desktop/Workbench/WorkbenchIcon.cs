@@ -4,6 +4,8 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using System.Runtime.CompilerServices;
 using CommunityToolkit.Mvvm.Input;
 using Material.Icons;
 using Path = Avalonia.Controls.Shapes.Path;
@@ -16,6 +18,30 @@ public sealed class WorkbenchIcon : TemplatedControl
         nameof(Kind), "File");
 
     private Geometry? shape;
+    private Bitmap? image;
+    private bool attempted;
+    private static readonly ConditionalWeakTable<string, string> pictures = new();
+
+    internal static string ImageKey(string path, string? revision)
+    {
+        var key = $"image:{path}#{revision}";
+        pictures.Add(key, path);
+        return key;
+    }
+
+    private void ReleaseImage()
+    {
+        image?.Dispose();
+        image = null;
+        attempted = false;
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        ReleaseImage();
+        base.OnDetachedFromVisualTree(e);
+    }
+
 
     static WorkbenchIcon()
     {
@@ -34,6 +60,7 @@ public sealed class WorkbenchIcon : TemplatedControl
         if (change.Property == KindProperty)
         {
             shape = null;
+            ReleaseImage();
         }
     }
 
@@ -41,10 +68,34 @@ public sealed class WorkbenchIcon : TemplatedControl
 
     public override void Render(DrawingContext context)
     {
+        var kind = Kind;
+        if (pictures.TryGetValue(kind, out var path))
+        {
+            if (!attempted)
+            {
+                attempted = true;
+                try
+                {
+                    using var stream = File.OpenRead(path);
+                    image = Bitmap.DecodeToWidth(stream, 128);
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or NotSupportedException)
+                {
+                    // The picture may have changed since the last asset refresh.
+                }
+            }
+            if (image is not null)
+            {
+                var size = image.Size * Math.Min(Bounds.Width / image.Size.Width, Bounds.Height / image.Size.Height);
+                context.DrawImage(image, new Rect(Bounds.Size).CenterRect(new Rect(size)));
+                return;
+            }
+            kind = "DataAsset";
+        }
         var scale = Math.Min(Bounds.Width, Bounds.Height) / 24;
         using var transform = context.PushTransform(Matrix.CreateScale(scale, scale) *
             Matrix.CreateTranslation((Bounds.Width - 24 * scale) / 2, (Bounds.Height - 24 * scale) / 2));
-        context.DrawGeometry(Foreground, null, shape ??= GeometryFor(Kind));
+        context.DrawGeometry(Foreground, null, shape ??= GeometryFor(kind));
     }
 
     public static Path Create(string name, double size = 16, string? color = null)
@@ -260,7 +311,9 @@ public sealed class WorkbenchIcon : TemplatedControl
             "Timeline" => MaterialIconKind.TimelineClockOutline,
             "NewTimeline" => MaterialIconKind.TimelinePlusOutline,
             "Note" => MaterialIconKind.MusicNoteOutline,
-            "File" => MaterialIconKind.FileDocumentOutline,
+            "DataAsset" => MaterialIconKind.DatabaseOutline,
+            "TextAsset" or "File" => MaterialIconKind.FileDocumentOutline,
+            _ when Enum.TryParse<MaterialIconKind>(name, true, out var value) && Enum.IsDefined(value) => value,
             _ => throw new ArgumentException(UiLanguage.Format("UnknownWorkbenchIcon", name), nameof(name))
         };
         return MaterialIconDataProvider.GetData(kind);

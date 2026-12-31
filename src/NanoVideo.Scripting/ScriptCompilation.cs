@@ -234,20 +234,20 @@ internal sealed partial class ScriptCompilation
                 ? syntax.ArgumentList?.Arguments.Count(argument => argument.NameEquals is null) : null;
             var isLayer = !isComponent && output is not null && symbol.Type is IArrayTypeSymbol { Rank: 1 } array &&
                 array.ElementType.ToDisplayString() == typeof(DrawCommand).FullName;
-            var isObject = isComponent && symbol.Type.ToDisplayString() == typeof(Guid).FullName;
+            var isObject = isComponent && (symbol.Type.ToDisplayString() == typeof(Guid).FullName || IsAssetReference(symbol.Type));
             var isTriple = SymbolEqualityComparer.Default.Equals(symbol.Type, tripleType);
             var isVector = isTriple || SymbolEqualityComparer.Default.Equals(symbol.Type, vectorType);
             if (options.ContainsKey(nameof(InputAttribute.ObjectKind)) && (!isObject || !Enum.IsDefined(objectKind)) ||
                 options.ContainsKey(nameof(InputAttribute.Thumbnail)) && !isObject ||
                 options.ContainsKey(nameof(InputAttribute.Unit)) &&
-                (string.IsNullOrWhiteSpace(unit) || !isVector && symbol.Type.SpecialType != SpecialType.System_Double) ||
+                (string.IsNullOrWhiteSpace(unit) || !isVector && !IsAssetNumber(symbol.Type) && symbol.Type.SpecialType != SpecialType.System_Double) ||
                 options.ContainsKey(nameof(InputAttribute.Group)) && string.IsNullOrWhiteSpace(group))
             {
                 Error("ScriptInspectorMetadata");
                 continue;
             }
             if (input is not null && (isObject ||
-                symbol.Type is IArrayTypeSymbol { Rank: 1, ElementType.SpecialType: SpecialType.System_Single }))
+                !readingAsset && symbol.Type is IArrayTypeSymbol { Rank: 1, ElementType.SpecialType: SpecialType.System_Single }))
             {
                 if (range is not null || argumentCount > 2)
                 {
@@ -261,7 +261,7 @@ internal sealed partial class ScriptCompilation
                 });
                 continue;
             }
-            if (isComponent && input is not null && !isVector &&
+            if (isComponent && input is not null && !isVector && !IsAssetNumber(symbol.Type) &&
                 symbol.Type.SpecialType is not (SpecialType.System_Double or SpecialType.System_UInt32))
             {
                 var custom = ReadField(symbol.Type, id, name, symbol.Name, parents, errors, token);
@@ -283,7 +283,7 @@ internal sealed partial class ScriptCompilation
                 continue;
             }
             var isColor = isComponent && symbol.Type.SpecialType == SpecialType.System_UInt32;
-            if (symbol.Type.SpecialType != SpecialType.System_Double && !isLayer && !isVector && !isColor ||
+            if (symbol.Type.SpecialType != SpecialType.System_Double && !IsAssetNumber(symbol.Type) && !isLayer && !isVector && !isColor ||
                 !isVector && values.Length > 3 || argumentCount > 2 && isVector && argumentCount != (isTriple ? 5 : 4))
             {
                 Error(isComponent ? "ScriptComponentPorts" : "ScriptPortTypes");
@@ -317,6 +317,9 @@ internal sealed partial class ScriptCompilation
             }
             if (!double.IsFinite(initial) || initial < minimum || initial > maximum ||
                 isColor && (initial < 0 || initial > uint.MaxValue || !double.IsInteger(initial)) ||
+                readingAsset && symbol.Type.SpecialType == SpecialType.System_Int32 &&
+                    (initial is < int.MinValue or > int.MaxValue || !double.IsInteger(initial)) ||
+                readingAsset && symbol.Type.SpecialType == SpecialType.System_Single && !float.IsFinite((float)initial) ||
                 isVector && (!double.IsFinite(y) || y < minimum || y > maximum || argumentCount == 3) ||
                 isTriple && (!double.IsFinite(z) || z < minimum || z > maximum) ||
                 values.Length > 2 && values[2].Value is not double)

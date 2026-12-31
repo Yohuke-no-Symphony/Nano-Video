@@ -205,6 +205,10 @@ internal sealed partial class StudioController
 
     private async Task ReloadAsync()
     {
+        if (compiling is not null)
+        {
+            return;
+        }
         // A load in progress owns the next pipeline, even while the previous frame remains visible.
         if (KeepRunningVersion && pipeline is not null && playbackTimeline == Document.TimelineId &&
             loading is not { Completion.IsCompleted: false })
@@ -291,6 +295,7 @@ internal sealed partial class StudioController
         var mode = previewDecodeMode;
         var progress = new MediaTaskProgress(context);
         var previewBackends = new Dictionary<string, string>();
+        var scriptBuild = InspectorVersion?.Build;
         var candidate = trust.IsTrusted && !HasBlockingError && currentVersion is { Success: true } version &&
             !ReferenceEquals(workingVersion, version) && RequiresFirstFrame(version, playback.Document) ? version : null;
         context.ReportProgress(new("Analyzing"));
@@ -316,7 +321,7 @@ internal sealed partial class StudioController
                         consolePending.Writer.TryWrite((session, new("Warning", "Preview", issue.Message,
                             TimelineId: playback.Document.TimelineId, Time: DateTime.Now)));
                     }
-                }), token);
+                }, scriptBuild: scriptBuild), token);
             lifetime.ThrowIfCancellationRequested();
             loaded.ScriptLogged += LogSink("Preview");
             activatePings = ObserveAssetPings(loaded, lifetime);
@@ -465,6 +470,8 @@ internal sealed partial class StudioController
             return;
         }
         await FlushScriptAsync();
+        await compilation;
+        await importing;
         if (File is not { } file)
         {
             throw new InvalidOperationException(UiLanguage.Get("SaveProjectFirst"));

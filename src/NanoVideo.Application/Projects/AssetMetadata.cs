@@ -1,9 +1,17 @@
+using NanoVideo.Core.Projects;
 using NanoVideo.Localization;
+using System.Text.Json.Serialization;
 
 namespace NanoVideo.Application.Projects;
 
 internal sealed record AssetMetadata(Guid Id, string Kind)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public MediaImportSettings? ImportSettings { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ImportProfile? ImportProfile { get; init; }
+
     internal static AssetMetadata? Read(string directory, string path)
     {
         var sidecar = path + ".meta";
@@ -17,6 +25,7 @@ internal sealed record AssetMetadata(Guid Id, string Kind)
         {
             throw Invalid(sidecar);
         }
+        value.ImportSettings?.Validate();
         return value;
     }
 
@@ -28,7 +37,8 @@ internal sealed record AssetMetadata(Guid Id, string Kind)
         }
     }
 
-    internal static bool Ensure(string directory, string path, Guid id, string kind, ProjectWritePlan? plan = null)
+    internal static bool Ensure(string directory, string path, Guid id, string kind, ProjectWritePlan? plan = null,
+        AssetMetadata? settings = null, bool updateExisting = true)
     {
         if (!(plan?.Exists(path) ?? Path.Exists(path)))
         {
@@ -39,16 +49,20 @@ internal sealed record AssetMetadata(Guid Id, string Kind)
         Check(directory, path, id, kind);
         if (plan?.Exists(sidecar) ?? File.Exists(sidecar))
         {
+            if (updateExisting && plan is not null && settings is not null && !plan.IsStaged(sidecar) && Read(directory, path) != settings)
+            {
+                plan.WriteJson(sidecar, settings);
+            }
             return false;
         }
         if (plan is null)
         {
             ProjectWritePlan.CheckRecovery(directory, sidecar);
-            JsonFile.Write(sidecar, new AssetMetadata(id, kind), overwrite: false);
+            JsonFile.Write(sidecar, settings ?? new AssetMetadata(id, kind), overwrite: false);
         }
         else
         {
-            plan.WriteJson(sidecar, new AssetMetadata(id, kind), overwrite: false);
+            plan.WriteJson(sidecar, settings ?? new AssetMetadata(id, kind), overwrite: false);
         }
         return true;
     }

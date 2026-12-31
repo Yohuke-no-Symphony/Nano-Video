@@ -1,0 +1,34 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:tasks="using:NanoVideo.Desktop.Tasks"
+             xmlns:wb="using:NanoVideo.Desktop.Workbench"
+             x:Class="NanoVideo.Desktop.Tasks.RefreshOverlay"
+             x:DataType="tasks:TaskCenterViewModel"
+             IsVisible="{Binding RefreshTask, FallbackValue=False, Converter={x:Static ObjectConverters.IsNotNull}}">
+  <Panel Background="#5A0A0D10">
+    <Border Width="410" MaxWidth="460" CornerRadius="10" Padding="20,18"
+            Background="{DynamicResource WorkbenchSurface}" BorderBrush="{DynamicResource WorkbenchBorder}"
+            BorderThickness="1" BoxShadow="0 12 42 0 #52000000" HorizontalAlignment="Center" VerticalAlignment="Center">
+      <StackPanel Spacing="14">
+        <StackPanel Spacing="10" DataContext="{Binding RefreshTask}" x:DataType="tasks:TaskRowViewModel">
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+            <wb:WorkbenchIcon Kind="Refresh" Width="19" Height="19" Foreground="{DynamicResource WorkbenchAccent}"/>
+            <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="2" Text="{Binding Scope}" FontSize="12" MaxWidth="150" TextTrimming="CharacterEllipsis"
+                       Foreground="{DynamicResource WorkbenchMuted}" VerticalAlignment="Center"/>
+          </Grid>
+          <tasks:TaskProgressView/>
+          <TextBlock Text="{Binding Detail}" MaxLines="1" TextTrimming="CharacterEllipsis" FontSize="12"
+                     ToolTip.Tip="{Binding Detail}" Foreground="{DynamicResource WorkbenchMuted}"
+                     IsVisible="{Binding Detail, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+          <Button Content="{DynamicResource NV.Tasks.Background}" Command="{Binding BackgroundCommand}"
+                  IsVisible="{Binding CanBackground}" />
+          <Button Content="{DynamicResource NV.Cancel}" Command="{Binding RefreshTask.CancelCommand}"
+                  IsVisible="{Binding RefreshTask.CanCancel, FallbackValue=False}" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+  </Panel>
+</UserControl>

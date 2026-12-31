@@ -38,9 +38,7 @@ public static class ProjectCreationService
                 AssetDatabase.CopyBinaryResources(original, stage, document.Resources);
                 document = document with
                 {
-                    Assets = document.Assets.Select(asset => AssetCatalog.Bind(stage, asset,
-                        AssetCatalog.Resolve(original, asset),
-                        AssetFolders.RelativePath(document, AssetFolders.FolderOf(document, asset)))).ToArray()
+                    Assets = document.Assets.Select(asset => CopyMedia(original, document, stage, asset)).ToArray()
                 };
             }
             var temporary = Path.Combine(stage, Path.GetFileName(path));
@@ -60,5 +58,25 @@ public static class ProjectCreationService
                 Directory.Delete(stage, true);
             }
         }
+    }
+
+    private static ProjectAsset CopyMedia(ProjectFile original, ProjectDocument document, string stage, ProjectAsset asset)
+    {
+        var source = AssetCatalog.Resolve(original, asset);
+        if (asset.Origin is null)
+        {
+            return AssetCatalog.Bind(stage, asset, source,
+                AssetFolders.RelativePath(document, AssetFolders.FolderOf(document, asset)));
+        }
+        // A generated file belongs to its source. Preserve its hidden path without creating an independent sidecar.
+        if (!AssetDisk.IsImportOutput(asset.Path) || asset.Origin.StableId() != asset.Id)
+        {
+            throw AssetMetadata.Invalid(asset.Path);
+        }
+        AssetCatalog.VerifyBinding(original, asset);
+        var target = AssetDisk.Resolve(stage, asset.Path);
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        AssetCopy.Create(source, target);
+        return asset with { Fingerprint = AssetDisk.Stamp(target) };
     }
 }

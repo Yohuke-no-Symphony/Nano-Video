@@ -3,6 +3,7 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
+    <AssemblyMetadata Include="DevelopmentSdk" Value="$(NETCoreSdkVersion)" />
     <ProjectReference Include="../NanoVideo.Core/NanoVideo.Core.csproj" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
     <ProjectReference Include="../NanoVideo.Builtins/NanoVideo.Builtins.csproj" />

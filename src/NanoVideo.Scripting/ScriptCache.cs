@@ -6,7 +6,7 @@ using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Scripting;
 
-// Never load prebuilt binaries from project folders. Preview and export share only caches generated locally by the current user.
+// Preview and export share host-generated artifacts from the current user cache. Declared libraries enter by content digest.
 internal static class ScriptCache
 {
     internal static string? DirectoryPath
@@ -18,10 +18,19 @@ internal static class ScriptCache
         }
     }
 
-    internal static string Key(ScriptAsset[] scripts, string[] sources)
+    internal static string Key(ScriptAsset[] scripts, string[] sources, string name, ScriptModule[] references, bool editorOnly)
     {
         using var stream = new MemoryStream();
         using var writer = new BinaryWriter(stream, Encoding.UTF8);
+        writer.Write(ScriptSdk.Version);
+        writer.Write(name);
+        writer.Write(editorOnly);
+        writer.Write(references.Length);
+        foreach (var module in references)
+        {
+            writer.Write(module.Name);
+            writer.Write(module.Key);
+        }
         foreach (var reference in ScriptLanguage.ReferenceAssemblies)
         {
             writer.Write(reference.ManifestModule.ModuleVersionId.ToByteArray());

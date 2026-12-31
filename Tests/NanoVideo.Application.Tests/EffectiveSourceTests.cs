@@ -68,7 +68,7 @@ public sealed class EffectiveSourceTests
     }
 
     [Fact]
-    public void OnlyScoreJsonIsRegisteredOnImportRelinkAndRefresh()
+    public void OnlyTypedScoreIsRegisteredOnImportRelinkAndRefresh()
     {
         var directory = Directory.CreateTempSubdirectory();
         try
@@ -79,12 +79,12 @@ public sealed class EffectiveSourceTests
             File.WriteAllText(config, """{"tracks":[],"groups":[1,2]}""");
             var partial = Path.Combine(folder.FullName, "partial.json");
             File.WriteAllText(partial, "{");
-            var score = Path.Combine(folder.FullName, "notes.JSON");
-            File.WriteAllText(score, """{"duration":1,"bpm":90,"beatsPerBar":3,"bars":1,"tracks":[{"name":"A","notes":[]}]}""");
+            var score = Path.Combine(folder.FullName, "notes.nvasset");
+            File.WriteAllText(score, """{"TypeId":"NanoVideo.EventScore","Data":{"DurationSeconds":1,"TrackNames":["A"],"Notes":[],"BarCount":1,"Tempos":[{"Tick":0,"MicrosecondsPerQuarter":666666.6666666666}],"Meters":[{"Tick":0,"Numerator":3,"Denominator":4}]}}""");
             Assert.Throws<NotSupportedException>(() => AssetCatalog.Import(file, config));
             var asset = Assert.Single(AssetDisk.Refresh(file).Document.Assets);
             Assert.Equal(AssetKind.Midi, asset.Kind);
-            Assert.Equal("notes.JSON", asset.Name);
+            Assert.Equal("notes.nvasset", asset.Name);
             Assert.Throws<NotSupportedException>(() => AssetCatalog.Bind(file.DirectoryPath, asset, config));
         }
         finally

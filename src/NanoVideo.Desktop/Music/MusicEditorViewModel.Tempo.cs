@@ -156,8 +156,8 @@ internal sealed partial class MusicEditorViewModel
         Refresh();
         try
         {
-            var path = AssetCatalog.Resolve(file, asset);
-            var map = await new BeatAnalysisStore(file.DirectoryPath).AnalyzeAsync(path, stop.Token);
+            var path = AssetCatalog.ResolvePlayback(file, asset);
+            var map = await new BeatAnalysisStore(file.DirectoryPath, asset.ImportSettings).AnalyzeAsync(path, stop.Token);
             if (!stop.IsCancellationRequested && !disposed)
             {
                 if (map.Points.Length == 0)

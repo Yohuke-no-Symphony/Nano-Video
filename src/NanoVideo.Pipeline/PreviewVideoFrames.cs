@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using NanoVideo.Media;
+using NanoVideo.Core.Projects;
 using SkiaSharp;
 
 namespace NanoVideo.Pipeline;
@@ -9,6 +10,15 @@ internal sealed class PreviewVideoFrames(long budget = 64L * 1024 * 1024)
     private const int CACHE_FRAMES = 256;
     private readonly LinkedList<(VideoSource Source, string? Backend, int Divisor, VideoFrameStorage Storage, double End)> recent = [];
     private long bytes;
+    private readonly Dictionary<VideoSource, ImportedVideo> imported = [];
+
+    internal void Attach(VideoSource video, string directory, string path, MediaImportSettings? settings)
+    {
+        if (settings is { VideoProxy: true })
+        {
+            imported[video] = new(directory, path, settings);
+        }
+    }
 
     // Keep only decoded source intervals. Effects, scripts and the timeline must still run at the requested time.
     private VideoFrameStorage? Find(VideoSource source, double seconds, int divisor)
@@ -81,8 +91,18 @@ internal sealed class PreviewVideoFrames(long budget = 64L * 1024 * 1024)
             request.ProxyHits++;
             return hit.Publish();
         }
-        request.ProxyMisses++;
         var size = request.RasterSize(new(source.Width, source.Height));
+        if (request.Divisor > 1 && imported.TryGetValue(source, out var archive) &&
+            await archive.ReadAsync(source, seconds, token).ConfigureAwait(false) is { } disk)
+        {
+            var proxyFrame = disk.Frame.Width > size.Width || disk.Frame.Height > size.Height
+                ? Scale(disk.Frame, size) : disk.Frame;
+            var storage = new VideoFrameStorage(proxyFrame);
+            Remember(source, request.Divisor, storage, disk.EndSeconds);
+            request.ProxyHits++;
+            return storage.Publish();
+        }
+        request.ProxyMisses++;
         var (original, end) = await source.AcquireWindowAsync(seconds, token).ConfigureAwait(false);
         VideoFrame frame;
         try
@@ -114,6 +134,7 @@ internal sealed class PreviewVideoFrames(long budget = 64L * 1024 * 1024)
                 entry.Storage.Release();
             }
             recent.Clear();
+            imported.Clear();
             bytes = 0;
         }
     }

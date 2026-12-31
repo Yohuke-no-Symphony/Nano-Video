@@ -221,7 +221,7 @@ public sealed class PrimaryContentInspectorTests
             var mute = Asset(AssetKind.Video, "no-audio.mkv");
             var sound = Asset(AssetKind.Video, "stereo.mkv");
             var audioSource = Asset(AssetKind.Audio, "stereo.wav");
-            var notes = Asset(AssetKind.Midi, "events.json");
+            var notes = Asset(AssetKind.Midi, "events.nvasset");
             using (var bitmap = new SKBitmap(4, 4))
             {
                 bitmap.Erase(SKColors.Salmon);
@@ -239,9 +239,7 @@ public sealed class PrimaryContentInspectorTests
                 await extract.WaitForExitAsync(token);
                 Assert.Equal(0, extract.ExitCode);
             }
-            await File.WriteAllTextAsync(notes.Path, """
-                {"duration":2,"bpm":120,"beatsPerBar":4,"bars":1,"tracks":[{"name":"Events","notes":[]}]}
-                """, token);
+            await File.WriteAllTextAsync(notes.Path, """{"TypeId":"NanoVideo.EventScore","Data":{"DurationSeconds":2,"TrackNames":["Events"],"Notes":[],"BarCount":1}}""", token);
             var effect = ComponentCatalog.Get(EffectRole.PositionMotion).Create(Guid.NewGuid());
             var clip = new Clip(Guid.NewGuid(), "Host", ClipKind.Empty, 0, 2)
             {

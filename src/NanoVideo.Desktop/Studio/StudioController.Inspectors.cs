@@ -296,6 +296,7 @@ internal sealed partial class StudioController
             return;
         }
         var header = new InspectorHeader(item.Icon, item.Name, item.FilePath ?? "", asset: true);
+        AppendInspectorScriptMenus(header, item.Id, InspectorTargetName(item));
         var isStyle = item is { Missing: false, Type: "TextStyle" };
         AddPinActions(header, item.Name, default, id, pin);
         AddAssetActions(header, item, pin);

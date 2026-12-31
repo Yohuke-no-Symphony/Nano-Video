@@ -38,7 +38,8 @@ internal sealed class AssetScan
         graphs = document.Graphs.ToDictionary(item => item.Id);
     }
 
-    internal ProjectFile Run(bool opening, bool reloadDocuments)
+    internal ProjectFile Run(bool opening, bool reloadDocuments, CancellationToken token = default,
+        Action<int, int, string>? progress = null)
     {
         var root = Path.Combine(file.DirectoryPath, "Assets");
         AssetDisk.CheckPath(file.DirectoryPath, root);
@@ -51,8 +52,9 @@ internal sealed class AssetScan
             };
             foreach (var path in Directory.EnumerateFileSystemEntries(root, "*", options))
             {
+                token.ThrowIfCancellationRequested();
                 var relative = AssetDisk.Relative(file, path);
-                if (relative.EndsWith(".meta", StringComparison.OrdinalIgnoreCase))
+                if (AssetDisk.IsImportOutput(relative) || relative.EndsWith(".meta", StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
                 }
@@ -71,8 +73,11 @@ internal sealed class AssetScan
             }
         }
         FindMoves();
+        var count = 0;
         foreach (var relative in paths.Order(StringComparer.Ordinal))
         {
+            token.ThrowIfCancellationRequested();
+            progress?.Invoke(++count, paths.Count, relative);
             var path = AssetDisk.Resolve(file.DirectoryPath, relative);
             var parent = folders[Path.GetDirectoryName(relative)!.Replace('\\', '/')];
             if (Directory.Exists(path))
@@ -108,7 +113,7 @@ internal sealed class AssetScan
             {
                 ReadScript(relative, path, extension == ".hlsl", parent, opening);
             }
-            else if (MediaKind(path) is { } kind)
+            else if (MediaKind(path, out var icon) is { } kind)
             {
                 var id = Identify(relative, "Media");
                 if (!opening || kinds.ContainsKey(id))
@@ -118,13 +123,26 @@ internal sealed class AssetScan
                     {
                         throw AssetMetadata.Invalid(relative);
                     }
-                    assets[id] = asset with { Path = relative, Fingerprint = AssetDisk.Stamp(path) };
+                    if ((opening || reloadDocuments || !assets.ContainsKey(id)) && metadata.TryGetValue(relative, out var settings))
+                    {
+                        asset = asset with { ImportProfile = settings.ImportProfile, ImportSettings = settings.ImportSettings };
+                    }
+                    assets[id] = asset with { Path = relative, Fingerprint = AssetDisk.Stamp(path), Icon = icon };
                     document = document with { AssetFolderIds = document.AssetFolderIds.SetItem(id, parent) };
                 }
             }
             else
             {
-                ReadResource(relative, path, opening);
+                ReadResource(relative, path, opening, reloadDocuments);
+            }
+        }
+        foreach (var resource in resources.Values.Where(r => r.Origin is not null).ToArray())
+        {
+            var path = AssetDisk.Resolve(file.DirectoryPath, resource.Path);
+            if (File.Exists(path))
+            {
+                scanned.Add(resource.Id);
+                resources[resource.Id] = resource with { Source = resource.IsText ? ReadSource(path) : "", Missing = false };
             }
         }
         return Finish(opening, reloadDocuments);
@@ -177,7 +195,7 @@ internal sealed class AssetScan
         var missing = new List<(Guid Id, string Key)>();
         foreach (var (relative, item) in known)
         {
-            if (paths.Contains(relative) || owners.ContainsKey(item.Id))
+            if (AssetDisk.IsImportOutput(relative) || paths.Contains(relative) || owners.ContainsKey(item.Id))
             {
                 continue;
             }
@@ -206,7 +224,7 @@ internal sealed class AssetScan
                 continue;
             }
             var extension = Path.GetExtension(path).ToLowerInvariant();
-            var revision = extension is ".axaml" or ".cs" or ".hlsl" or ".hlsli" or ".nvmat" or ".nvstyle" or ".nvrig" or ".nvpose" or ".nvanim"
+            var revision = extension is ".nvasset" or ".asmdef" or ".asmref" or ".axaml" or ".cs" or ".hlsl" or ".hlsli" or ".nvmat" or ".nvstyle" or ".nvrig" or ".nvpose" or ".nvanim"
                 ? ScriptFiles.Hash(ReadSource(path)) : AssetDisk.Stamp(path);
             files.Add((relative, extension + revision));
         }
@@ -264,7 +282,7 @@ internal sealed class AssetScan
         document = document with { ScriptFolderIds = document.ScriptFolderIds.SetItem(id, parent) };
     }
 
-    private void ReadResource(string relative, string path, bool opening)
+    private void ReadResource(string relative, string path, bool opening, bool reloadDocuments)
     {
         var resource = new ProjectResource(Guid.Empty, relative);
         var source = resource.IsText ? ReadSource(path) : "";
@@ -285,7 +303,9 @@ internal sealed class AssetScan
                 throw new IOException(LanguageCatalog.Format("ProjectFileExternalChanges", relative));
             }
         }
-        resources[id] = resource with { Id = id, Source = source, Revision = revision };
+        var profile = (opening || reloadDocuments || !resources.ContainsKey(id)) && metadata.TryGetValue(relative, out var settings)
+            ? settings.ImportProfile : resources.GetValueOrDefault(id)?.ImportProfile;
+        resources[id] = resource with { Id = id, Source = source, Revision = revision, ImportProfile = profile };
     }
 
     private string ReadSource(string path)
@@ -297,8 +317,15 @@ internal sealed class AssetScan
         return text;
     }
 
-    private static AssetKind? MediaKind(string path)
+    private AssetKind? MediaKind(string path, out string? icon)
     {
+        icon = null;
+        if (Path.GetExtension(path).Equals(".nvasset", StringComparison.OrdinalIgnoreCase))
+        {
+            var data = Core.Assets.DataAssetDocument.Parse(ReadSource(path));
+            icon = data?.Icon;
+            return data?.TypeId == Core.Assets.EventScoreAsset.TYPE_ID ? AssetKind.Midi : null;
+        }
         try
         {
             return AssetCatalog.Classify(path);

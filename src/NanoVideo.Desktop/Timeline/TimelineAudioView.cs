@@ -51,7 +51,7 @@ internal sealed class TimelineAudioView
             {
                 continue;
             }
-            var session = library.Acquire(this, file.DirectoryPath, AssetCatalog.Resolve(file, asset), hash);
+            var session = library.Acquire(this, file.DirectoryPath, AssetCatalog.ResolvePlayback(file, asset), hash, asset.ImportSettings);
             sources.Add(id, (session, pipeline.AudioOffset(id)));
             requests.TryAdd(session, []);
         }

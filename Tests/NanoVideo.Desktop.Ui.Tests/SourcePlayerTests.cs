@@ -10,6 +10,7 @@ using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Rendering;
 using NanoVideo.Desktop.Source;
 using NanoVideo.Media;
+using NanoVideo.Pipeline;
 using SkiaSharp;
 
 namespace NanoVideo.Desktop.Ui.Tests;
@@ -44,7 +45,8 @@ public sealed class SourcePlayerTests : IDisposable
         Assert.Equal(4.8, source.PositionSeconds);
         source.Seek(6);
         Assert.Equal(5, source.PositionSeconds);
-        Assert.False(Directory.Exists(Path.Combine(root.FullName, "caches")));
+        Assert.NotEmpty(Directory.GetFiles(Path.Combine(root.FullName, "caches", "imports"), "*.bgra"));
+        Assert.False(Directory.Exists(Path.Combine(root.FullName, "caches", "audio")));
     }
 
     [Fact]
@@ -122,6 +124,39 @@ public sealed class SourcePlayerTests : IDisposable
         await process.WaitForExitAsync(Token);
         Assert.Equal(0, process.ExitCode);
         return path;
+    }
+
+    [Fact]
+    public async Task VideoProxyRespectsSourceOffsetAndAudioImportPolicy()
+    {
+        var asset = FixtureMedia.Import(root.FullName, await CreateVfrAsync()) with
+        {
+            ImportSettings = new() { VideoProxy = true, ProxySize = 4, VideoAudio = false }
+        };
+        var file = new ProjectFile(Path.Combine(root.FullName, "test.nvproj"),
+            ProjectDocument.CreateDefault("Preview") with { Assets = [asset] });
+        var path = AssetCatalog.Resolve(file, asset);
+        await MediaImporter.PrepareAsync(root.FullName, asset, path, Token);
+        using var silent = await SourcePlayer.OpenAsync(file, asset, HardwareMode.Cpu, Token);
+        Assert.False(silent.HasAudio);
+        var reduced = (await silent.GetFrameAsync(.85, Token, new(2)))!;
+        Assert.Equal(4, reduced.Height);
+        Assert.Equal(.3, reduced.Seconds, 6);
+        Assert.Equal(16, (await silent.GetFrameAsync(.85, Token))!.Height);
+        var cache = Path.Combine(root.FullName, "caches", "audio");
+        Assert.False(Directory.Exists(cache));
+        asset = asset with { ImportSettings = asset.ImportSettings with { VideoAudio = true, Preload = false } };
+        await MediaImporter.PrepareAsync(root.FullName, asset, path, Token);
+        Assert.False(Directory.Exists(cache));
+        asset = asset with { ImportSettings = asset.ImportSettings with { Preload = true } };
+        await MediaImporter.PrepareAsync(root.FullName, asset, path, Token);
+        Assert.Single(Directory.GetFiles(cache, "stereo-48000-*.f32"));
+        using var sound = await SourcePlayer.OpenAsync(file, asset, HardwareMode.Cpu, Token);
+        Assert.True(sound.HasAudio);
+        Assert.Equal(.25, sound.AudioOffsetSeconds, 6);
+        var peaks = await sound.AnalyzeAsync(0, .75, 750, false, Token);
+        Assert.Equal(0, peaks.Maximum[249]);
+        Assert.Equal(.75, peaks.Maximum[250], 6);
     }
 
     [AvaloniaFact]

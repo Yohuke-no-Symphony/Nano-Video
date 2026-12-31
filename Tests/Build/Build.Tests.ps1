@@ -62,6 +62,17 @@ try
     Assert-Throws { Get-NanoVideoNsisCompiler $root "$root/missing.exe" } 'NSIS'
     Assert-Throws { Get-NanoVideoNanoInstallerCompiler $root "$root/missing.exe" } 'Nano Installer'
     Assert-Throws { Assert-NanoVideoFfmpeg $root $script:RepositoryRoot $mac } 'header'
+    foreach ($rid in 'win-x64', 'osx-arm64')
+    {
+        $sdk = Get-NanoVideoCompilerSdk $rid
+        Assert-Condition ($sdk.url.Contains($rid) -and $sdk.sha512.Length -eq 128) '内置编译器平台或摘要不匹配。'
+        $archive = Join-Path $root ([IO.Path]::GetFileName($sdk.url))
+        Set-Content -LiteralPath $archive 'fixture'
+        $sdk.sha512 = (Get-FileHash -LiteralPath $archive -Algorithm SHA512).Hash
+        Assert-Condition ((Save-NanoVideoCompilerSdk $sdk $root) -eq $archive) '应复用校验通过的 SDK。'
+        Add-Content -LiteralPath $archive 'corrupt'
+        Assert-Throws { Copy-NanoVideoCompilerSdk $sdk $archive $root $root '-' } 'SHA-512'
+    }
     $manifest = Get-NanoVideoDependencyManifest
     $order = @(Get-NanoVideoSdkInstallOrder $manifest @('ffmpeg') 'MacOS')
     Assert-Condition ($order.Count -eq 7 -and $order[-1] -eq 'ffmpeg') 'FFmpeg SDK 安装顺序'
@@ -140,6 +151,10 @@ try
     Assert-Throws { New-NanoVideoWindowsInstaller @installerArgs -WhatIf } 'SKILL.md'
     [void][IO.Directory]::CreateDirectory("$stage/Skills/nanovideo-mcp")
     Set-Content "$stage/Skills/nanovideo-mcp/SKILL.md" 'fixture'
+    Assert-Throws { New-NanoVideoWindowsInstaller @installerArgs -WhatIf } 'compiler-sdk.json'
+    Set-Content "$stage/compiler-sdk.json" 'fixture'
+    [void][IO.Directory]::CreateDirectory("$stage/dotnet")
+    Set-Content "$stage/dotnet/dotnet.exe" 'fixture'
     $compiler = Find-NanoVideoCommand makensis
     if ($compiler)
     {

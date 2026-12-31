@@ -1,0 +1,34 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:wb="using:NanoVideo.Desktop.Workbench" xmlns:s="using:NanoVideo.Desktop.ScriptProjects"
+             x:Class="NanoVideo.Desktop.ScriptProjects.AssemblyInspectorView" x:DataType="s:AssemblyInspectorViewModel">
+  <UserControl.Resources>
+    <DataTemplate x:Key="AssemblyEntry" x:DataType="s:AssemblyOption">
+      <CheckBox Content="{Binding Label}" IsChecked="{Binding Selected, Mode=TwoWay}"/>
+    </DataTemplate>
+  </UserControl.Resources>
+  <StackPanel Spacing="4">
+    <StackPanel Spacing="4" IsVisible="{Binding Definition}">
+      <wb:InspectorRow Title="{DynamicResource NV.SequenceName}">
+        <TextBox Name="AssemblyName" Text="{Binding Name, Mode=TwoWay}"/>
+      </wb:InspectorRow>
+      <CheckBox Content="{DynamicResource NV.AssemblyEditor}" IsEnabled="{Binding !InEditor}"
+                IsChecked="{Binding Editor, Mode=TwoWay}"/>
+      <CheckBox Content="{DynamicResource NV.AssemblyAuto}" IsChecked="{Binding AutoReferenced, Mode=TwoWay}"/>
+      <wb:InspectorSection Title="{DynamicResource NV.AssemblyReferences}" IsExpanded="True">
+        <ItemsControl ItemsSource="{Binding References}" ItemTemplate="{StaticResource AssemblyEntry}"/>
+      </wb:InspectorSection>
+      <wb:InspectorSection Title="{DynamicResource NV.AssemblyLibraries}" IsExpanded="True">
+        <ItemsControl ItemsSource="{Binding Libraries}" ItemTemplate="{StaticResource AssemblyEntry}"/>
+      </wb:InspectorSection>
+    </StackPanel>
+    <wb:InspectorRow Title="{DynamicResource NV.AssemblyDefinition}" IsVisible="{Binding !Definition}">
+      <ComboBox Name="AssemblyTarget" ItemsSource="{Binding Targets}" SelectedIndex="{Binding Target, Mode=TwoWay}"
+                HorizontalAlignment="Stretch"/>
+    </wb:InspectorRow>
+    <TextBlock Text="{Binding Error}" TextWrapping="Wrap" IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+    <WrapPanel HorizontalAlignment="Right">
+      <Button Name="AssemblyRevert" Content="{DynamicResource NV.TimelineRevert}" Command="{Binding Revert}"/>
+      <Button Name="AssemblyApply" Content="{DynamicResource NV.Apply}" Classes="primary" Command="{Binding Apply}"/>
+    </WrapPanel>
+  </StackPanel>
+</UserControl>

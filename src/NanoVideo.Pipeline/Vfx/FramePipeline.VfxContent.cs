@@ -41,7 +41,7 @@ internal sealed partial class FramePipeline
             {
                 draw = canvas => ShapePass.Draw(canvas, bounds, shape);
             }
-            else if (layer.AssetId is { } id && images.TryGetValue(id, out var image))
+            else if (layer.AssetId is { } id && importedImages.TryGetValue(id, out var image))
             {
                 var placement = Placement(layer, image);
                 draw = canvas => DrawPlacedImage(canvas, image, placement, layer.Box?.Fit == ImageFit.Cover);

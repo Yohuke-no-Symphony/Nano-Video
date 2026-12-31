@@ -45,6 +45,37 @@ internal static class VersionExport
         }
     }
 
+    private static async Task<ProjectFile> RefreshOutputsAsync(ProjectFile project, bool trusted, CancellationToken token)
+    {
+        var document = project.Document;
+        var editor = trusted && document.Scripts.Any(s => s.IsEditorOnly || s.Kind != "Shader" &&
+            document.Resources.Any(r => r.Extension == ".asmdef"));
+        var midi = document.Assets.Any(a => a.Origin is null && a.Kind == AssetKind.Midi &&
+            !a.Path.EndsWith(".nvasset", StringComparison.OrdinalIgnoreCase));
+        if (!editor && !midi)
+        {
+            return project;
+        }
+        var build = editor ? await Task.Run(() => ProjectScripts.CompileProject(document.Scripts, document.Resources,
+            item => File.ReadAllBytes(AssetDisk.Resolve(project.DirectoryPath, item.Path)), false, token), token)
+            .ConfigureAwait(false) : null;
+        if (!midi && build?.Importers.Count is not > 0)
+        {
+            return project;
+        }
+        var imports = await ProjectImports.PrepareAsync(project, build, trusted, token, warmMedia: false).ConfigureAwait(false);
+        if (imports.Errors.Count > 0)
+        {
+            var active = new ProjectVersions(project).ActiveDocument(token);
+            if (active.Assets.Any(a => a.Origin is { } origin && imports.FailedSources.Contains(origin.ParentId)) ||
+                active.Resources.Any(r => r.Origin is { } origin && imports.FailedSources.Contains(origin.ParentId)))
+            {
+                throw new InvalidDataException(string.Join("\n", imports.Errors));
+            }
+        }
+        return project with { Document = imports.Apply(document) };
+    }
+
     /// <summary>Freeze sources when queueing a job. The version store retains only design data and can neither store nor inherit script trust.</summary>
     public static async Task<VersionSnapshot> FreezeAsync(ProjectFile project, bool trusted, string? versionId = null,
         CancellationToken token = default)
@@ -53,6 +84,8 @@ internal static class VersionExport
         CheckTrust(project.Document);
         if (versionId is null)
         {
+            // Only rebuild current sources. Historical snapshots already contain their selected outputs.
+            project = await RefreshOutputsAsync(project, trusted, token).ConfigureAwait(false);
             var output = await CompositionVariants.RefreshOutputAsync(project, token).ConfigureAwait(false);
             output.ThrowIfFailed();
             if (output.Conflicts.Length > 0)
@@ -75,7 +108,10 @@ internal static class VersionExport
             var scripts = snapshot.File.Document.Scripts.Where(script => !script.IsEditorOnly).ToArray();
             if (scripts.Any(script => script.Kind != "Shader"))
             {
-                var compiled = await Task.Run(() => ProjectScripts.Compile(scripts, token), token).ConfigureAwait(false);
+                var compiled = await Task.Run(() => ProjectScripts.CompileProject(scripts,
+                    snapshot.File.Document.Resources,
+                    resource => File.ReadAllBytes(AssetDisk.Resolve(snapshot.File.DirectoryPath, resource.Path)), true, token),
+                    token).ConfigureAwait(false);
                 if (!compiled.Success)
                 {
                     throw new InvalidDataException(compiled.Message);

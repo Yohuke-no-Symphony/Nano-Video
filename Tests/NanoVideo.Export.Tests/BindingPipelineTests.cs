@@ -108,10 +108,8 @@ public sealed class BindingPipelineTests : IDisposable
     [Fact]
     public async Task MidiBindingUsesBothOverlappingSourceTimes()
     {
-        var path = Path.Combine(fixture.DirectoryPath, "events.json");
-        await File.WriteAllTextAsync(path, """
-            {"duration":2,"bpm":120,"beatsPerBar":4,"bars":1,"tracks":[{"name":"test","notes":[[0,0.5,48,80],[1,1.5,72,80]]}]}
-            """);
+        var path = Path.Combine(fixture.DirectoryPath, "events.nvasset");
+        await File.WriteAllTextAsync(path, """{"TypeId":"NanoVideo.EventScore","Data":{"DurationSeconds":2,"TrackNames":["test"],"Notes":[{"Start":0,"End":0.5,"Track":0,"Pitch":48,"Velocity":0.62992126},{"Start":1,"End":1.5,"Track":0,"Pitch":72,"Velocity":0.62992126}],"BarCount":1}}""");
         var score = FixtureMedia.Import(fixture.DirectoryPath, path);
         var a = new Clip(Guid.NewGuid(), "a", ClipKind.Midi, 0, .5) { AssetId = score.Id };
         var b = a with { Id = Guid.NewGuid(), SourceIn = 1 };

@@ -49,6 +49,10 @@ pwsh -NoProfile -File ./scripts/publish.ps1
 - 脚本检查产品模块（含随引擎部署并自动注册的预编译内置模块）、四个入口、原生依赖、语言资源、模板、节点组和 30 个转场。12 个内置模板均使用当前工程格式。脚本进程须执行一段代码返回 1.75。随后在临时目录生成短片，隔离外部工具路径并用打包后的程序执行 `--export`，检查成片可解码且包含三帧 H.264 与 AAC。
 - 根 [LICENSE](../LICENSE) 和 [第三方说明](../THIRD-PARTY-NOTICES.zh-CN.md) 随包分发。macOS 的许可放在 `NanoVideo.app/Contents/Resources`，Windows 的许可放在发布目录。自定义 SDK 的第三方组件可按 `share/licenses/<名称>/` 提供许可。发布前还应核对实际依赖和对应源代码的提供方式。
 
+### 内置脚本 SDK
+
+[compiler-sdk.json](../scripts/build/compiler-sdk.json) 锁定各平台完整 .NET SDK 的下载地址和 SHA-512，数据来自 [Microsoft 发布清单](https://builds.dotnet.microsoft.com/dotnet/release-metadata/10.0/releases.json)。升级时请在 `global.json` 允许的版本范围内同步两个架构。打包时校验并复用 `.dependencies/downloads/` 中的压缩包，在 macOS 解压到 `Contents/Resources/dotnet/`，在 Windows 解压到 `dotnet/`，随附许可证、第三方声明和 SDK 标识。macOS 对内层原生代码签名，Windows 安装器将 SDK 纳入安装和卸载清单。离线探针 `--compiler-probe` 使用空 PATH 编译新的工程，再由执行进程运行。安装时保留系统 SDK 和 PATH。
+
 ## 版本和安装包
 
 [release.ps1](../release.ps1) 使用完整 Git 历史。正式包要求标签指向 HEAD，标签格式为 `rel/beta/x.y.z.n` 或 `rel/stable/x.y.z.n`，每段范围为 0–65534。省略 `-Tag` 时要求 HEAD 只有一个符合条件的发布标签。`-Version` 仅校验四段数字是否匹配。测试包使用显式 `-Tag` 和 `-Force`，允许标签尚未创建，拒绝指向其他提交的标签。脚本不会创建、移动或推送标签，也不会上传产物。

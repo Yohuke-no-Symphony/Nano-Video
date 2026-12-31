@@ -6,7 +6,7 @@ Use timelines for shot timing, composition and transitions. Effect graphs define
 
 ## Start with two shots
 
-1. Create a blank project. Drag images, video, audio, MIDI or JSON event scores to Project. External files are copied into project `Assets/` and registered. Files already there register in place. This creates no clips. Drag from the file manager directly onto the timeline to import and place clips together.
+1. Create a blank project. Drag images, video, audio, MIDI or `.nvasset` event scores to Project. External files are copied into project `Assets/` and registered. Files already there register in place. This creates no clips. Drag from the file manager directly onto the timeline to import and place clips together.
 2. Place two videos end to end on one general track. The same row can hold text, images, sound or precompositions. Normal drops preserve gaps and reject the entire operation on conflicts. Enable Overwrite Editing to trim overlaps. See [Layers and precompositions](motion.md).
 3. Drag Built-in Presets → Basic Editing → Cross Dissolve onto the cut, or right-click the join and select a transition. Set Transition Duration to two seconds in Inspector. The 30 presets cover basic editing, motion and geometry, and stylization.
 4. Video plays original audio by default. Adjust or detach it in clip properties. Drag narration onto another row. Configure [mixing and visualization sampling separately](tracks.md).

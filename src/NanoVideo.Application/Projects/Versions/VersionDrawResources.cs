@@ -28,12 +28,13 @@ internal sealed class VersionDrawResources(CSharpCompilation compilation, Cancel
     private readonly Stack<ExpressionSyntax> inputs = [];
     private readonly Stack<ExpressionSyntax> optionalInputs = [];
 
-    internal static ScriptAssetUsage Collect(ProjectDocument document, VisualNode[] draw, HashSet<Guid> components, CancellationToken token)
+    internal static ScriptAssetUsage Collect(ProjectDocument document, VisualNode[] draw, HashSet<Guid> components,
+        CancellationToken token, HashSet<Guid> runtimeScripts)
     {
         var active = draw.DistinctBy(node => node.ScriptId ?? node.Id).ToArray();
         var ids = active.Select(node => node.ScriptId ?? node.Id).ToHashSet();
         ids.UnionWith(components);
-        var scripts = document.Scripts.Where(s => !s.IsEditorOnly && !s.Missing && s.Kind != "Shader")
+        var scripts = document.Scripts.Where(s => runtimeScripts.Contains(s.Id) && !s.Missing)
             .Concat(active.Where(n => n.ScriptId is null).Select(n => new ScriptAsset(n.Id, n.Kind, n.Label, n.Source, n.Ports)))
             .DistinctBy(s => s.Id).ToArray();
         var (compilation, trees) = Parse(scripts, token);

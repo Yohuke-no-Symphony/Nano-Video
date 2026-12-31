@@ -109,7 +109,7 @@ internal sealed partial class SourcePreviewViewModel : ObservableObject, IDispos
     // The file in Assets can change on disk without changing the asset record.
     private static (long Size, long Modified) Revision(ProjectFile file, ProjectAsset asset)
     {
-        var info = new FileInfo(AssetCatalog.Resolve(file, asset));
+        var info = new FileInfo(AssetCatalog.ResolvePlayback(file, asset));
         return info.Exists ? (info.Length, info.LastWriteTimeUtc.Ticks) : (-1, 0);
     }
 

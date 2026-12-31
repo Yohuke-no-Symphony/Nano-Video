@@ -134,6 +134,7 @@ public sealed class ShaderFunctionTests
             Assert.Contains("MissingGain", File.ReadAllText(path));
             File.WriteAllText(path, script.Source.Replace("0.5", "0.25"));
             studio.Edit(ProjectStore.Open(project.Path).Document);
+            await studio.RefreshDiagnosticsAsync();
             Assert.False(studio.KeepRunningVersion);
             Assert.True(studio.TryPlaybackFile(studio.File!, out var repaired, out _));
             Assert.InRange(await Red(repaired), 62, 65);

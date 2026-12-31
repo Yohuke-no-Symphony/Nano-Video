@@ -32,7 +32,7 @@ internal static class Program
                 CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(LanguageCatalog.Current);
                 CultureInfo.DefaultThreadCurrentUICulture = CultureInfo.CurrentUICulture;
             }
-            var snapshot = new ProjectFile(request.ProjectPath, request.Restore());
+            var snapshot = new ProjectFile(request.ProjectPath, request.Restore()).WithSnapshotCache();
             _ = Task.Run(() => WatchParentAsync(input, cancellation));
             var report = await OfflineRenderer.RunAsync(snapshot, request.TemporaryPath, cancellation.Token,
                 progress, request.Trusted, request.FrameIndex, request.Settings).ConfigureAwait(false);

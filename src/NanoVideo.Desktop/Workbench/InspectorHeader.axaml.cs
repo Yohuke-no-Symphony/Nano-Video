@@ -29,6 +29,8 @@ internal sealed partial class InspectorHeader : UserControl
         }
     }
 
+    internal void AppendMenu(Control item) => menu.Append(item);
+
     public void AddAction(string icon, string key, Action execute)
     {
         var button = WorkbenchIcon.Button(icon, key, execute);

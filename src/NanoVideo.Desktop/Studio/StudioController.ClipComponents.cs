@@ -39,7 +39,7 @@ internal sealed partial class StudioController
 
     private Task<SourceMediaInfo> ProbeContent(ProjectFile file, ProjectAsset asset)
     {
-        var source = new FileInfo(AssetCatalog.Resolve(file, asset));
+        var source = new FileInfo(AssetCatalog.ResolvePlayback(file, asset));
         if (!source.Exists)
         {
             throw ReferenceChanged();

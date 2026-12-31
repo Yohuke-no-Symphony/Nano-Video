@@ -30,7 +30,7 @@ To replace a reference, use the round button on the right or drop a compatible f
 
 ## Music and property drivers
 
-Choose Playback → Music Sources. For manual beats set BPM and first beat. For audio, estimate beats automatically, audition and correct them. Filter MIDI by track, channel, pitch and velocity. JSON event scores lack MIDI channels so channel controls are disabled. Adjust beats per asset on multi-asset tracks. Before deleting a source remove references, including bindings from other compositions to instances of this composition.
+Choose Playback → Music Sources. For manual beats set BPM and first beat. For audio, estimate beats automatically, audition and correct them. Filter MIDI by track, channel, pitch and velocity. Channel controls are disabled for scores without channel data. Adjust beats per asset on multi-asset tracks. Before deleting a source remove references, including bindings from other compositions to instances of this composition.
 
 Expand a property's driver controls to enable, adjust and reorder drivers individually. Drive vector components separately. Manual and current-frame results display independently. Nested instances show computed preview values and may display “—” while waiting for a frame. Convert to Keyframes lets you select a range and sample frequency, edit result keys and restore live calculation at any time.
 

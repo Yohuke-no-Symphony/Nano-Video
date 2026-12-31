@@ -56,7 +56,7 @@ internal sealed partial class ComponentTraceViewModel(Guid componentId, Componen
         if (frame.Compilation != compilation)
         {
             compilation = frame.Compilation;
-            Symbols = build?.CacheKey == compilation ? build?.DebugSymbolsPath : null;
+            Symbols = build?.CacheKey == compilation ? build?.DebugSymbolsFor(schema.ScriptId) : null;
         }
         foreach (var port in schema.InspectorInputs)
         {

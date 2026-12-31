@@ -60,7 +60,7 @@ public sealed class ProjectRoundTripTests : IDisposable
     [Fact]
     public void GroupSchemeStaysOnTheGraphAcrossSharedMediaAndTimelines()
     {
-        var score = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "Assets/events.json");
+        var score = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "Assets/events.nvasset");
         var group = new NoteGroupDefinition(Guid.NewGuid(), "A");
         var scheme = new NoteGroupScheme(Guid.NewGuid(), "分轨")
         {

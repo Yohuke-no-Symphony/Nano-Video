@@ -157,6 +157,24 @@ Adjust X and Y focus on an image or video clip and choose that visual track as t
 - Right-click a script and choose Export Script for a standalone `.cs` or `.hlsl` file. Select a destination directory and choose Code → Import Script to create a project copy. Transfer any helpers too. Rename namespaces or classes if copies declare the same type.
 - The workbench opens v1 projects only. Copy `.nvproj` and `Assets/` together, including timelines, graph files, scripts, materials, text styles, fonts and matching `.meta` files. Also deliver `versions/` containing variant and output dependencies.
 
+## Assembly definitions and references
+
+Without an assembly definition, existing scripts continue to use `NanoVideo.Project`. Choose Create → C# Script → Assembly definition to group the current folder and its descendants. A nested definition takes precedence. Choose Assembly reference in another folder to assign it to the same assembly. Each folder accepts one `.asmdef` or `.asmref`. Use Inspector to select references, editor-only scope and automatic references. Apply publishes the draft. Revert restores the saved values.
+
+```json
+{
+  "name": "Show.Effects",
+  "references": ["Show.Common"],
+  "includePlatforms": [],
+  "autoReferenced": true,
+  "precompiledReferences": ["Palette.dll"]
+}
+```
+
+This example assumes a `Show.Common` assembly and a managed `Palette.dll` under `Assets/`. Remove those entries when unused. Project dependencies accept names or `GUID:<asset-guid>`. The Inspector writes stable GUIDs. An `.asmref` can contain `{"reference":"Show.Effects"}`. A definition with `"includePlatforms":["Editor"]` is excluded from runtime and export. The default assembly references definitions with `autoReferenced` enabled. Named assemblies declare their references explicitly. Runtime-to-editor references, ambiguous DLL names and cycles produce errors. Review binaries and scripts before authorizing execution.
+
+The IDE solution uses a separate SDK project per assembly and matching project references. The internal build uses source snapshots and the same ownership rules. You can point an IDE at the bundled SDK or install a compatible .NET 10 SDK separately.
+
 ## Edit with Rider or another IDE
 
 1. On creation or opening, the workbench maintains matching `.sln` and `.csproj` beside `.nvproj`. Double-click scripts to open an external IDE by default or use Code → Open Script Project in IDE for the solution. Configure editors or switch to the built-in one in Edit → Preferences → External Tools. Failed external launches show a reason and try opening internally.
@@ -170,7 +188,7 @@ Adjust X and Y focus on an image or video clip and choose that visual track as t
 
 | Issue | Action |
 | --- | --- |
-| Compilation failure | Locate file, line and column in Console or editor diagnostics. The erroneous draft is already on disk. C# compiles project-wide. HLSL failures block dependent timelines only. Trusted preview can use a previous successful build when available. Fix errors affecting the target before export |
+| Compilation failure | Locate file, line and column in Console or editor diagnostics. The erroneous draft is already on disk. C# rebuilds affected assemblies and their consumers. HLSL failures block dependent timelines only. Trusted preview can use a previous successful build when available. Fix errors affecting the target before export |
 | Workbench and IDE both changed | Back up both versions outside the project. Merge manually, align editor and disk, then refresh. External conflicts detected during save or undo stop writes |
 | Missing file | Restore the original path and refresh. Missing helpers can break compilation across the project |
 | Manually edited IDE project | The workbench keeps changes and reports them in the status bar. Source refresh still works. Choose Code → Regenerate IDE Project Files. After confirmation the workbench creates timestamped `.bak` copies of existing `.sln` and `.csproj`, then rebuilds them |

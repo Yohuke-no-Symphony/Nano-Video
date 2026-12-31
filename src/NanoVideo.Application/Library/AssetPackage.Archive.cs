@@ -50,7 +50,9 @@ public sealed partial class AssetPackage
                     }
                     var script = scripts.TryGetValue(item.Id, out var code) ? code with { Source = "", SourceHash = null } : null;
                     var asset = media.TryGetValue(item.Id, out var content) ? content with { Fingerprint = null, OffsetSeconds = 0 } : null;
-                    files.Add(new(item.Id, item.Path, item.Kind, item.Dependencies, item.IsRoot, item.Length, digest, script, asset));
+                    var resource = document.Resources.FirstOrDefault(r => r.Id == item.Id);
+                    files.Add(new(item.Id, item.Path, item.Kind, item.Dependencies, item.IsRoot, item.Length, digest,
+                        script, asset, resource?.Origin, resource?.ImportProfile));
                 }
                 new ProjectVersions(source).ExportBases(archive, document.Timelines.Where(t => ids.Contains(t.Id)), token);
                 manifest = new(VERSION, [.. files], external,
@@ -115,7 +117,7 @@ public sealed partial class AssetPackage
         {
             token.ThrowIfCancellationRequested();
             var extension = Path.GetExtension(file.Path).ToLowerInvariant();
-            var resource = new ProjectResource(file.Id, file.Path);
+            var resource = new ProjectResource(file.Id, file.Path) { Origin = file.Origin, ImportProfile = file.ImportProfile };
             var type = Enum.Parse<AssetType>(file.Kind);
             if (type == AssetType.Folder)
             {
@@ -126,7 +128,8 @@ public sealed partial class AssetPackage
             using var buffer = type is AssetType.Timeline or AssetType.Graph or AssetType.Script or AssetType.Shader ||
                 resource.IsText ? new MemoryStream() : null;
             Read(archive, file, buffer ?? Stream.Null, token);
-            if (extension == ".json" && (type == AssetType.Midi) != IsEventScore(archive.GetEntry(file.Path)!))
+            if (extension == ".nvasset" && (type == AssetType.Midi) !=
+                (DataAssetDocument.Parse(Text())?.TypeId == EventScoreAsset.TYPE_ID))
             {
                 throw Invalid(file.Path);
             }
@@ -176,10 +179,12 @@ public sealed partial class AssetPackage
                     }
                     resources.Add(resource with { Source = Text() });
                     break;
-                case AssetType.Resource when extension == ".axaml":
+                case AssetType.DataAsset when extension == ".nvasset":
+                case AssetType.Resource when extension is ".axaml" or ".asmdef" or ".asmref":
                 case AssetType.ShaderInclude when extension == ".hlsli":
                     resources.Add(resource with { Source = Text() });
                     break;
+                case AssetType.TextAsset when resource.IsTextAsset:
                 case AssetType.Font when resource.IsFont:
                 case AssetType.Resource when OtherResource(extension):
                     resources.Add(resource);
@@ -203,21 +208,6 @@ public sealed partial class AssetPackage
         return timelines.Count == 0 ? document : TimelineFiles.Activate(document, timelines[0].Id);
     }
 
-    private static bool IsEventScore(ZipArchiveEntry entry)
-    {
-        try
-        {
-            using var source = entry.Open();
-            using var document = JsonDocument.Parse(source);
-            return EventScoreFormat.Matches(document.RootElement);
-        }
-        catch (JsonException)
-        {
-            // The asset scanner also accepts incomplete JSON files as ordinary data.
-            return false;
-        }
-    }
-
     private static bool OtherResource(string extension)
     {
         if (RigResources.Recognizes(extension) || extension is ".nvtimeline" or ".nvgraph" or ".cs" or ".hlsl" or ".hlsli" or ".nvmat" or ".nvstyle" ||
@@ -228,7 +218,7 @@ public sealed partial class AssetPackage
         try
         {
             _ = AssetCatalog.CandidateKind("resource" + extension);
-            return extension == ".json";
+            return false;
         }
         catch (NotSupportedException)
         {
@@ -284,6 +274,16 @@ public sealed partial class AssetPackage
         foreach (var file in manifest.Files)
         {
             var parent = Parent(file.Path);
+            var origin = file.Origin ?? file.Media?.Origin;
+            if (AssetDisk.IsImportOutput(file.Path) != (origin is not null) ||
+                file.Origin is not null && file.Kind != nameof(AssetType.DataAsset) ||
+                origin is not null && (origin.ParentId == Guid.Empty || string.IsNullOrWhiteSpace(origin.Name) ||
+                    string.IsNullOrWhiteSpace(origin.Key) || origin.StableId() != file.Id ||
+                    !file.Dependencies.Contains(origin.ParentId) || origin.Dependencies is null ||
+                    origin.Dependencies.Except(file.Dependencies).Any()))
+            {
+                throw Invalid(file.Path);
+            }
             if (file.Dependencies.Any(id => !ids.Contains(id) || id == file.Id) ||
                 parent != "Assets" && (!folders.TryGetValue(parent, out var folder) || !file.Dependencies.Contains(folder)))
             {

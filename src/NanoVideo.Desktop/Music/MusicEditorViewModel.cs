@@ -52,7 +52,8 @@ internal sealed partial class MusicEditorViewModel : ObservableObject, IDisposab
     public bool TrackSource => origin?.TrackId != null;
     public bool Manual => origin is { AssetId: null, TrackId: null };
     public bool Midi => asset?.Kind == AssetKind.Midi;
-    public bool HasChannels => asset is not null && MusicOrigin.ProvidesChannels(asset);
+    public bool HasChannels => asset is not null &&
+        (MusicOrigin.ProvidesChannels(asset) || Preview?.Score is { Channels.Length: > 0 });
     public bool Audio => asset?.Kind is AssetKind.Audio or AssetKind.Video;
     public string RemoveTip => UiLanguage.Get(CanRemove ? "Remove" : "MusicInUse");
 

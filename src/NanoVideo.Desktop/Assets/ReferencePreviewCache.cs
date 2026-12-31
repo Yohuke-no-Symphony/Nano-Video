@@ -1,5 +1,6 @@
 using NanoVideo.Core.Projects;
 using NanoVideo.Media;
+using NanoVideo.Pipeline;
 using SkiaSharp;
 
 namespace NanoVideo.Desktop.Assets;
@@ -15,15 +16,27 @@ internal sealed class ReferencePreviewCache
     private readonly Queue<(string Version, int Size)> order = [];
     private int bytes;
 
-    internal Task<byte[]> ReadMediaAsync(string path, ProjectAsset asset, HardwareMode decode, int size, CancellationToken token) =>
+    internal Task<byte[]> ReadMediaAsync(string path, ProjectAsset asset, HardwareMode decode, int size, CancellationToken token,
+        string? projectDirectory = null) =>
         asset.Kind == AssetKind.Audio
             ? ReadCoreAsync(waveforms, "audio|" + MediaVersion(path, asset, HardwareMode.Cpu), size,
-                () => AudioThumbnail.RenderAsync(path, size, token), token)
+                () => AudioThumbnail.RenderAsync(path, size, token, projectDirectory, asset.ImportSettings), token)
             : ReadCoreAsync(decoder, "media|" + MediaVersion(path, asset, decode), size,
-                () => MediaAsync(path, asset.Kind == AssetKind.Video, decode, size, token), token);
+                () => projectDirectory is null ? MediaAsync(path, asset.Kind == AssetKind.Video, decode, size, token) :
+                    CachedThumbnailAsync(projectDirectory, path, asset, decode, size, token), token);
+
+    private static async Task<byte[]> CachedThumbnailAsync(string directory, string path, ProjectAsset asset,
+        HardwareMode decode, int size, CancellationToken token)
+    {
+        var data = asset.Kind == AssetKind.Image
+            ? await ImportedImage.ReadThumbnailAsync(directory, path, asset.ImportSettings ?? new(), size, token).ConfigureAwait(false)
+            : await ImportedVideo.ThumbnailAsync(directory, path, asset.ImportSettings ?? new(), decode, token).ConfigureAwait(false);
+        using var image = SKImage.FromEncodedData(data) ?? throw new InvalidDataException(path);
+        return Scale(image, size);
+    }
 
     internal static string MediaVersion(string path, ProjectAsset asset, HardwareMode decode) =>
-        $"{Version(path)}|{asset.Kind}|{asset.Fingerprint}|{decode}";
+        $"{Version(path)}|{asset.Kind}|{asset.Fingerprint}|{asset.ImportSettings}|{decode}";
 
     internal Task<byte[]> ReadAsync(string version, int size, Func<Task<byte[]>> render, CancellationToken token) =>
         ReadCoreAsync(materials, "material|" + version, size, render, token);

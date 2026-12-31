@@ -36,7 +36,7 @@ internal sealed class AssetContentReader
             {
                 objects.Add(asset.Id, new ProjectAsset(asset.Id, asset.Kind, item.Path ?? "", asset.OffsetSeconds)
                 {
-                    Alias = item.Name
+                    Alias = item.Name, Icon = asset.Icon, Origin = asset.Origin, ImportSettings = asset.ImportSettings, ImportProfile = asset.ImportProfile
                 });
             }
         }

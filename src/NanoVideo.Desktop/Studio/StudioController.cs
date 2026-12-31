@@ -38,6 +38,7 @@ internal sealed partial class StudioController
         taskCenter = new(host.Tasks, Operations.Id);
         taskCenter.EditingRestrictionChanged += RestrictEditing;
         window.TaskCenter.DataContext = taskCenter;
+        window.AssetProgress.DataContext = taskCenter;
         window.Closed += (_, _) =>
         {
             taskCenter.Dispose();
@@ -74,6 +75,7 @@ internal sealed partial class StudioController
         InitializeEditorWindows();
         InitializeRigs();
         InitializeExtensions();
+        InitializeImports();
         Window.AddMenuCommand("Help", "About", new RelayCommand(() => AboutWindow.Open(Window)));
         ApplySettings();
         host.SettingsChanged += ApplySettings;
@@ -174,7 +176,11 @@ internal sealed partial class StudioController
         model.Project = file.Document;
         model.Modified = false;
         Opened?.Invoke();
-        currentVersion = compiled;
+        // Synchronous hosts expect descriptors to be available before Attach returns.
+        // Interactive open and copy supply their background compilation here.
+        currentVersion = compiled ?? (ScriptVersion.RequiresCompilation(file.Document)
+            ? ScriptVersion.Compile(file.Document.Scripts, resources: file.Document.Resources, graphs: file.Document.Graphs,
+                projectDirectory: file.DirectoryPath) : null);
         Changed?.Invoke();
         host.NotifySessionChanged();
         _ = ReloadAsync();

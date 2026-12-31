@@ -16,7 +16,8 @@ internal sealed partial record ScriptVersion(ScriptAsset[] Scripts, ScriptDiagno
     internal ProjectScripts BuildForWindow(string id) =>
         AvailableEditors.Windows.ContainsKey(id) ? AvailableEditors : EditorBuild;
 
-    private static ProjectScripts IsolateFailures(ProjectScripts editor, ProjectScripts runtime, CancellationToken token)
+    private static ProjectScripts IsolateFailures(ProjectScripts editor, ProjectScripts runtime, CancellationToken token,
+        ProjectResource[] inputs, Func<ProjectResource, byte[]> readLibrary)
     {
         // Reporting uses the complete compilation. Retain independent editors when a broken helper and its dependents
         // cannot load. Never discard runtime dependencies to make an editor compile.
@@ -28,16 +29,19 @@ internal sealed partial record ScriptVersion(ScriptAsset[] Scripts, ScriptDiagno
         while (!candidate.Success)
         {
             var invalid = candidate.Diagnostics.Where(item => item.IsError).Select(item => item.ScriptId).ToHashSet();
-            var remaining = candidate.Scripts.Where(script => !script.IsEditorOnly || !invalid.Contains(script.Id)).ToArray();
+            var remaining = candidate.Scripts.Where(script => runtime.Scripts.Any(s => s.Id == script.Id) ||
+                !invalid.Contains(script.Id)).ToArray();
             if (remaining.Length == candidate.Scripts.Length || remaining.Length == runtime.Scripts.Length)
             {
                 return runtime;
             }
-            candidate = ProjectScripts.Compile(remaining, token);
+            candidate = ProjectScripts.CompileProject(remaining, inputs, readLibrary, false, token);
         }
         return candidate;
     }
 
+    internal IReadOnlyDictionary<Guid, byte[]> LibraryImages { get; init; } = new Dictionary<Guid, byte[]>();
+    internal ProjectResource[] AssemblyInputs { get; init; } = [];
     internal ProjectResource[] Includes { get; init; } = [];
     private ShaderVariant[] Variants { get; init; } = [];
     private Dictionary<ScriptDiagnostic, Guid> Owners { get; init; } = new(ReferenceEqualityComparer.Instance);
@@ -148,11 +152,24 @@ internal sealed partial record ScriptVersion(ScriptAsset[] Scripts, ScriptDiagno
     }
 
     internal static ScriptVersion Compile(ScriptAsset[] scripts, CancellationToken token = default, ProjectResource[]? resources = null,
-        IReadOnlyList<GraphAsset>? graphs = null)
+        IReadOnlyList<GraphAsset>? graphs = null, string? projectDirectory = null, Func<ProjectResource, byte[]>? libraryReader = null)
     {
-        var editor = ProjectScripts.Compile(scripts, token);
-        var build = scripts.Any(script => script.IsEditorOnly)
-            ? ProjectScripts.Compile(scripts.Where(script => !script.IsEditorOnly), token) : editor;
+        var inputs = resources?.Where(ScriptAssemblyPlan.IsInput).ToArray() ?? [];
+        // Resolve a managed input once. An external write between the two passes must not split editor and runtime builds.
+        var images = new Dictionary<Guid, byte[]>();
+        byte[] ReadLibrary(ProjectResource resource)
+        {
+            if (!images.TryGetValue(resource.Id, out var image))
+            {
+                image = libraryReader?.Invoke(resource) ?? File.ReadAllBytes(resource.FrozenPath ??
+                    AssetDisk.Resolve(projectDirectory ?? throw new InvalidDataException(resource.Path), resource.Path));
+                images.Add(resource.Id, image);
+            }
+            return image;
+        }
+        var editor = ProjectScripts.CompileProject(scripts, inputs, ReadLibrary, false, token);
+        var build = scripts.Any(script => script.IsEditorOnly) || inputs.Length != 0
+            ? ProjectScripts.CompileProject(scripts, inputs, ReadLibrary, true, token) : editor;
         var errors = build.Diagnostics.ToList();
         var runtime = build.Scripts.ToDictionary(script => script.Id);
         var result = editor.Scripts.Select(script => runtime.GetValueOrDefault(script.Id, script)).ToArray();
@@ -208,7 +225,8 @@ internal sealed partial record ScriptVersion(ScriptAsset[] Scripts, ScriptDiagno
         CheckFunctions(shaderGraphs, result, resources ?? [], variants, errors, owners, token);
         return new(result, errors.ToArray(), build)
         {
-            EditorBuild = editor, AvailableEditors = IsolateFailures(editor, build, token),
+            EditorBuild = editor, AvailableEditors = IsolateFailures(editor, build, token, inputs, ReadLibrary),
+            AssemblyInputs = inputs, LibraryImages = images,
             Includes = resources?.Where(r => r.Extension == ".hlsli").ToArray() ?? [],
             Variants = variants, FunctionSources = functions, ShaderDefinitions = shaderGraphs,
             Owners = owners
@@ -230,14 +248,15 @@ internal sealed partial record ScriptVersion(ScriptAsset[] Scripts, ScriptDiagno
                     Widget = port.Widget
                 }).ToArray()
             : asset.MenuPath is null ? [] : Build.Analysis(id).Ports;
-        var diagnostics = asset.IsEditorOnly ? EditorBuild.Diagnostics : Errors;
+        var diagnostics = asset.IsEditorOnly || Build.Scripts.All(s => s.Id != id) ? EditorBuild.Diagnostics : Errors;
         return new(ports, diagnostics.OrderByDescending(d => d.ScriptId == id).ToArray(), false);
     }
 
     internal bool Matches(ScriptAsset[] scripts, ProjectResource[]? resources = null,
         IReadOnlyList<GraphAsset>? graphs = null) => scripts.Length == Scripts.Length &&
         (graphs is null || FunctionSources.SetEquals(Functions(graphs)) && ShaderDefinitions.SequenceEqual(FunctionGraphs(graphs))) &&
-        (resources is null || Includes.SequenceEqual(resources.Where(r => r.Extension == ".hlsli")) &&
+        (resources is null || AssemblyInputs.SequenceEqual(resources.Where(ScriptAssemblyPlan.IsInput)) &&
+            Includes.SequenceEqual(resources.Where(r => r.Extension == ".hlsli")) &&
             Variants.SequenceEqual(ShaderVariant.Collect(resources))) &&
         Scripts.Zip(scripts).All(pair => pair.First.Id == pair.Second.Id && pair.First.Source == pair.Second.Source &&
             pair.First.Path == pair.Second.Path && pair.First.Missing == pair.Second.Missing);

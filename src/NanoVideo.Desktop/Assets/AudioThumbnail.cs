@@ -1,13 +1,17 @@
 using NanoVideo.Media;
+using NanoVideo.Core.Projects;
 using SkiaSharp;
 
 namespace NanoVideo.Desktop.Assets;
 
 internal static class AudioThumbnail
 {
-    internal static async Task<byte[]> RenderAsync(string path, int size, CancellationToken token)
+    internal static async Task<byte[]> RenderAsync(string path, int size, CancellationToken token,
+        string? directory = null, MediaImportSettings? settings = null)
     {
-        var peaks = await AudioOverview.ReadPeaksAsync(path, size, token).ConfigureAwait(false);
+        var peaks = directory is null || settings is { Preload: false, ProcessesAudio: false }
+            ? await AudioOverview.ReadPeaksAsync(path, size, token).ConfigureAwait(false)
+            : await CachedPeaksAsync(directory, path, size, settings, token).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         var height = Math.Max(1, size / 2);
         using var surface = SKSurface.Create(new SKImageInfo(size, height));
@@ -23,5 +27,26 @@ internal static class AudioThumbnail
         using var image = surface.Snapshot();
         using var png = image.Encode(SKEncodedImageFormat.Png, 100);
         return png.ToArray();
+    }
+
+    private static async Task<float[]> CachedPeaksAsync(string directory, string path, int size,
+        MediaImportSettings? settings, CancellationToken token)
+    {
+        using var audio = await new TimelineAnalysisStore(directory, settings).OpenAsync(path, token).ConfigureAwait(false);
+        var peaks = new float[size];
+        var buffer = new float[16384];
+        for (long first = 0; first < audio.SampleCount; first += buffer.Length / 2)
+        {
+            token.ThrowIfCancellationRequested();
+            audio.ReadSamples(first, buffer);
+            var count = (int)Math.Min(buffer.Length / 2, audio.SampleCount - first);
+            for (var i = 0; i < count; i++)
+            {
+                var column = (int)((first + i) * size / audio.SampleCount);
+                var peak = Math.Max(Math.Abs(buffer[2 * i]), Math.Abs(buffer[2 * i + 1]));
+                peaks[column] = Math.Max(peak, peaks[column]);
+            }
+        }
+        return peaks;
     }
 }

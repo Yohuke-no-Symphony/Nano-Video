@@ -38,7 +38,7 @@ public sealed class AssetPackageTests : IDisposable
         var document = ScriptAssets.Update(source.Document, script);
         document = document with { Resources = [.. document.Resources, config] };
         var manifest = AssetPackage.Export(source with { Document = document }, [entryId], Archive, token: Token);
-        Assert.Contains(manifest.Files, file => file.Kind == "Resource" && file.Id == config.Id);
+        Assert.Contains(manifest.Files, file => file.Kind == "TextAsset" && file.Id == config.Id);
         Directory.Delete(source.DirectoryPath, true);
 
         var target = Target();

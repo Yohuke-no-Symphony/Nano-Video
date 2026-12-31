@@ -76,7 +76,8 @@ public sealed partial class ProjectVersions
             }
             return manifest;
         }, token);
-        var containsCode = manifests.Values.Any(manifest => manifest.Document.Scripts.Any(script => script.Kind != "Shader"));
+        var containsCode = manifests.Values.Any(manifest => manifest.Document.Scripts.Any(script => script.Kind != "Shader") ||
+            manifest.Document.Resources.Any(ScriptAssemblyPlan.IsInput));
         return (manifests.Count + hashes.Count, containsCode);
     }
 

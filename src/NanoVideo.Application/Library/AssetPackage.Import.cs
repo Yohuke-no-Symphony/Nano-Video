@@ -36,12 +36,36 @@ public sealed partial class AssetPackage
         {
             ids.Add(reference.Id, review.Replacements.GetValueOrDefault(reference.Id, reference.Id));
         }
+        foreach (var item in selected)
+        {
+            if ((item.Media?.Origin ?? item.Origin) is { } origin && ids.TryGetValue(origin.ParentId, out var parent)
+                && parent != origin.ParentId)
+            {
+                ids[item.Id] = (origin with { ParentId = parent }).StableId();
+            }
+        }
         var written = selected.ToDictionary(item => item.Id, item => ids[item.Id]);
         var byDestination = selected.ToDictionary(item => ids[item.Id]);
         var mapped = new AssetPackageMap(ids, package.Timelines);
         var timelines = package.Timelines.Where(item => written.ContainsKey(item.Id)).ToArray();
-        return ProjectWritePlan.PreparePackage(review, written, CreateDocument,
-            (id, output) => Read(archive, byDestination[id], output, token), token);
+        return ProjectWritePlan.PreparePackage(review, written, CreateDocument, CopyPayload, token);
+
+        void CopyPayload(Guid id, Stream output)
+        {
+            var file = byDestination[id];
+            // Event scores travel through the binary media stage but store the icon in their JSON document too.
+            if (file.Media is { Kind: AssetKind.Midi, Icon: { } icon } &&
+                file.Path.EndsWith(".nvasset", StringComparison.OrdinalIgnoreCase) &&
+                ProjectSelectionCopy.RemapIcon(icon, mapped.Id) != icon)
+            {
+                using var buffer = new MemoryStream();
+                Read(archive, file, buffer, token);
+                var source = ScriptFiles.utf8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
+                output.Write(ScriptFiles.utf8.GetBytes(DataReferences.Rewrite(source, mapped.Id)));
+                return;
+            }
+            Read(archive, file, output, token);
+        }
 
         ProjectDocument CreateDocument(ProjectWritePlan plan)
         {
@@ -63,7 +87,10 @@ public sealed partial class AssetPackage
                     Path.GetFileName(destinations[item.Id]))).ToArray();
             var media = package.Assets.Where(item => written.ContainsKey(item.Id)).Select(item => item with
             {
-                Id = ids[item.Id], Path = destinations[item.Id], Fingerprint = null
+                Id = ids[item.Id], Path = destinations[item.Id], Fingerprint = null,
+                Icon = ProjectSelectionCopy.RemapIcon(item.Icon, mapped.Id),
+                ImportProfile = ProjectSelectionCopy.RemapProfile(item.ImportProfile, mapped.Id),
+                Origin = AssetDisk.IsImportOutput(destinations[item.Id]) ? item.Origin?.Remap(mapped.Id) : null
             }).ToArray();
             var copies = new ProjectSelectionCopy(package, ids);
             var graphs = package.Graphs.Where(item => written.ContainsKey(item.Id)).Select(item =>
@@ -88,6 +115,8 @@ public sealed partial class AssetPackage
             var resources = package.Resources.Where(item => written.ContainsKey(item.Id)).Select(item => item with
             {
                 Id = ids[item.Id], Path = destinations[item.Id], Source = mapped.HasCopies ? copies.ResourceSource(item) : item.Source,
+                Origin = AssetDisk.IsImportOutput(destinations[item.Id]) ? item.Origin?.Remap(mapped.Id) : null,
+                ImportProfile = ProjectSelectionCopy.RemapProfile(item.ImportProfile, mapped.Id),
                 Revision = target.Resources.FirstOrDefault(previous => previous.Id == ids[item.Id])?.Revision
             });
             var scripts = ImportScripts(target, written, ids, paths, token);
@@ -127,11 +156,12 @@ public sealed partial class AssetPackage
                 Resources = relocated.Resources.Select((item, index) => byDestination.ContainsKey(item.Id) ? item : next.Resources[index]).ToArray()
             };
             next = ScriptAssets.Normalize(TimelineFiles.Activate(next, target.TimelineId));
+            var assemblies = new Lazy<ScriptAssemblyGroup[]>(() => ScriptAssemblyPlan.Create(next.Scripts, next.Resources));
             var installed = AssetDatabase.DescribeAssets(next).ToDictionary(item => item.Id);
             foreach (var id in byDestination.Keys)
             {
                 token.ThrowIfCancellationRequested();
-                foreach (var dependency in Dependencies(next, installed[id], token))
+                foreach (var dependency in Dependencies(next, installed[id], assemblies, token))
                 {
                     if (dependency != Guid.Empty && !installed.ContainsKey(dependency) &&
                         NanoVideo.Graph.GraphPresets.Find(dependency) is null)

@@ -38,6 +38,7 @@ public sealed class InspectorLifecycleTests
                 Edit(script.Source.Replace("Offset +", "Offset + 100 +"));
                 Edit(script.Source.Replace("Offset +", "UnknownOffset +"));
             }
+            await studio.RefreshDiagnosticsAsync();
             await app.Host.Tasks.DrainAsync(deadline.Token);
             Assert.True(studio.KeepRunningVersion, playback.Status);
             Assert.Equal(script.Source, Assert.Single(Assert.IsType<ScriptVersion>(
@@ -106,10 +107,14 @@ public sealed class InspectorLifecycleTests
             {
                 await File.WriteAllTextAsync(path, source, token);
                 studio.Edit(studio.Document with { Scripts = [script with { Source = source }] });
+                await studio.RefreshDiagnosticsAsync();
                 await app.Host.Tasks.DrainAsync(deadline.Token);
             }
             await WaitFor(24);
             await Update(bad);
+            // The file watcher can publish a new disk hash after the same draft already failed preview.
+            await studio.RefreshScriptsAsync();
+            await app.Host.Tasks.DrainAsync(deadline.Token);
             Assert.True(studio.KeepRunningVersion);
             Assert.True(studio.TryPlaybackFile(studio.File!, out var fallback, out var status));
             Assert.Contains(prepare ? "probe prepare" : "probe evaluate", status);
@@ -118,6 +123,7 @@ public sealed class InspectorLifecycleTests
             Assert.Equal(script.Source, CachedSource());
             await WaitFor(24);
             studio.Attach(ProjectStore.Open(file.Path));
+            await studio.RefreshDiagnosticsAsync();
             await app.Host.Tasks.DrainAsync(deadline.Token);
             Assert.True(studio.KeepRunningVersion, playback.Status);
             Assert.True(playback.CanPlay, playback.Status);

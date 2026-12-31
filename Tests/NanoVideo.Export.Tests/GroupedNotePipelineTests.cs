@@ -32,11 +32,8 @@ public sealed class GroupedNotePipelineTests
             [
                 new(midi.Id, "notes", groups.Id, "notes"), new(groups.Id, "result", bars.Id, "notes"), new(bars.Id, "layer", output.Id, "value")
             ])) { Kind = GraphKind.Generator };
-            var events = Path.Combine(directory.FullName, "events.json");
-            await File.WriteAllTextAsync(events, """
-                {"duration":10,"bpm":120,"beatsPerBar":4,"bars":5,
-                 "tracks":[{"name":"小号","notes":[[0,9,60,80],[1,2,72,120],[3,4,64,70]]}]}
-                """);
+            var events = Path.Combine(directory.FullName, "events.nvasset");
+            await File.WriteAllTextAsync(events, """{"TypeId":"NanoVideo.EventScore","Data":{"DurationSeconds":10,"TrackNames":["小号"],"Notes":[{"Start":0,"End":9,"Track":0,"Pitch":60,"Velocity":0.62992126},{"Start":1,"End":2,"Track":0,"Pitch":72,"Velocity":0.94488189},{"Start":3,"End":4,"Track":0,"Pitch":64,"Velocity":0.551181102}],"BarCount":5}}""");
             var project = AssetCatalog.Import(template, events);
             var asset = project.Document.Assets.Single();
             var timelineMidi = new Track(Guid.NewGuid(), "事件谱", TrackKind.Standard)

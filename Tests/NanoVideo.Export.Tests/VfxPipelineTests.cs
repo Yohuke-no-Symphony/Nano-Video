@@ -100,11 +100,8 @@ public sealed class VfxPipelineTests : IDisposable
             using var encoded = mask.Encode(SKEncodedImageFormat.Png, 100);
             File.WriteAllBytes(Path.Combine(directory.FullName, image.Path), encoded.ToArray());
         }
-        var midi = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "Assets/events.json");
-        await File.WriteAllTextAsync(Path.Combine(directory.FullName, midi.Path), """
-            {"duration":3,"bpm":120,"beatsPerBar":4,"bars":2,
-             "tracks":[{"name":"Notes","notes":[[0.125,0.3,60,90],[1,1.35,64,90]]}]}
-            """);
+        var midi = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "Assets/events.nvasset");
+        await File.WriteAllTextAsync(Path.Combine(directory.FullName, midi.Path), """{"TypeId":"NanoVideo.EventScore","Data":{"DurationSeconds":3,"TrackNames":["Notes"],"Notes":[{"Start":0.125,"End":0.3,"Track":0,"Pitch":60,"Velocity":0.708661417},{"Start":1,"End":1.35,"Track":0,"Pitch":64,"Velocity":0.708661417}],"BarCount":2}}""");
         var source = new Clip(Guid.NewGuid(), midi.Name, ClipKind.Midi, .25, 1)
         {
             SourceIn = .5, Speed = 2, SourceDuration = 3, AssetId = midi.Id

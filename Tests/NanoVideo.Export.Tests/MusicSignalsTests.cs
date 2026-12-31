@@ -127,11 +127,8 @@ public sealed class MusicSignalsTests
     public async Task EventScoreDoesNotLoseAllNotesToALegacyMidiChannelFilter()
     {
         using var input = new AudioFixture();
-        var path = Path.Combine(input.DirectoryPath, "notes.json");
-        await File.WriteAllTextAsync(path, """
-            {"duration":2,"bpm":120,"beatsPerBar":4,"bars":1,
-             "tracks":[{"name":"Pulse","notes":[[0.25,1.2,60,60]]}]}
-            """);
+        var path = Path.Combine(input.DirectoryPath, "notes.nvasset");
+        await File.WriteAllTextAsync(path, """{"TypeId":"NanoVideo.EventScore","Data":{"DurationSeconds":2,"TrackNames":["Pulse"],"Notes":[{"Start":0.25,"End":1.2,"Track":0,"Pitch":60,"Velocity":0.472440945}],"BarCount":1}}""");
         var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, path);
         var legacy = new MusicController(Guid.NewGuid(), "Event score") { AssetId = asset.Id, MidiChannel = 2 };
         var filtered = legacy with { Id = Guid.NewGuid(), Pitch = 65 };

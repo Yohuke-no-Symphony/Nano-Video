@@ -402,7 +402,8 @@ public sealed partial class AssetTreeView : UserControl
     private static bool Editable(AssetTreeRow[] rows) => rows.Length > 0 && rows.All(row => row.Editable);
 
     private static bool CanCopy(AssetTreeRow[] rows) => rows.Length > 0 &&
-        rows.SelectMany(row => row.DescendantsAndSelf()).All(item => item.Copyable);
+        rows.All(row => row.Copyable) &&
+        rows.SelectMany(row => row.DescendantsAndSelf()).All(item => item.Origin is not null || item.Copyable);
 
     private bool CanPaste(Guid destination) => Model.Find(destination) is { IsFolder: true, ReadOnly: false } &&
         clipboard.Length > 0 && clipboard.All(id => Model.Find(id) is { } source &&

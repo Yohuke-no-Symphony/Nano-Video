@@ -56,7 +56,24 @@
   <Button x:Name="TasksButton" Classes="flat" Height="28" MinWidth="48" Padding="6,2"
           ToolTip.Tip="{Binding Title}" AutomationProperties.Name="{Binding ButtonName}">
     <StackPanel Orientation="Horizontal" Spacing="6">
-      <wb:WorkbenchIcon Kind="Tasks" Width="18" Height="18" VerticalAlignment="Center" />
+      <Path Width="15" Height="15" Stretch="Uniform" IsVisible="{Binding IsCompiling}"
+            Stroke="{DynamicResource WorkbenchAccent}" StrokeThickness="2" StrokeLineCap="Round"
+            ToolTip.Tip="{DynamicResource NV.Tasks.CompileScripts}" Data="M 12,2 A 10,10 0 1 1 2,12">
+        <Path.RenderTransform>
+          <RotateTransform Angle="0" />
+        </Path.RenderTransform>
+        <Path.Styles>
+          <Style Selector="Path[IsVisible=True]">
+            <Style.Animations>
+              <Animation Duration="0:0:0.9" IterationCount="Infinite">
+                <KeyFrame Cue="0%"><Setter Property="RotateTransform.Angle" Value="0"/></KeyFrame>
+                <KeyFrame Cue="100%"><Setter Property="RotateTransform.Angle" Value="360"/></KeyFrame>
+              </Animation>
+            </Style.Animations>
+          </Style>
+        </Path.Styles>
+      </Path>
+      <wb:WorkbenchIcon IsVisible="{Binding !IsCompiling}" Kind="Tasks" Width="18" Height="18" VerticalAlignment="Center" />
       <TextBlock Text="{Binding ActiveCount}" VerticalAlignment="Center" Classes.active="{Binding HasCurrentTasks}">
         <TextBlock.Styles>
           <Style Selector="TextBlock.active">

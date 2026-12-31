@@ -23,24 +23,25 @@ internal sealed class ScriptLogSession : IDisposable
         Debug.Current.Value = this;
     }
 
-    internal ScriptLog Write(string level, string message, StackTrace stack)
+    internal ScriptLog Write(string level, string message, StackTrace stack, double? importProgress = null)
     {
         var frames = stack.GetFrames().Where(frame =>
-            frame.GetMethod()?.Module.Assembly.GetName().Name is "NanoVideo.Project" or "NanoVideo.Node").ToArray();
+            frame.GetMethod()?.Module.Assembly.GetName().Name is { } name &&
+            (name is "NanoVideo.Project" or "NanoVideo.Node" || build?.Assemblies.ContainsValue(name) == true)).ToArray();
         var first = frames.FirstOrDefault(frame => frame.GetFileLineNumber() > 0);
-        var path = first?.GetFileName();
+        var path = SourcePath(first);
         var script = build?.Files.FirstOrDefault(pair => pair.Value.Path == path);
         var line = Line(first);
         var trace = string.Join("\n", frames.Select(frame =>
         {
             var method = frame.GetMethod()!;
-            return $"{method.DeclaringType?.FullName}.{method.Name} ({frame.GetFileName()}:{Line(frame)})";
+            return $"{method.DeclaringType?.FullName}.{method.Name} ({SourcePath(frame)}:{Line(frame)})";
         }));
         var log = new ScriptLog(level, message, path, line, first?.GetFileColumnNumber() ?? 0, trace,
             script is { Value: not null } match ? match.Key : request.ScriptId, FrameIndex: request.Frame.FrameIndex,
             TimelineId: request.Editor?.TimelineId, ComponentId: request.Component?.InstanceId, ObjectId: request.Component?.ObjectId)
         {
-            Compilation = build?.Key, WorkerProcessId = Environment.ProcessId
+            Compilation = build?.Key, WorkerProcessId = Environment.ProcessId, ImportProgress = importProgress
         };
         lock (gate)
         {
@@ -52,9 +53,15 @@ internal sealed class ScriptLogSession : IDisposable
         }
         return log;
 
+        static string? SourcePath(StackFrame? frame)
+        {
+            var file = frame?.GetFileName()?.Replace('\\', '/');
+            return file?.StartsWith("./", StringComparison.Ordinal) == true ? file[2..] : file;
+        }
+
         int Line(StackFrame? frame)
         {
-            var offset = build?.Files.Values.FirstOrDefault(entry => entry.Path == frame?.GetFileName())?.PrefixLines ?? prefix;
+            var offset = build?.Files.Values.FirstOrDefault(entry => entry.Path == SourcePath(frame))?.PrefixLines ?? prefix;
             return Math.Max(0, (frame?.GetFileLineNumber() ?? 0) - offset);
         }
     }

@@ -62,7 +62,7 @@ internal sealed partial class StudioController
         "VectorAxis" + (layout == NumericLayout.Size ? NumericLayout.XY : layout).Axes[axis].ToUpperInvariant();
 
     private Grid SequenceChannels(UiLabel title, PropertyValue value, Action<PropertyValue> set, string property,
-        Action<PropertyValue>? key = null, Panel? panel = null, Func<PropertyValue>? sample = null, NumericLayout? layout = null)
+        Action<PropertyValue>? key = null, Panel? panel = null, Func<PropertyValue>? sample = null, NumericLayout? layout = null, bool asset = false)
     {
         layout ??= NumericLayout.For(value.Count);
         var axes = Enumerable.Range(0, layout.Count).Select(i => UiLanguage.Get(AxisName(layout, i))).ToArray();
@@ -100,7 +100,15 @@ internal sealed partial class StudioController
         {
             var axis = i;
             var label = vector.Labels[i];
-            BindSequenceDrag(label, number => set(Current().WithComponent(axis, number)));
+            if (asset)
+            {
+                // A project edit must commit once. Timeline preview drags cannot own asset writes.
+                label.Completed = number => set(Current().WithComponent(axis, number));
+            }
+            else
+            {
+                BindSequenceDrag(label, number => set(Current().WithComponent(axis, number)));
+            }
             if (property == "SequenceFocus")
             {
                 label.Minimum = 0;

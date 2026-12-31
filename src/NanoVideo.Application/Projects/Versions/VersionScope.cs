@@ -45,8 +45,14 @@ internal static class VersionScope
         var components = sequences.SelectMany(ProjectReferences.Components)
             .Concat(graphs.SelectMany(graph => graph.Definition?.Components ?? []))
             .Where(component => component.Enabled).Select(component => component.ScriptId).ToHashSet();
+        // Resolve ownership before analyzing calls so editor helpers cannot add data to a render snapshot.
+        var assemblyInputs = document.Resources.Where(ScriptAssemblyPlan.IsInput).ToArray();
+        var groups = ScriptAssemblyPlan.Create(document.Scripts, assemblyInputs, runtimeOnly: true);
+        var runtimeScripts = groups.SelectMany(group => group.Scripts).Select(script => script.Id).ToHashSet();
+        var runtimeInputs = groups.SelectMany(group => group.DefinitionIds.Concat(group.Libraries.Select(r => r.Id))).ToHashSet();
+        var excluded = assemblyInputs.Where(r => !runtimeInputs.Contains(r.Id)).Select(r => r.Id).ToHashSet();
         var usage = roots.Length > 0 || components.Count > 0
-            ? VersionDrawResources.Collect(document, roots, components, token) : new ScriptAssetUsage();
+            ? VersionDrawResources.Collect(document, roots, components, token, runtimeScripts) : new ScriptAssetUsage();
         var fromScripts = usage.Resolve(document, strict: true);
         if (usage.UsesDirectory)
         {
@@ -67,7 +73,7 @@ internal static class VersionScope
         var pending = new Queue<Guid>();
         void Include(Guid? id)
         {
-            if (id is { } value && value != Guid.Empty && !local.Contains(value) && required.Add(value))
+            if (id is { } value && value != Guid.Empty && !local.Contains(value) && !excluded.Contains(value) && required.Add(value))
             {
                 pending.Enqueue(value);
             }
@@ -102,17 +108,23 @@ internal static class VersionScope
         {
             Include(id);
         }
-        // All runtime C# files share one compilation. Helper classes may be absent from node and component reference tables.
-        foreach (var script in document.Scripts.Where(script => !script.IsEditorOnly && script.Kind != "Shader"))
+        // Unreferenced helpers may still be called by a script. Keep the exact assembly inputs for these sources.
+        foreach (var id in runtimeScripts.Concat(runtimeInputs))
         {
-            Include(script.Id);
+            Include(id);
         }
         var assets = document.Assets.Select(asset => asset.Id).ToHashSet();
+        var mainOutputs = document.Assets.Where(item => item.Origin?.Main == true)
+            .ToLookup(item => item.Origin!.ParentId);
         var resources = document.Resources.ToDictionary(resource => resource.Id);
         var scripts = document.Scripts.ToDictionary(script => script.Id);
         var shaderGraphs = document.Graphs.Where(graph => graph.Kind == GraphKind.Shader).ToDictionary(graph => graph.Id);
         while (pending.TryDequeue(out var id))
         {
+            foreach (var output in mainOutputs[id])
+            {
+                Include(output.Id);
+            }
             if (assets.Contains(id) || definitions.Contains(id) || timelines.Any(t => t.Id == id))
             {
                 continue;
@@ -180,7 +192,7 @@ internal static class VersionScope
             if (scripts.TryGetValue(id, out var runtime) && runtime.Kind != "Shader")
             {
                 // Editor templates on runtime classes belong to the editable project, never to a render snapshot.
-                if (runtime.IsEditorOnly)
+                if (!runtimeScripts.Contains(runtime.Id))
                 {
                     throw Missing(runtime.Path!);
                 }

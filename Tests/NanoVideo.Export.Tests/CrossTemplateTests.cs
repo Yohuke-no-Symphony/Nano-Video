@@ -18,11 +18,8 @@ public sealed class CrossTemplateTests
     public async Task CollectedRingAndLanesRenderAfterMovingWithoutSourcesOrCache()
     {
         using var fixture = new AudioFixture(.5);
-        var events = Path.Combine(fixture.DirectoryPath, "单次触发.json");
-        await File.WriteAllTextAsync(events, """
-            {"duration":0.5,"bpm":120,"beatsPerBar":4,"bars":1,
-             "tracks":[{"name":"校准","notes":[[0,0.375,60,100]]}]}
-            """);
+        var events = Path.Combine(fixture.DirectoryPath, "单次触发.nvasset");
+        await File.WriteAllTextAsync(events, """{"TypeId":"NanoVideo.EventScore","Data":{"DurationSeconds":0.5,"TrackNames":["校准"],"Notes":[{"Start":0,"End":0.375,"Track":0,"Pitch":60,"Velocity":0.787401575}],"BarCount":1}}""");
         var file = ProjectCreationService.Create(fixture.DirectoryPath, new("混合", 480, 270, new(24)));
         file = AssetCatalog.Import(AssetCatalog.Import(file, fixture.Path), events);
         var library = new LibraryCatalog(fixture.DirectoryPath);

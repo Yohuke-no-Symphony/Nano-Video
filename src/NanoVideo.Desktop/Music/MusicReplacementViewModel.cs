@@ -183,8 +183,8 @@ internal sealed partial class MusicReplacementViewModel : ObservableObject, IDis
         }
         try
         {
-            var path = AssetCatalog.Resolve(file, asset);
-            return await new BeatAnalysisStore(file.DirectoryPath).AnalyzeAsync(path, token);
+            var path = AssetCatalog.ResolvePlayback(file, asset);
+            return await new BeatAnalysisStore(file.DirectoryPath, asset.ImportSettings).AnalyzeAsync(path, token);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException)
         {

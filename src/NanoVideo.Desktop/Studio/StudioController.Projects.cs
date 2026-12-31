@@ -56,7 +56,12 @@ internal sealed partial class StudioController
         {
             SequenceEditor.SaveAudioViewsAs(host.DirectoryPath, file.Path);
         }
-        Attach(file);
+        var version = ScriptProjects.ScriptVersion.RequiresCompilation(file.Document)
+            ? await Operations.RunAsync("Tasks.CompileScripts", context => Task.Run(() =>
+                ScriptProjects.ScriptVersion.Compile(file.Document.Scripts, context.CancellationToken, file.Document.Resources,
+                    file.Document.Graphs, file.DirectoryPath), context.CancellationToken), canCancel: true)
+            : null;
+        Attach(file, version);
         return await host.CompleteOpenAsync(this, interactive);
     }
 

@@ -27,7 +27,7 @@ public sealed class AudioMix : IDisposable
     /// <summary>Decode only audible clips. Clips from the same source share random-access PCM.</summary>
     public static async Task<AudioMix> LoadAsync(ProjectDocument document, Func<ProjectAsset, string> resolve,
         CancellationToken token = default, AudioSourceCache? cache = null,
-        IReadOnlyDictionary<Guid, MediaInfo>? metadata = null)
+        IReadOnlyDictionary<Guid, MediaInfo>? metadata = null, IReadOnlyDictionary<Guid, AudioSource>? tracks = null)
     {
         token.ThrowIfCancellationRequested();
         var assets = document.Assets.ToDictionary(asset => asset.Id);
@@ -58,20 +58,23 @@ public sealed class AudioMix : IDisposable
                         if (asset.Kind == AssetKind.Video)
                         {
                             var info = metadata?.GetValueOrDefault(id) ?? await MediaProbe.ReadAsync(path, token).ConfigureAwait(false);
-                            if (!info.HasAudio)
+                            if (!info.HasAudio || asset.ImportSettings?.VideoAudio == false)
                             {
                                 silent.Add(id);
                                 continue;
                             }
                             offset = info.AudioOffsetSeconds;
                         }
-                        var pcm = cache == null
-                            ? await AudioSource.LoadPcmAsync(path, true, token).ConfigureAwait(false)
-                            : await cache.LoadPcmAsync(path, true, token).ConfigureAwait(false);
+                        var pcm = cache is null
+                            ? await AudioSource.LoadPcmAsync(path, true, token, asset.ImportSettings).ConfigureAwait(false)
+                            : tracks?.GetValueOrDefault(id)?.ContentHash is { } hash
+                                ? await cache.LoadStereoAsync(path, hash, token, asset.ImportSettings).ConfigureAwait(false)
+                                : await cache.LoadPcmAsync(path, true, token, asset.ImportSettings).ConfigureAwait(false);
                         source = (pcm, path, offset);
                         sources.Add(id, source);
                     }
-                    voices.Add(new(clip, hierarchy, source.Pcm, asset.Kind == AssetKind.Audio ? source.Path : null, source.Offset));
+                    voices.Add(new(clip, hierarchy, source.Pcm, asset.Kind == AssetKind.Audio &&
+                        asset.ImportSettings?.ProcessesAudio != true ? source.Path : null, source.Offset));
                 }
             }
             return voices.Count == 0 ? Silent : new([.. voices], [.. sources.Values.Select(s => s.Pcm)]);
@@ -84,6 +87,15 @@ public sealed class AudioMix : IDisposable
             }
             throw;
         }
+    }
+
+    public static async Task<AudioMix> AuditionAsync(string directory, ProjectAsset asset, string path,
+        double duration, double offset, CancellationToken token)
+    {
+        var cache = new AudioSourceCache(Path.Combine(directory, "caches", "audio"));
+        var pcm = await cache.LoadPcmAsync(path, true, token, asset.ImportSettings).ConfigureAwait(false);
+        var clip = new Clip(Guid.NewGuid(), asset.Name, ClipKind.Audio, 0, duration) { AssetId = asset.Id };
+        return new([new MixVoice(clip, [], pcm, null, offset)], [pcm]);
     }
 
     /// <summary>Allow stream copying only for one complete, unedited source track.</summary>

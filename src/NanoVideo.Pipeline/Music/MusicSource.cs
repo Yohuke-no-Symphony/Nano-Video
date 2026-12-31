@@ -17,16 +17,14 @@ internal sealed class MusicSource(double duration)
     {
         if (asset.Kind == AssetKind.Midi)
         {
-            var json = Path.GetExtension(path).Equals(".json", StringComparison.OrdinalIgnoreCase);
-            var midi = json ? null : await MidiSource.LoadAsync(path, token: token).ConfigureAwait(false);
-            var score = midi == null ? await EventScore.LoadAsync(path, token).ConfigureAwait(false) : EventScore.FromMidi(midi);
+            var score = await MediaImporter.OpenScoreAsync(directory, asset, path, token).ConfigureAwait(false);
             var beats = bindings.Any(binding => binding.Controller.BeatsFor(asset.Id) is null &&
                 binding.Requests.Any(r => r.Output is MusicOutput.Beat or MusicOutput.BeatPhase or MusicOutput.Pulse));
             return new(score.DurationSeconds)
             {
                 Score = score,
-                Channels = midi?.NoteChannels,
-                MidiBeats = beats ? MidiGrid(score, midi) : null
+                Channels = score.Channels.Length == 0 ? null : score.Channels,
+                MidiBeats = beats ? MidiGrid(score) : null
             };
         }
 
@@ -34,11 +32,11 @@ internal sealed class MusicSource(double duration)
         var info = asset.Kind == AssetKind.Video || audio.Length == 0
             ? await MediaProbe.ReadAsync(path, token).ConfigureAwait(false) : null;
         var offset = info?.AudioOffsetSeconds ?? 0;
-        if (audio.Length == 0 || info is { HasAudio: false })
+        if (audio.Length == 0 || info is { HasAudio: false } || asset.Kind == AssetKind.Video && asset.ImportSettings?.VideoAudio == false)
         {
             return new(info!.DurationSeconds) { Offset = offset };
         }
-        using var pcm = await new TimelineAnalysisStore(directory).OpenAsync(path, token).ConfigureAwait(false);
+        using var pcm = await new TimelineAnalysisStore(directory, asset.ImportSettings).OpenAsync(path, token).ConfigureAwait(false);
         var features = await MusicAudio.ReadAsync(pcm, asset.Id, offset, audio, token).ConfigureAwait(false);
         return new(info?.DurationSeconds ?? pcm.SampleCount / (double)AudioMix.SAMPLE_RATE)
         {
@@ -47,22 +45,12 @@ internal sealed class MusicSource(double duration)
         };
     }
 
-    internal static BeatMap MidiGrid(EventScore score, MidiSource? midi)
+    internal static BeatMap MidiGrid(EventScore score)
     {
         if (score.Bars.Length == 0 || score.PositionAt(0) is not { } first)
         {
             return BeatMap.Empty;
         }
-        if (midi != null)
-        {
-            return new(first.Bpm, [.. midi.BeatTimes]);
-        }
-        var step = 60 / first.Bpm;
-        var start = score.Bars[0];
-        if (start < 0)
-        {
-            start += Math.Ceiling(-start / step) * step;
-        }
-        return BeatMap.Manual(first.Bpm, Math.Max(0, start), score.DurationSeconds);
+        return new(first.Bpm, [.. score.BeatTimes]);
     }
 }

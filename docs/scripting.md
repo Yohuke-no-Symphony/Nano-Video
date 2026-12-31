@@ -4,7 +4,7 @@ English · [简体中文](scripting.zh-CN.md)
 
 For script creation, graph integration and Rider editing see the [workbench and IDE tutorial](script-projects.md). This page covers ports, per-frame data, drawing and workers. See the [asset database API](asset-database.md) for asset queries, reads, navigation and file edits.
 
-`NanoVideo.Scripting` compiles C# with Roslyn. Desktop packages include the worker, compiler and runtime dependencies. Compilation references runtime assemblies, `NanoVideo.Core`, `NanoVideo.Builtins` and `NanoVideo.Scripting`. Running scripts requires no SDK lookup, `dotnet` invocation or package download.
+For project sources, `NanoVideo.Scripting --compile-worker` performs Roslyn analysis and builds a host-generated MSBuild target with the .NET 10 SDK. Development builds use the selected local SDK. Packages include a private SDK for offline compilation. The target references the runtime, `NanoVideo.Core`, `NanoVideo.Builtins`, `NanoVideo.Scripting` and the declared assembly dependencies. It skips package restore, project-supplied MSBuild files and automatic response files. The editor creates Roslyn semantic models on demand. Legacy single-node snippets still use the direct Roslyn API.
 
 ## Invocation
 
@@ -20,7 +20,11 @@ var result = await worker.ExecuteAsync(
 
 This method-body invocation returns `Value = 1.75`. Code is a C# method body. `frame` supplies project frame number and time. `energy` is a finite caller-supplied value defaulting to zero. Return a finite number, a `DrawCommand` or a sequence of commands. Drawing uses project canvas coordinates and straight ARGB colors.
 
-For a full project, check all scripts with `ProjectScripts.Compile(document.Scripts, cancellationToken)` and verify `Success` before registering the result with `worker.SetProject(build)`. Select nodes with named argument `scriptId: asset.Id` in `ExecuteAsync`. Recompile and update the worker's project version after any file change. The workbench generates assemblies and debug symbols. Only authorized workers load and execute user code.
+For a full project, check all scripts with `ProjectScripts.CompileProject(document.Scripts, document.Resources, readLibrary, runtimeOnly: true, token: cancellationToken)` and verify `Success` before registering the result with `worker.SetProject(build)`. Select nodes with named argument `scriptId: asset.Id` in `ExecuteAsync`. Recompile and update the worker's project version after any file change. The workbench generates assemblies and debug symbols. Only authorized workers load and execute user code.
+
+The `readLibrary` callback reads a declared managed DLL from the same validated asset snapshot as the sources. Supply `null` when no assembly declares binary references. For editor registrations set `runtimeOnly` to `false`. The local per-assembly cache holds the DLL, portable PDB, diagnostics and registration metadata. A valid hit skips parsing and compilation. Input changes invalidate downstream consumers, while unrelated assemblies can build concurrently. The execution worker loads a version's images together into a collectible context after authorization. A worker process is not a security sandbox.
+
+`DebugSymbolsFor(scriptId)` locates the owning assembly's PDB. Trusted preview keeps the last successful source set, assembly definitions and checksummed managed libraries in the user cache. Render snapshots contain only runtime assemblies' inputs. A clean build starts additional processes. A warm build reuses matching DLLs without launching MSBuild.
 
 ## Component preparation and disposal
 

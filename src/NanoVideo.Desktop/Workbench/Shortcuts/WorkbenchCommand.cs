@@ -25,7 +25,7 @@ internal sealed record WorkbenchCommand(string Group, string Id, ICommand Comman
         "VariantCreate" => "NewTimeline",
         "VariantReview" => "Refresh",
         "Open" => "FolderOpen",
-        "RegenerateIde" => "Refresh",
+        "RegenerateIde" or "Asset.ReimportAll" => "Refresh",
         "ImportScript" or "AssetPackageImport" => "Import",
         "ExportScript" or "AssetPackageExport" => "Export",
         "DuplicateTimeline" => "Copy",

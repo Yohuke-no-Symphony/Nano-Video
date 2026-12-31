@@ -9,7 +9,12 @@ namespace NanoVideo.Desktop.Assets;
 
 public sealed partial class AssetTreeView
 {
+    internal Action<ItemsControl, AssetTreeRow?>? AppendScriptMenus { get; set; }
+    internal Func<IEnumerable<MenuItem>>? ScriptCreationItems { get; set; }
+    internal Func<IEnumerable<MenuItem>>? DataCreationItems { get; set; }
+
     internal event Action<Guid[]>? ExportAssetPackageRequested;
+    internal event Action<Guid[]>? ReimportRequested;
 
     internal Guid[] PackageSelection() => Rows().Where(row => !row.ReadOnly).Select(row => row.Id).ToArray();
 
@@ -23,7 +28,7 @@ public sealed partial class AssetTreeView
         return parent;
     }
 
-    private void RefreshMenus()
+    internal void RefreshMenus()
     {
         var create = new MenuFlyout();
         foreach (var item in CreationItems())
@@ -90,8 +95,14 @@ public sealed partial class AssetTreeView
         [
             Script("Code", "CodeItem", "ScriptNode"), Script("Draw", "DrawItem", "Draw"),
             Script("Component", "ComponentNew", "Component"), Script("EditorTool", "EditorToolNew", "EditorTool"),
-            Script("Plain", "ProjectPlain", "PlainClass")
+            Script("Plain", "ProjectPlain", "PlainClass"),
+            Resource("NewAssembly", "AssemblyDefinition", "PackageVariantClosed"),
+            Resource("NewAssemblyRef", "AssemblyReference", "Link")
         ], asset: true);
+        foreach (var item in (ScriptCreationItems?.Invoke() ?? []).Concat(DataCreationItems?.Invoke() ?? []))
+        {
+            yield return item;
+        }
     }
 
     private void OnReferences(object? sender, RoutedEventArgs e)
@@ -281,6 +292,10 @@ public sealed partial class AssetTreeView
             }
         }
 
+        if (rows.Length > 0 && rows.All(item => !item.Missing && (item.Asset is not null || item.Resource is not null)))
+        {
+            ActionItem("Refresh", "Asset.Reimport", () => ReimportRequested?.Invoke(rows.Select(item => item.Id).ToArray()));
+        }
         if (rows.Length > 1 && rows.All(item => item.Asset is not null && !item.Missing))
         {
             ActionItem("Timeline", "ProjectPlace", () => PlaceRequested?.Invoke(rows));
@@ -356,6 +371,7 @@ public sealed partial class AssetTreeView
             ActionItem("Trash", "ProjectDelete",
                 () => _ = RemoveAsync(rows), block is null, block);
         }
+        AppendScriptMenus?.Invoke(menu, row);
         return menu;
 
         void References(string key, List<AssetTreeRow> items)

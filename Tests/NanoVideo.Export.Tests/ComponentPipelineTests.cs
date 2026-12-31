@@ -82,10 +82,8 @@ public sealed class ComponentPipelineTests
         var folder = Directory.CreateTempSubdirectory("nv-beat-display-");
         try
         {
-            var path = Path.Combine(folder.FullName, "clock.json");
-            File.WriteAllText(path, """
-                {"duration":4,"bpm":120,"beatsPerBar":4,"bars":2,"offset":0,"tracks":[{"name":"Clock","notes":[]}]}
-                """);
+            var path = Path.Combine(folder.FullName, "clock.nvasset");
+            File.WriteAllText(path, """{"TypeId":"NanoVideo.EventScore","Data":{"DurationSeconds":4,"TrackNames":["Clock"],"Notes":[],"BarCount":2}}""");
             var score = FixtureMedia.Import(folder.FullName, path);
             var clip = new Clip(Guid.NewGuid(), "Clock", ClipKind.Midi, 0, 2) { AssetId = score.Id };
             var track = new Track(Guid.NewGuid(), "Clock", TrackKind.Standard) { Clips = [clip] };

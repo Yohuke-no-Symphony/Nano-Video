@@ -4,7 +4,7 @@
 
 要新建脚本、接入节点图或在 Rider 中编辑，先看[工作台与 IDE 脚本教程](script-projects.zh-CN.md)。本页介绍脚本端口、逐帧数据、绘图和工作进程。查询和读取工程资源、请求定位或提交文件修改，见[资源数据库 API](asset-database.zh-CN.md)。
 
-`NanoVideo.Scripting` 使用 Roslyn 编译 C# 脚本。桌面程序随包提供工作进程、编译器和运行时依赖。编译引用来自运行时程序集、`NanoVideo.Core`、`NanoVideo.Builtins` 和 `NanoVideo.Scripting`。运行脚本无需查找 SDK、调用 `dotnet` 或下载软件包。
+工程脚本由 `NanoVideo.Scripting --compile-worker` 进行 Roslyn 分析，再用 .NET 10 SDK 构建宿主生成的 MSBuild 目标。开发构建使用本机选定的 SDK，发布包提供独立的 SDK 供离线编译。编译引用来自运行时程序集、`NanoVideo.Core`、`NanoVideo.Builtins`、`NanoVideo.Scripting` 及显式声明的依赖。编译时跳过包还原、工程目录提供的 MSBuild 文件和自动响应文件。内置编辑器按需创建 Roslyn 语义模型，旧版单节点代码片段继续直接使用 Roslyn API。
 
 ## 调用
 
@@ -20,7 +20,11 @@ var result = await worker.ExecuteAsync(
 
 上述方法体调用返回 `Value = 1.75`。代码是 C# 方法体，`frame` 提供工程帧号与时间，`energy` 是调用方提供的有限数值，省略时为零。返回值可以是有限数值、单个 `DrawCommand` 或其序列。绘图使用工程画布坐标和非预乘 ARGB 颜色。
 
-使用完整工程时，先通过 `ProjectScripts.Compile(document.Scripts, cancellationToken)` 检查整个工程，确认 `Success` 后使用 `worker.SetProject(build)` 注册编译结果。调用 `ExecuteAsync` 时用命名参数 `scriptId: asset.Id` 选择节点。任一文件改变后，重新编译并更新工作进程的工程版本。工作台生成程序集与调试符号，只有获授权的工作进程加载并执行用户代码。
+使用完整工程时，先通过 `ProjectScripts.CompileProject(document.Scripts, document.Resources, readLibrary, runtimeOnly: true, token: cancellationToken)` 检查整个工程，确认 `Success` 后使用 `worker.SetProject(build)` 注册编译结果。调用 `ExecuteAsync` 时用命名参数 `scriptId: asset.Id` 选择节点。任一文件改变后，重新编译并更新工作进程的工程版本。工作台生成程序集与调试符号，只有获授权的工作进程加载并执行用户代码。
+
+`readLibrary` 回调从与源码一致且已校验的资产快照读取显式引用的托管 DLL，没有二进制依赖时可传 `null`。要获取编辑器注册项，请把 `runtimeOnly` 设为 `false`。本机缓存按程序集保存 DLL、Portable PDB、诊断与注册信息。缓存校验通过即可跳过解析和编译。输入变动会使依赖它的程序集失效，彼此独立的程序集可并行构建。授权后，执行进程将同一版本的程序集载入可卸载的上下文。进程隔离不提供安全沙箱。
+
+`DebugSymbolsFor(scriptId)` 可定位脚本所属程序集的 PDB。获信任的预览会在用户缓存中保留上次成功的源码、程序集定义和带校验值的托管库。渲染快照只包含运行时程序集需要的编译输入。首次构建需要启动额外进程。缓存命中时直接复用对应的 DLL，无需启动 MSBuild。
 
 ## 组件的准备和释放
 

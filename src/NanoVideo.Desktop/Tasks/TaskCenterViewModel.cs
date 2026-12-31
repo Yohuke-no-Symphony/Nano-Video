@@ -18,6 +18,11 @@ internal sealed class TaskCenterViewModel : ObservableObject, IDisposable
     {
         this.service = service;
         this.scope = scope;
+        BackgroundCommand = new RelayCommand(() =>
+        {
+            background = RefreshTask?.Id;
+            Refresh();
+        });
         ClearHistoryCommand = new RelayCommand(service.ClearHistory, () => HasHistory);
         service.Changed += OnChanged;
         UiLanguage.Changed += RefreshLanguage;
@@ -36,6 +41,11 @@ internal sealed class TaskCenterViewModel : ObservableObject, IDisposable
     public bool HasCurrentTasks => ActiveCount > 0;
     public bool HasHistory => RecentTasks.Count > 0;
     public bool IsEmpty => !HasCurrentTasks && !HasHistory;
+    private Guid? background;
+    public IRelayCommand BackgroundCommand { get; }
+    public TaskRowViewModel? RefreshTask { get; private set; }
+    public bool CanBackground { get; private set; }
+    public bool IsCompiling { get; private set; }
     public IRelayCommand ClearHistoryCommand { get; }
     public bool IsEditingRestricted { get; private set; }
     public event Action<bool>? EditingRestrictionChanged;
@@ -90,6 +100,20 @@ internal sealed class TaskCenterViewModel : ObservableObject, IDisposable
         }
         Synchronize(CurrentTasks, snapshots.Where(item => !item.IsFinished));
         Synchronize(RecentTasks, snapshots.Where(item => item.IsFinished));
+        var local = snapshots.Where(item => !item.IsFinished && item.ScopeId == scope && scope.HasValue).ToArray();
+        var compiling = local.Any(item => item.Name == "Tasks.CompileScripts" || item.Progress.Stage == "Tasks.CompileScripts");
+        var refresh = local.FirstOrDefault(item => item.Name is "Tasks.RefreshAssets" or "Tasks.ImportMedia") ??
+            local.FirstOrDefault(item => item.Name == "Tasks.PrepareAssets" && item.Id != background);
+        var next = CurrentTasks.FirstOrDefault(row => row.Id == refresh?.Id);
+        if (RefreshTask != next || IsCompiling != compiling)
+        {
+            RefreshTask = next;
+            IsCompiling = compiling;
+            CanBackground = refresh?.Name == "Tasks.PrepareAssets";
+            OnPropertyChanged(nameof(RefreshTask));
+            OnPropertyChanged(nameof(IsCompiling));
+            OnPropertyChanged(nameof(CanBackground));
+        }
         if (count == ActiveCount && history == HasHistory)
         {
             return;

@@ -129,6 +129,17 @@ internal sealed class WorkspaceSync
     internal void AddProject(string text) =>
         Add(Path.GetFileName(project), Encoding.UTF8.GetBytes(text), WorkspaceFile.Read(project));
 
+    internal void AddProject(string name, string text)
+    {
+        var path = Path.Combine(folder, name);
+        var previous = WorkspaceFile.Read(path);
+        if (regenerate && previous is not null && path != project)
+        {
+            File.Copy(path, path + $".{DateTime.UtcNow:yyyyMMddHHmmssfffffff}.bak");
+        }
+        Add(name, Encoding.UTF8.GetBytes(text), previous);
+    }
+
     private void Add(string name, byte[] data, byte[]? current, string? sourceHash = null)
     {
         var hash = WorkspaceFile.Hash(data);

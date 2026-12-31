@@ -188,6 +188,13 @@
               <Border Classes.previewBadge="{Binding #Thumbnail.Source, Converter={x:Static ObjectConverters.IsNotNull}}">
                 <wb:WorkbenchIcon Classes="asset" Kind="{Binding Icon}" VerticalAlignment="Stretch" />
               </Border>
+              <Button Classes="flat" Width="18" Height="18" Padding="1" HorizontalAlignment="Left" VerticalAlignment="Top"
+                      IsVisible="{Binding HasOutputs}" Click="OnExpand" AutomationProperties.Name="{DynamicResource NV.ExpandFolder}">
+                <Panel>
+                  <wb:WorkbenchIcon Kind="ChevronRight" IsVisible="{Binding !Expanded}" />
+                  <wb:WorkbenchIcon Kind="ChevronDown" IsVisible="{Binding Expanded}" />
+                </Panel>
+              </Button>
               <Border HorizontalAlignment="Right" VerticalAlignment="Top" Background="#ED1B1D20" CornerRadius="3"
                       IsVisible="{Binding HasWarning}" ToolTip.Tip="{Binding Warning}">
                 <wb:WorkbenchIcon Kind="Warning" Width="14" Height="14" Margin="1" Foreground="#F7AF83"

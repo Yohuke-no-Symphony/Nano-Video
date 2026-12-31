@@ -19,6 +19,10 @@ The local MCP integration also adapts [AegiNext commit 01b3036395951fcc8dbc6d0ef
 - Pipes, service settings and client credentials derive from `AegiNext/src/AegiNext.Mcp.Protocol/` and `AegiNext/src/AegiNext.Mcp/`. Additions include window and project session routing, tool capability discovery, revision checks and request receipts.
 - The desktop connection adapts `AegiNext/src/AegiNext.Desktop/Automation/McpDesktopAutomation.cs`. Client configuration, installation detection and Skill installation adapt `AegiNext/src/AegiNext.Desktop/Settings/Mcp/McpHarness*.cs`. Related tests adapt `AegiNext/Tests/AegiNext.Desktop.Tests/Settings/McpHarness*Tests.cs`. NanoVideo has its own configuration directory, credentials, service name and English Skill.
 
+## Bundled script SDK
+
+The private [Microsoft .NET SDK](https://dotnet.microsoft.com/download/dotnet/10.0) includes its original `LICENSE.txt` and `ThirdPartyNotices.txt` in `dotnet/` under macOS bundle resources or the Windows installation directory. See [the SDK lock](scripts/build/compiler-sdk.json) for versions and archive checksums.
+
 ## Runtime dependencies
 
 - [Model Context Protocol C# SDK](https://github.com/modelcontextprotocol/csharp-sdk) 2.4.0, © Model Context Protocol a Series of LF Projects, LLC., Apache-2.0.

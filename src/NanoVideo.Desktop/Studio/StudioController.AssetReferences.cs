@@ -92,7 +92,7 @@ internal sealed partial class StudioController
 
     private string? CheckCandidate(AssetReferenceField field, AssetTreeRow row, bool inspectContents)
     {
-        if (assets.Model.Find(row.Id) != row || row.ReadOnly && row.PresetId is null)
+        if (assets.Model.Find(row.Id) != row || row.ReadOnly && row.PresetId is null && row.Origin is null)
         {
             return UiLanguage.Get("InspectorReferenceGone");
         }
@@ -115,7 +115,7 @@ internal sealed partial class StudioController
             ProjectAssetType.Resource => "File",
             _ => item.Type.ToString()
         };
-        if (!field.AcceptedTypes.Contains(type))
+        if (!field.AcceptedTypes.Contains(type) && (item.DataType is null || !field.AcceptedTypes.Contains(item.DataType)))
         {
             return WrongAsset(field.AcceptedTypes).Message;
         }

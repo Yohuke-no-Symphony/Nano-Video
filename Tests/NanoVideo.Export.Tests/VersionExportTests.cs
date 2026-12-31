@@ -6,6 +6,7 @@ using NanoVideo.Desktop.Playback;
 using NanoVideo.Media;
 using NanoVideo.Media.Tests;
 using NanoVideo.Pipeline;
+using NanoVideo.Scripting;
 using SkiaSharp;
 
 namespace NanoVideo.Export.Tests;
@@ -13,6 +14,39 @@ namespace NanoVideo.Export.Tests;
 public sealed class VersionExportTests : IDisposable
 {
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("nanovideo-version-export-");
+
+    [Fact]
+    public async Task FrozenRuntimeContainsOnlyUsedAssemblyDefinitionsReferencesAndBinaryInputs()
+    {
+        var runtime = new ProjectResource(Guid.NewGuid(), "Assets/Library/Shared.asmdef",
+            """{"name":"Shared","precompiledReferences":["Runtime.dll"]}""");
+        var alias = new ProjectResource(Guid.NewGuid(), "Assets/Runtime/Shared.asmref", $$"""{"reference":"GUID:{{runtime.Id:N}}"}""");
+        var binary = new ProjectResource(Guid.NewGuid(), "Assets/Runtime.dll");
+        var editor = new ProjectResource(Guid.NewGuid(), "Assets/Tools/Tools.asmdef",
+            """{"name":"Tools","includePlatforms":["Editor"],"precompiledReferences":["Tools.dll"]}""");
+        var helper = new ScriptAsset(Guid.NewGuid(), "Code", "Helper", "public class Helper {}", [])
+        {
+            Path = "Assets/Runtime/Helper.cs"
+        };
+        var tool = new ScriptAsset(Guid.NewGuid(), "Code", "Tool", "editor compile error", [])
+        {
+            Path = "Assets/Tools/Tool.cs"
+        };
+        var source = ProjectDocument.CreateDefault("Show") with
+        {
+            Scripts = [helper, tool],
+            Resources = [runtime, alias, binary, editor, new(Guid.NewGuid(), "Assets/Tools.dll"),
+                new(Guid.NewGuid(), "Assets/Unused.dll")]
+        };
+        var clip = new Clip(Guid.NewGuid(), "Card", ClipKind.Shape, 0, 1) { Shape = new() };
+        var file = Project(source, clip);
+        Directory.CreateDirectory(Path.Combine(root.FullName, "Assets"));
+        File.Copy(typeof(VersionExportTests).Assembly.Location, Path.Combine(root.FullName, binary.Path));
+        using var frozen = await VersionExport.FreezeAsync(file, true);
+        Assert.Equal(helper.Id, Assert.Single(frozen.File.Document.Scripts).Id);
+        Assert.Equal([runtime.Id, alias.Id, binary.Id], frozen.File.Document.Resources.Select(resource => resource.Id));
+        Assert.True(File.Exists(Path.Combine(frozen.File.DirectoryPath, binary.Path)));
+    }
 
     [Fact]
     public async Task ObsoleteAudioMarkerCannotBlockSilentExportButALiveBindingStillRequiresItsAsset()
@@ -62,6 +96,55 @@ public sealed class VersionExportTests : IDisposable
         var error = await Assert.ThrowsAsync<InvalidDataException>(() => VideoExport.RunAsync(bound, blocked, default));
         Assert.Contains(asset.Path, error.Message);
         Assert.False(File.Exists(blocked));
+    }
+
+    [Fact]
+    public async Task CurrentExportReimportsProcessedPixelsWhileHistoricalExportUsesItsFrozenMainOutput()
+    {
+        var source = new ProjectAsset(Guid.NewGuid(), AssetKind.Image, "Assets/Poster.png");
+        var path = Path.Combine(root.FullName, source.Path);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        WriteImage(path, SKColors.White);
+        var script = new ScriptAsset(Guid.NewGuid(), "Code", "Poster", Code(SKColors.Red), [])
+        {
+            Path = "Assets/Editor/Poster.cs"
+        };
+        var file = Project(ProjectDocument.CreateDefault("Show") with { Assets = [source], Scripts = [script] },
+            new(Guid.NewGuid(), "Poster", ClipKind.Image, 0, 1) { AssetId = source.Id });
+        var build = ProjectScripts.Compile([script]);
+        Assert.True(build.Success, build.Message);
+        var imports = await ProjectImports.PrepareAsync(file, build, true, CancellationToken.None);
+        Assert.Empty(imports.Errors);
+        file = file with { Document = imports.Apply(file.Document) };
+        Assert.Equal(SKColors.Red, await CenterAsync(file));
+        var saved = await new ProjectVersions(file).SaveAsync("accepted");
+        file = file with { Document = file.Document with { Scripts = [script with { Source = Code(SKColors.Blue) }] } };
+        using var current = await VersionExport.FreezeAsync(file, true);
+        using var historical = await VersionExport.FreezeAsync(file, false, saved.Id);
+        Assert.Empty(current.File.Document.Scripts);
+        Assert.Equal(SKColors.Blue, await CenterAsync(current.File));
+        Assert.Equal(SKColors.Red, await CenterAsync(historical.File));
+        using var original = SKBitmap.Decode(path);
+        Assert.Equal(SKColors.White, original.GetPixel(1, 1));
+
+        static string Code(SKColor color)
+        {
+            using var bitmap = new SKBitmap(32, 16);
+            bitmap.Erase(color);
+            using var image = bitmap.Encode(SKEncodedImageFormat.Png, 100);
+            return $$"""
+                using NanoVideo.Scripting;
+                [ScriptedImporter(1, "png", Id = "poster", Preprocess = true)]
+                public sealed class Poster : ScriptedImporter
+                {
+                    public override void OnImportAsset(AssetImportContext context)
+                    {
+                        context.AddMedia("main", ".png", System.Convert.FromBase64String("{{Convert.ToBase64String(image.ToArray())}}"));
+                        context.SetMainObject("main");
+                    }
+                }
+                """;
+        }
     }
 
     [Fact]

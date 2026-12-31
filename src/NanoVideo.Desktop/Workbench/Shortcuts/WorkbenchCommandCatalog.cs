@@ -15,6 +15,7 @@ internal static class WorkbenchCommandCatalog
         .. Group("Playback", "Play", "MusicSources", "ToStart"),
         .. Group("Visual", "NewTimeline", "DuplicateTimeline", "VariantCreate", "VariantReview", "TimelineSettings",
             "InsertComposition", "CompositionExtract", "ParentComposition"),
+        .. Group("Assets", "Asset.ReimportAll"),
         .. Group("Help", "About")
     ];
 

@@ -3,6 +3,7 @@ using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Assets;
 using NanoVideo.Desktop.Workbench;
 using NanoVideo.Rendering;
+using NanoVideo.Pipeline;
 using SkiaSharp;
 
 namespace NanoVideo.Desktop.Studio;
@@ -45,7 +46,8 @@ internal sealed partial class StudioController
         if (!row.Missing && row.Asset is { Kind: AssetKind.Image or AssetKind.Video } asset && row.FilePath is { } media)
         {
             var decode = host.Settings.PreviewDecodeMode;
-            render = (size, token) => ReferencePreviews.ReadMediaAsync(media, asset, decode, size, token);
+            var directory = File?.CacheProjectDirectory;
+            render = (size, token) => ReferencePreviews.ReadMediaAsync(media, asset, decode, size, token, directory);
         }
         else if (row is { Type: "Font" or "TextStyle", Missing: false, Resource: { } text })
         {
@@ -179,8 +181,9 @@ internal sealed partial class StudioController
                         }
                         var texture = item.Asset.Kind == AssetKind.Video
                             ? SKImage.FromEncodedData(await ReferencePreviews.ReadMediaAsync(item.Path, item.Asset,
-                                decode, size, token).ConfigureAwait(false))
-                            : SKImage.FromEncodedData(item.Path);
+                                decode, size, token, file.CacheProjectDirectory).ConfigureAwait(false))
+                            : await ImportedImage.ReadTextureAsync(file.CacheProjectDirectory, item.Path,
+                                item.Asset.ImportSettings ?? new(), token).ConfigureAwait(false);
                         images[slot] = texture ?? throw new InvalidDataException(item.Path);
                     }
                     EnsureCurrent(token);

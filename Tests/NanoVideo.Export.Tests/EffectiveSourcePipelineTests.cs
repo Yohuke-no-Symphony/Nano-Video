@@ -86,10 +86,8 @@ public sealed class EffectiveSourcePipelineTests : IDisposable
 
     private ProjectAsset Score(string name, int bpm)
     {
-        var path = Path.Combine(root.FullName, name + ".json");
-        File.WriteAllText(path, $$"""
-            {"duration":8,"bpm":{{bpm}},"beatsPerBar":3,"bars":4,"offset":0.25,"tracks":[{"name":"弦","notes":[]}]}
-            """);
+        var path = Path.Combine(root.FullName, name + ".nvasset");
+        File.WriteAllText(path, $$$"""{"TypeId":"NanoVideo.EventScore","Data":{"DurationSeconds":8,"TrackNames":["弦"],"Notes":[],"BarCount":4,"Tempos":[{"Tick":0,"MicrosecondsPerQuarter":{{{(60000000d / bpm).ToString(System.Globalization.CultureInfo.InvariantCulture)}}} }],"Meters":[{"Tick":0,"Numerator":3,"Denominator":4}],"OffsetSeconds":0.25}}""");
         return FixtureMedia.Import(root.FullName, path);
     }
 

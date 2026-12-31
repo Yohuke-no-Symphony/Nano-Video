@@ -21,6 +21,11 @@ internal sealed partial class StudioController
         {
             return rows.Select(get).Distinct().Take(2).ToArray() is [var value] ? value : "—";
         }
+        if (rows.Length > 1 && rows.All(r => r is { Asset: not null, ReadOnly: false, Missing: false }) &&
+            rows.Select(r => r.Asset!.Kind).Distinct().Count() == 1)
+        {
+            mainProperties.Children.Add(MediaImportInspector(rows.Select(r => r.Asset!)));
+        }
         mainProperties.Children.Add(new InspectorRow(UiLanguage.Resource("SequenceType"), Common(AssetType)));
         mainProperties.Children.Add(new InspectorRow(UiLanguage.Resource("InspectorAssets"),
             Common(row => row.ParentId is { } parent ? assets.Model.Find(parent)?.Name ?? "—" : "—")));
@@ -61,7 +66,7 @@ internal sealed partial class StudioController
             header.AddMenu(item.Type == "TextStyle" ? "Link" : "Check",
                 item.Type == "TextStyle" ? "ProjectLinkStyle" : "ProjectApply", () => assets.ApplyResource(id));
         }
-        if (item.Missing && item.Asset is not null)
+        if (item.Missing && item.Asset is not null && !item.ReadOnly)
         {
             header.AddMenu("Relink", "Relink", () =>
             {
@@ -113,15 +118,39 @@ internal sealed partial class StudioController
     private void InspectAsset(AssetTreeRow row)
     {
         void Field(string key, string value) => properties.Children.Add(new InspectorRow(UiLanguage.Resource(key), value));
-        Field("SequenceType", AssetType(row));
+        Field("SequenceType", row.Extension == ".nvasset"
+            ? InspectorTargetName(row).Split('.').Last() : AssetType(row));
         if (row.Missing)
         {
             properties.Children.Add(InspectorRow.Description(UiLanguage.Resource("Missing")));
             properties.Children.Add(InspectorRow.Description(row.FilePath ?? row.Details));
             return;
         }
+        if (InspectDataAsset(row))
+        {
+            if (row.Asset is { } score && File is { } project)
+            {
+                ShowMediaPreview(project, score);
+            }
+            return;
+        }
+        void ShowMediaPreview(ProjectFile project, ProjectAsset asset)
+        {
+            var preview = new InspectorMediaPreview(project, asset, host.Settings.PreviewDecodeMode);
+            properties.Children.Add(preview.Metadata);
+            (buildingInspector?.Tool ?? MainInspector).ShowPreview(preview);
+        }
+        if (row.Resource is { Extension: ".asmdef" or ".asmref" } assembly)
+        {
+            properties.Children.Add(AssemblyInspector(assembly));
+            return;
+        }
+        if (row.Origin is null)
+        {
+            InspectImporter(row);
+        }
         var graph = row.Graph ? Definition(row.Id) : null;
-        if (row.IsFolder || row.ReadOnly && graph is null)
+        if (row.IsFolder || row.ReadOnly && graph is null && row.Origin is null)
         {
             properties.Children.Add(InspectorRow.Description(row.Summary));
             return;
@@ -132,9 +161,11 @@ internal sealed partial class StudioController
         }
         if (row.Asset is { } media && File is { } file)
         {
-            var mediaPreview = new InspectorMediaPreview(file, media, host.Settings.PreviewDecodeMode);
-            properties.Children.Add(mediaPreview.Metadata);
-            (buildingInspector?.Tool ?? MainInspector).ShowPreview(mediaPreview);
+            if (!row.ReadOnly)
+            {
+                properties.Children.Add(MediaImportInspector([media]));
+            }
+            ShowMediaPreview(file, media);
         }
         else if (row.Type == "Font")
         {

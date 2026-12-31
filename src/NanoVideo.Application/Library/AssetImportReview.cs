@@ -49,7 +49,7 @@ public sealed class AssetImportReview
     }
 
     public IReadOnlyDictionary<Guid, string> TargetPaths(IReadOnlyDictionary<Guid, AssetImportAction> choices) =>
-        AssetPackage.Destinations(Target, Items, choices);
+        Package.Destinations(Target, Items, choices, Replacements);
 
     public ProjectWritePlan Prepare(IReadOnlyDictionary<Guid, AssetImportAction> choices, CancellationToken token = default) =>
         Package.Prepare(this, choices, token);

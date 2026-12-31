@@ -6,7 +6,7 @@ English · [简体中文](media.zh-CN.md)
 
 For source builds follow the [build instructions](../README.md#run-from-source) to prepare dependencies and native libraries. `NanoVideo.Media.Interop` loads `libnanovideo_media.dylib` or `nanovideo_media.dll` beside the app or export worker and checks ABI and linked FFmpeg component versions. Native code decodes audio and video, outputs system audio, encodes video and muxes containers.
 
-`ffprobe` probes assets, queries dual-window spectrum sample rates and checks output. `ffmpeg` prepares export audio and generates test assets. Windows uses matching `.exe` files. Lookup checks the corresponding `NANOVIDEO_FFPROBE` or `NANOVIDEO_FFMPEG` variable, application directory, adjacent `tools/` and `PATH` in order. Missing explicitly specified executables fail immediately.
+`ffprobe` probes assets, queries dual-window spectrum sample rates and checks output. `ffmpeg` runs high-quality audio resampling, prepares export audio and generates test assets. Windows uses matching `.exe` files. Lookup checks the corresponding `NANOVIDEO_FFPROBE` or `NANOVIDEO_FFMPEG` variable, application directory, adjacent `tools/` and `PATH` in order. Missing explicitly specified executables fail immediately.
 
 ## Import and video frame selection
 
@@ -25,6 +25,19 @@ Preview and export share the frame API and get decoder modes from local and time
 macOS uses VideoToolbox and verifies the system hardware acceleration property. Windows prefers D3D11VA. Extended chroma or high-bit-depth HEVC and ProRes 4444/XQ can use Vulkan. Actual support depends on hardware, driver and source format. `VideoSource.Backend` reports the actual backend after successful sampling. Read `FallbackReason` after automatic fallback.
 
 The decoder treats video stream start as zero. The mixer applies the relative audio stream offset once. Video rotates in 90° increments by display matrix and converts by color tags and range to sRGB BGRA8888, preserving straight alpha. Unsupported bit depths, display angles or auxiliary color metadata produce explicit errors.
+
+## Media import settings
+
+Select one source or multiple sources of the same type in Project. In the Inspector, **Apply** saves the changes and starts importing. **Revert** discards the draft. **Reimport** rebuilds derived data with the saved settings. For mixed selections, only the fields you edit change. The project keeps each source file and its GUID.
+
+| Source | Controls and effects |
+| --- | --- |
+| Image | A maximum size of zero keeps all pixels. A positive limit caps the longest edge for preview and final rendering while preserving layout size and alpha bounds. Select high-quality, linear or nearest-neighbor sampling. Mipmaps supply smaller levels for reduced-size drawing. Compact mode stores compressed WebP preview levels. Paused frames and export use lossless levels. Alpha defaults to the decoder interpretation. Override it for premultiplied or opaque input, or repair colored fringes on partially transparent edges. |
+| Audio | Choose stereo, mono, left or right. A single channel feeds both speakers. Peak normalization precedes gain in dB. High-quality resampling uses a longer filter when converting native samples to 48 kHz. Preload prepares analysis and mixing PCM during import. Otherwise the first consumer prepares what it needs. Processed sources always go through the mixer for export. |
+| Video | Sound is on by default and uses the same PCM preload policy. Enable a proxy to store independently decodable WebP frames at a chosen short-edge resolution and quality from 1 to 100. The index keeps source frame intervals, rotation and alpha. Reduced-resolution interaction can read the proxy. Full-resolution preview, frame stepping and export read the original. A missing or damaged proxy falls back to the original. |
+| MIDI | In the Inspector, track and channel numbers start at one. Zero selects all. Transpose in semitones and multiply velocity. The generated `.nvasset` event score retains source track identities, channels, markers, tempo and meter changes. Extract a separate score to edit it. A plain `.json` file is text. |
+
+The project stores thumbnails, BGRA pixels, proxy frames and score data in `caches/imports/`, keyed by source content, relevant settings and format version. Queued exports share the project cache and select entries using their own frozen inputs. Closing the project and removing derived files frees space. Rebuilding long video proxies can take time.
 
 ## Timeline mixing
 
@@ -46,11 +59,11 @@ Connecting the Dual-Window Spectrum node makes preview and export wait for whole
 
 `DualWindowSpectrum` queries native sample rate through `ffprobe` and reads stereo at that rate via the native decoder. Adjacent frames share a sample block. Rational frame rate positions each frame's 8192- and 2048-point Hann windows. macOS prefers Accelerate double-precision complex transforms. Other platforms or native plan failures use managed FFT. Both combine left and right channel power, normalize by each band's 99.6th percentile over the track and calculate envelopes in chronological order.
 
-Native decoding uses v2 PCM and spectrum cache keys. Older results regenerate on next analysis. `caches/audio/` separately stores mono analysis data and stereo mix sources, reusable across clips of the same asset. Complete dual-window results go in `caches/spectrum/` keyed by content, frame rate and algorithm version. Hits are verified before reading. Cancelling leaves no usable partial result. Changed audio, rate or failed verification triggers recalculation.
+Native decoding uses v3 PCM keys and v2 spectrum keys. Audio processing settings are part of the content identity. Older results regenerate on next analysis. `caches/audio/` separately stores mono analysis data and stereo mix sources, reusable across clips of the same asset. Complete dual-window results go in `caches/spectrum/` keyed by content, frame rate and algorithm version. Hits are verified before reading. Cancelling leaves no usable partial result. Changed audio, rate or failed verification triggers recalculation.
 
 ## Playback clock
 
-`AudioPlayer.Play(mix, seconds, endSeconds)` plays from an absolute timeline position to the specified end. Preview calls `AudioMix.Read` in blocks. [Export](export.md) uses `AudioMix.WriteAsync` with identical sampling and mixing. Without audible clips a monotonic clock drives the picture. Source audition uses `AudioPlayer.Play(path, seconds)` relative to the first audio frame.
+`AudioPlayer.Play(mix, seconds, endSeconds)` plays from an absolute timeline position to the specified end. Preview calls `AudioMix.Read` in blocks. [Export](export.md) uses `AudioMix.WriteAsync` with identical sampling and mixing. Without audible clips a monotonic clock drives the picture. Source audition reuses stereo PCM for preloaded or processed audio. An unprocessed source with preloading off streams directly through the audio player.
 
 With audio, C# prepares PCM in background blocks of up to 4096 frames. System output queues up to 12000 frames, 250 ms at 48 kHz. macOS uses CoreAudio and Windows uses WASAPI. `PositionSeconds` counts media sample frames played by the device. Queued frames and silence inserted for underruns never advance timeline time.
 

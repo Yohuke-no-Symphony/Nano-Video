@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using NanoVideo.Localization;
+using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Media;
 
@@ -25,7 +26,7 @@ public sealed class AudioSource : IDisposable
         return new(await LoadPcmAsync(path, false, token).ConfigureAwait(false));
     }
 
-    internal static async Task<FileStream> LoadPcmAsync(string path, bool stereo, CancellationToken token)
+    internal static async Task<FileStream> LoadPcmAsync(string path, bool stereo, CancellationToken token, MediaImportSettings? settings = null)
     {
         token.ThrowIfCancellationRequested();
         var temporary = Path.Combine(Path.GetTempPath(), $"NanoVideo-{Guid.NewGuid():N}.pcm");
@@ -33,7 +34,7 @@ public sealed class AudioSource : IDisposable
             4096, FileOptions.Asynchronous | FileOptions.RandomAccess | FileOptions.DeleteOnClose);
         try
         {
-            await AudioDecoder.DecodeAsync(path, stream, token, stereo).ConfigureAwait(false);
+            await AudioImport.DecodeAsync(path, stream, stereo, AudioDecoder.SAMPLE_RATE, settings, token).ConfigureAwait(false);
             return stream;
         }
         catch

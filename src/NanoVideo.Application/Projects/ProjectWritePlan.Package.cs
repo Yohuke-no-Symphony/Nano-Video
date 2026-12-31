@@ -12,6 +12,13 @@ public sealed partial class ProjectWritePlan
     public string? GetBackupPath(string absolutePath) =>
         changes.TryGetValue(absolutePath, out var change) && File.Exists(change.Backup) ? change.Backup : null;
 
+    /// <summary>Reads a binary dependency from the proposed state while an import is still reversible.</summary>
+    public byte[] ReadProposedBinary(ProjectResource resource)
+    {
+        var path = AssetDisk.Resolve(Result.DirectoryPath, resource.Path);
+        return File.ReadAllBytes(StagedBinary(path) ?? path);
+    }
+
     internal string? StagedBinary(string path) =>
         changes.TryGetValue(path, out var item) && item.Revision.StartsWith("media/", StringComparison.Ordinal)
             ? item.Source : null;

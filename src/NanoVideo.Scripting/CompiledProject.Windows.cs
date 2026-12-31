@@ -14,7 +14,7 @@ internal sealed partial class CompiledProject
         var schema = Build.Windows.Single(entry => entry.ScriptId == id && entry.Id == request.Id);
         if (window is null)
         {
-            assembly ??= Load();
+            var assembly = AssemblyFor(id);
             var type = assembly.GetType(schema.TypeName, throwOnError: true)!;
             window = (EditorWindow)Activator.CreateInstance(type)!;
             instanceId = request.InstanceId;

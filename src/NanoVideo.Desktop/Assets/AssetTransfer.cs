@@ -98,14 +98,23 @@ internal sealed class AssetTransfer(ProjectFile file) : IDisposable
 
     public ProjectDocument Copy(AssetTreeRow[] roots, Guid destination, CancellationToken token)
     {
-        var selection = roots.SelectMany(row => row.DescendantsAndSelf()).ToArray();
-        if (selection.Any(row => !row.Copyable))
+        var all = roots.SelectMany(row => row.DescendantsAndSelf()).ToArray();
+        var selection = all.Where(row => row.Origin is null).ToArray();
+        if (roots.Any(row => !row.Copyable) || selection.Any(row => !row.Copyable))
         {
             throw new InvalidDataException(UiLanguage.Get("Missing"));
         }
         foreach (var row in selection)
         {
             ids.Add(row.Id, Guid.NewGuid());
+        }
+        // Copied sources regenerate their children. Resolve references to those future IDs in the same edit.
+        foreach (var row in all)
+        {
+            if (row.Origin is { } origin)
+            {
+                ids.Add(row.Id, (origin with { ParentId = ids[origin.ParentId] }).StableId());
+            }
         }
         var scope = $"Copy{Guid.NewGuid():N}";
         var copies = new ProjectSelectionCopy(file.Document, ids);
@@ -155,10 +164,19 @@ internal sealed class AssetTransfer(ProjectFile file) : IDisposable
             {
                 var mapped = asset with
                 {
-                    Id = id, Alias = null, Path = relative
+                    Id = id, Alias = null, Path = relative,
+                    Icon = copies.Icon(asset.Icon), ImportProfile = copies.Profile(asset.ImportProfile)
                 };
                 document = AssetFolders.MoveAsset(document with { Assets = [.. document.Assets, mapped] }, id, parent);
-                AssetCopy.Create(AssetCatalog.Resolve(file, asset), full, token);
+                var source = AssetCatalog.Resolve(file, asset);
+                if (mapped.Icon != asset.Icon && row.Extension == ".nvasset")
+                {
+                    Write(full, copies.ResourceSource(new(asset.Id, asset.Path, File.ReadAllText(source))));
+                }
+                else
+                {
+                    AssetCopy.Create(source, full, token);
+                }
             }
             else if (row.Script)
             {
@@ -174,7 +192,11 @@ internal sealed class AssetTransfer(ProjectFile file) : IDisposable
             else if (row.Resource is { } resource)
             {
                 var source = copies.ResourceSource(resource);
-                var copy = resource with { Id = id, Path = relative, Source = source, Revision = null };
+                var copy = resource with
+                {
+                    Id = id, Path = relative, Source = source, Revision = null,
+                    ImportProfile = copies.Profile(resource.ImportProfile)
+                };
                 document = document with { Resources = [.. document.Resources, copy] };
                 if (resource.IsText)
                 {

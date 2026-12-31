@@ -52,7 +52,7 @@ public static partial class AssetDatabase
                 missing.Add(item.Id);
                 items[index] = item with { Missing = true };
             }
-            if (media.ContainsKey(item.Id))
+            if (media.TryGetValue(item.Id, out var source) && source.Icon is null && item.ParentAssetId is null)
             {
                 continue;
             }
@@ -135,6 +135,13 @@ public static partial class AssetDatabase
             };
             Add(item.Id, item.Name, type, item.Path, document.AssetFolderIds.TryGetValue(item.Id, out var folder)
                 ? folder : null);
+            var info = result[^1];
+            result[^1] = info with
+            {
+                ParentAssetId = item.Origin?.ParentId, LocalKey = item.Origin?.Key, IsMainOutput = item.Origin?.Main == true,
+                DataType = item.Kind == AssetKind.Midi && item.Path.EndsWith(".nvasset", StringComparison.OrdinalIgnoreCase)
+                    ? EventScoreAsset.TYPE_ID : null
+            };
         }
         foreach (var item in document.Timelines)
         {
@@ -156,10 +163,17 @@ public static partial class AssetDatabase
                 ".nvmat" => AssetType.Material,
                 ".nvstyle" => AssetType.TextStyle,
                 ".hlsli" => AssetType.ShaderInclude,
+                ".nvasset" => AssetType.DataAsset,
+                _ when item.IsTextAsset => AssetType.TextAsset,
                 _ when item.IsFont => AssetType.Font,
                 _ => AssetType.Resource
             };
             Add(item.Id, item.Name, type, item.Path, missing: item.Missing);
+            result[^1] = result[^1] with
+            {
+                ParentAssetId = item.Origin?.ParentId, LocalKey = item.Origin?.Key, IsMainOutput = item.Origin?.Main == true,
+                DataType = type == AssetType.DataAsset ? DataAssetDocument.Parse(item.Source)?.TypeId : null
+            };
         }
         return [.. result.OrderBy(item => item.Path ?? $"{item.Folder}/{item.Name}",
             StringComparer.OrdinalIgnoreCase).ThenBy(item => item.Id)];
@@ -192,6 +206,21 @@ public static partial class AssetDatabase
             yield break;
         }
         var seen = new HashSet<Guid> { Guid.Empty };
+        var origin = document.Assets.FirstOrDefault(asset => asset.Id == id)?.Origin ??
+            document.Resources.FirstOrDefault(asset => asset.Id == id)?.Origin;
+        if (Guid.TryParse(document.Assets.FirstOrDefault(a => a.Id == id)?.Icon, out var icon) && seen.Add(icon))
+        {
+            yield return new(id, id, "icon", icon);
+        }
+        if (origin is not null)
+        {
+            seen.Add(origin.ParentId);
+            yield return new(id, id, "import", origin.ParentId);
+            foreach (var dependency in origin.Dependencies.Where(seen.Add))
+            {
+                yield return new(id, id, "import", dependency);
+            }
+        }
         if (document.Graphs.FirstOrDefault(item => item.Id == id) is { } graph)
         {
             foreach (var node in graph.Graph.Nodes)

@@ -30,7 +30,17 @@ internal static class ScriptSources
 
     internal static IEnumerable<string> Enumerate(ProjectDocument document)
     {
-        return document.Scripts.Where(s => !s.IsEditorOnly && (s.Kind != "Shader" || !bundledShaders.Contains(s.Source)))
+        // Invalid definitions cannot bypass authorization or prevent the editor opening to repair them.
+        HashSet<Guid> runtime;
+        try
+        {
+            runtime = ScriptAssemblyPlan.RuntimeScripts(document);
+        }
+        catch (Exception error) when (error is InvalidDataException or System.Text.Json.JsonException)
+        {
+            runtime = document.Scripts.Where(s => !s.IsEditorOnly).Select(s => s.Id).ToHashSet();
+        }
+        return document.Scripts.Where(s => s.Kind == "Shader" ? !bundledShaders.Contains(s.Source) : runtime.Contains(s.Id))
             .Select(s => s.Source).Concat(document.Graphs.SelectMany(g => Enumerate(g.Graph)))
             .Concat(Enumerate(document.Graph)).Distinct();
     }

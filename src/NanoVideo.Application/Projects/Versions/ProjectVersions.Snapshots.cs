@@ -14,11 +14,17 @@ public sealed partial class ProjectVersions
         return await MaterializeAsync(manifest.Restore(), versionId, manifest.Dependencies, token).ConfigureAwait(false);
     }
 
+    /// <summary>Resolves the active design and its dependencies without writing a snapshot.</summary>
+    public ProjectDocument ActiveDocument(CancellationToken token = default)
+    {
+        return VersionScope.Capture(project, token: token).Document;
+    }
+
     /// <summary>Freezes the current design for the queue without creating a persistent version or reference.</summary>
     public Task<VersionSnapshot> FreezeAsync(CancellationToken token = default)
     {
         token.ThrowIfCancellationRequested();
-        return MaterializeAsync(VersionScope.Capture(project, token: token).Document, null, null, token);
+        return MaterializeAsync(ActiveDocument(token), null, null, token);
     }
 
     /// <summary>Freezes queue snapshots using the renderer's texture dependencies for active material variants.</summary>
@@ -76,7 +82,7 @@ public sealed partial class ProjectVersions
             {
                 Fingerprint = AssetDisk.Stamp(AssetDisk.Resolve(directory, asset.Path))
             }).ToArray();
-            var snapshot = new ProjectFile(Path.Combine(directory, "snapshot.nvproj"), document with { Assets = assets });
+            var snapshot = new ProjectFile(Path.Combine(directory, "snapshot.nvproj"), document with { Assets = assets }).WithSnapshotCache();
             AssetDatabase.ValidateIndex(snapshot, checkDisk: false);
             token.ThrowIfCancellationRequested();
             JsonFile.Write(snapshot.Path, snapshot.Document, overwrite: false);

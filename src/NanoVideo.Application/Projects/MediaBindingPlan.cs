@@ -77,6 +77,23 @@ public sealed class MediaBindingPlan
         return asset;
     }
 
+    public ProjectAsset Extract(ProjectAsset asset, Guid folderId)
+    {
+        if (HasChanges || asset.Origin is null || !file.Document.Assets.Contains(asset))
+        {
+            throw new InvalidOperationException(LanguageCatalog.Get("ProjectInvalidAsset"));
+        }
+        AssetCatalog.VerifyBinding(file, asset);
+        var source = AssetCatalog.Resolve(file, asset);
+        var name = Path.GetFileNameWithoutExtension(asset.Origin.Name) + Path.GetExtension(source);
+        var copy = Bind(asset with { Id = Guid.NewGuid(), Origin = null, ImportProfile = null, Alias = null },
+            source, folderId, name);
+        var document = file.Document with { Assets = [.. file.Document.Assets, copy] };
+        Target = file with { Document = AssetFolders.MoveAsset(document, copy.Id, folderId) };
+        items.Add(copy.Id, copy);
+        return copy;
+    }
+
     public void Relink(ProjectAsset asset, string source)
     {
         if (HasChanges || !file.Document.Assets.Contains(asset))
@@ -100,7 +117,7 @@ public sealed class MediaBindingPlan
         };
     }
 
-    private ProjectAsset Bind(ProjectAsset asset, string source, Guid folderId)
+    private ProjectAsset Bind(ProjectAsset asset, string source, Guid folderId, string? name = null)
     {
         if (!File.Exists(source))
         {
@@ -112,7 +129,7 @@ public sealed class MediaBindingPlan
         }
         stamps[source] = AssetDisk.Stamp(source);
         var folder = AssetFolders.RelativePath(file.Document, folderId);
-        var relative = AssetDisk.AvailablePath(file.DirectoryPath, folder, Path.GetFileName(source),
+        var relative = AssetDisk.AvailablePath(file.DirectoryPath, folder, name ?? Path.GetFileName(source),
             reserve: path => reserved.Add(path.Normalize()) &&
                 !file.Document.Assets.Any(a => a.Path.Equals(path, StringComparison.OrdinalIgnoreCase)));
         copies.Add(asset.Id, source);

@@ -107,6 +107,11 @@ internal sealed partial class StudioController
             AttachComponent(scriptId, SequenceEditor.Selection);
             return;
         }
+        if (command is "NewAssembly" or "NewAssemblyRef")
+        {
+            CreateAssembly(command == "NewAssemblyRef");
+            return;
+        }
         if (command == "NewInclude")
         {
             var include = CreateResource("Include", ".hlsli", _ => HlslTemplates.INCLUDE);

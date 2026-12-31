@@ -17,6 +17,9 @@ internal sealed partial class StudioController
     private Guid? editing;
     private ScriptVersion? currentVersion;
     private ScriptVersion? workingVersion;
+    private CancellationTokenSource? compiling;
+    private ProjectDocument? compilingInputs;
+    private Task compilation = Task.CompletedTask;
 
     private bool HasBlockingError => currentVersion?.Blocks(Document) == true || previewFailure is not null;
     internal bool KeepRunningVersion => HasBlockingError && workingVersion is not null && trust.IsTrusted;
@@ -28,7 +31,11 @@ internal sealed partial class StudioController
 
     private void InitializeCode()
     {
-        Window.Closed += (_, _) => ReleaseInspectorWorker();
+        Window.Closed += (_, _) =>
+        {
+            compiling?.Cancel();
+            ReleaseInspectorWorker();
+        };
         Window.SetPanel(WorkbenchPanel.Code, code);
         code.GraphRequested += () => Window.ShowPanel(WorkbenchPanel.Graph);
         code.ProjectCheck = SaveAndCheckAsync;
@@ -40,6 +47,8 @@ internal sealed partial class StudioController
             inspectorViews.Clear();
             pinnedForms.Clear();
             pinnedSections.Clear();
+            compiling?.Cancel();
+            compilingInputs = null;
             currentVersion = workingVersion = null;
             previewFailure = null;
             componentSections.Clear();
@@ -68,7 +77,21 @@ internal sealed partial class StudioController
         }
         else if (currentVersion?.Matches(Document.Scripts, Document.Resources, Document.Graphs) != true)
         {
-            currentVersion = ScriptVersion.Compile(Document.Scripts, resources: Document.Resources, graphs: Document.Graphs);
+            if (compilingInputs is not { } pending || pending.Scripts != Document.Scripts ||
+                pending.Resources != Document.Resources || pending.Graphs != Document.Graphs)
+            {
+                compiling?.Cancel();
+                compilingInputs = Document;
+                var next = compiling = new();
+                compilation = RunAsync(() => CompileChangesAsync(Document, next));
+            }
+            return;
+        }
+        if (compiling is not null)
+        {
+            compiling.Cancel();
+            compiling = null;
+            compilingInputs = null;
         }
         if (previewFailure is { } failure && (!ReferenceEquals(failure.Version, currentVersion) ||
             failure.Timeline != Document.TimelineId))
@@ -129,6 +152,41 @@ internal sealed partial class StudioController
         }
     }
 
+    private async Task CompileChangesAsync(ProjectDocument snapshot, CancellationTokenSource pending)
+    {
+        var session = ProjectId;
+        var directory = File?.DirectoryPath;
+        try
+        {
+            await Operations.RunAsync("Tasks.CompileScripts", async context =>
+            {
+                var result = await Task.Run(() => ScriptVersion.Compile(snapshot.Scripts, context.CancellationToken,
+                    snapshot.Resources, snapshot.Graphs, directory), context.CancellationToken);
+                if (pending != compiling || pending.IsCancellationRequested || closing || ProjectId != session ||
+                    !result.Matches(Document.Scripts, Document.Resources, Document.Graphs))
+                {
+                    return;
+                }
+                context.EnterCommit();
+                compiling = null;
+                compilingInputs = null;
+                currentVersion = result;
+                Changed?.Invoke();
+                host.NotifySessionChanged();
+                _ = ReloadAsync();
+            }, restrictEditing: false, canCancel: true, keepHistory: false, cancellationToken: pending.Token);
+        }
+        finally
+        {
+            if (compiling == pending)
+            {
+                compiling = null;
+                compilingInputs = null;
+            }
+            pending.Dispose();
+        }
+    }
+
     internal bool TryPlaybackFile(ProjectFile file, out ProjectFile playback, out string status)
     {
         playback = file;
@@ -149,8 +207,11 @@ internal sealed partial class StudioController
     {
         Scripts = workingVersion!.Scripts,
         Graphs = ScriptVersion.RestoreFunctions(document.Graphs, workingVersion.InlineFunctions()),
-        Resources = document.Resources.Where(r => r.Extension == ".hlsli").SequenceEqual(workingVersion.Includes)
-            ? document.Resources : [.. document.Resources.Where(r => r.Extension != ".hlsli"), .. workingVersion.Includes]
+        Resources = document.Resources.Where(r => r.Extension == ".hlsli").SequenceEqual(workingVersion.Includes) &&
+            document.Resources.Where(ScriptAssemblyPlan.IsInput).SequenceEqual(workingVersion.AssemblyInputs)
+            ? document.Resources
+            : [.. document.Resources.Where(r => r.Extension != ".hlsli" && !ScriptAssemblyPlan.IsInput(r)),
+                .. workingVersion.Includes, .. workingVersion.AssemblyInputs]
     });
 
     internal async Task RequestProjectTrustAsync()
@@ -181,6 +242,7 @@ internal sealed partial class StudioController
         trust.Grant(result == 3);
         RefreshCode();
         RefreshEditorWindows();
+        ScheduleImports();
         await ReloadAsync();
     }
 
@@ -197,17 +259,23 @@ internal sealed partial class StudioController
             return currentVersion?.ForEditor(node.Id) ?? new([], [], false);
         }
         var item = snapshot.Scripts.Single(script => script.Id == node.Id);
+        if (item.Source == source && compiling is not null)
+        {
+            await compilation.WaitAsync(token);
+        }
         if (item.Source == source && currentVersion is { } existing && existing.Matches(snapshot.Scripts, snapshot.Resources, snapshot.Graphs))
         {
             return existing.ForEditor(node.Id);
         }
+        compiling?.Cancel();
         var updated = item with { Source = source };
         var next = ScriptAssets.Update(snapshot, updated);
         // Keep typing responsive. A newer draft cancels this build before the disk commit.
         return await Operations.RunAsync("Tasks.CompileScripts", async context =>
         {
             var cancellation = context.CancellationToken;
-            var build = await Task.Run(() => ScriptVersion.Compile(next.Scripts, cancellation, next.Resources, next.Graphs), cancellation);
+            var directory = File?.DirectoryPath;
+            var build = await Task.Run(() => ScriptVersion.Compile(next.Scripts, cancellation, next.Resources, next.Graphs, directory), cancellation);
             cancellation.ThrowIfCancellationRequested();
             if (editing != node.Id || Document != snapshot)
             {

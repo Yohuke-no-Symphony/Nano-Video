@@ -24,7 +24,8 @@ public sealed partial class AssetPackage
         archiveDigest = digest;
         Manifest = manifest;
         package = document;
-        ContainsCode = historicalCode || document.Scripts.Any(script => script.Kind != "Shader");
+        ContainsCode = historicalCode || document.Scripts.Any(script => script.Kind != "Shader") ||
+            document.Resources.Any(ScriptAssemblyPlan.IsInput);
     }
 
     public AssetPackageManifest Manifest { get; }
@@ -65,7 +66,7 @@ public sealed partial class AssetPackage
         token.ThrowIfCancellationRequested();
         var document = file.Document;
         var catalog = AssetDatabase.CreateDirectory(file, token).Assets.ToDictionary(item => item.Id);
-        var children = catalog.Values.Where(item => item.Id != AssetFolders.Root).ToLookup(item => item.FolderId);
+        var children = catalog.Values.Where(item => item.Id != AssetFolders.Root).ToLookup(item => item.ParentAssetId ?? item.FolderId);
         var roots = selection.ToHashSet();
         var pending = new Queue<Guid>(roots);
         while (pending.TryDequeue(out var folder))
@@ -84,6 +85,7 @@ public sealed partial class AssetPackage
 
         var selected = new Dictionary<Guid, AssetPackageItem>();
         var sources = VersionSource.Enumerate(document).ToDictionary(item => item.Id);
+        var assemblies = new Lazy<ScriptAssemblyGroup[]>(() => ScriptAssemblyPlan.Create(document.Scripts, document.Resources));
         pending = new(roots);
         while (pending.TryDequeue(out var id))
         {
@@ -111,7 +113,7 @@ public sealed partial class AssetPackage
                 }
                 if (item.Type != AssetType.Folder)
                 {
-                    foreach (var child in Dependencies(document, item, token))
+                    foreach (var child in Dependencies(document, item, assemblies, token))
                     {
                         if (child == id || child == Guid.Empty || child == AssetFolders.Root)
                         {
@@ -135,7 +137,7 @@ public sealed partial class AssetPackage
                     length = data.Length;
                 }
             }
-            catch (Exception error) when (browsing && error is IOException or InvalidDataException or UnauthorizedAccessException)
+            catch (Exception error) when (browsing && error is IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException)
             {
                 length = -1;
             }
@@ -144,16 +146,46 @@ public sealed partial class AssetPackage
         return [.. selected.Values.OrderBy(item => item.Path, StringComparer.Ordinal)];
     }
 
-    private static IEnumerable<Guid> Dependencies(ProjectDocument document, AssetInfo item, CancellationToken token)
+    private static IEnumerable<Guid> Dependencies(ProjectDocument document, AssetInfo item,
+        Lazy<ScriptAssemblyGroup[]> assemblies, CancellationToken token)
     {
         foreach (var dependency in AssetDatabase.Dependencies(document, item.Id))
         {
             yield return dependency;
         }
+        var profile = document.Assets.FirstOrDefault(asset => asset.Id == item.Id)?.ImportProfile ??
+            document.Resources.FirstOrDefault(asset => asset.Id == item.Id)?.ImportProfile;
+        if (profile is not null)
+        {
+            foreach (var dependency in DataReferences.Enumerate(profile))
+            {
+                yield return dependency;
+            }
+        }
         if (item.Type == AssetType.Script)
         {
             var script = document.Scripts.Single(s => s.Id == item.Id);
-            foreach (var id in ScriptBindings.Reachable(document.Scripts, [script], [], explicitOnly: true, token))
+            var candidates = document.Scripts;
+            if (document.Resources.Any(ScriptAssemblyPlan.IsInput))
+            {
+                var groups = assemblies.Value;
+                var owner = groups.Single(g => g.Scripts.Any(source => source.Id == script.Id));
+                foreach (var id in owner.DefinitionIds.Concat(owner.Libraries.Select(library => library.Id)))
+                {
+                    yield return id;
+                }
+                var dependencies = groups.Where(g => owner.References.Contains(g.Name)).ToArray();
+                if (owner.DefinitionIds.Length > 0)
+                {
+                    // Explicit references require a buildable target even if the selected source uses no symbols from it.
+                    foreach (var source in dependencies.SelectMany(group => group.Scripts))
+                    {
+                        yield return source.Id;
+                    }
+                }
+                candidates = [.. owner.Scripts, .. dependencies.SelectMany(group => group.Scripts)];
+            }
+            foreach (var id in ScriptBindings.Reachable(candidates, [script], [], explicitOnly: true, token))
             {
                 yield return id;
             }

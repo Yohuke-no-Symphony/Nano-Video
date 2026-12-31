@@ -1,5 +1,4 @@
 using System.Text;
-using Microsoft.CodeAnalysis.Emit;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -16,19 +15,27 @@ public sealed partial class ProjectScripts
     private readonly Dictionary<Guid, ComponentSchema> components = [];
     private readonly Dictionary<Guid, EditorToolSchema> editorTools = [];
     private readonly List<ScriptDiagnostic> diagnostics = [];
-    private readonly Dictionary<Guid, SyntaxTree> files = [];
-    private readonly CSharpCompilation compilation;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, SyntaxTree> files = new();
+    private readonly Dictionary<Guid, Lazy<CSharpCompilation>> editorModels = [];
+    private bool editorOnly;
+    partial void DiscoverTypes(ScriptAsset asset, SyntaxTree tree, ClassDeclarationSyntax declaration, INamedTypeSymbol symbol, CSharpCompilation compilation);
+    partial void SaveExtensions(ref ScriptBuild build);
+    partial void RestoreExtensions(ScriptBuild build);
 
     internal ScriptArtifact Artifact { get; }
     public string CacheKey => Artifact.Build.Key;
-    public string? DebugSymbolsPath
+    public string? DebugSymbolsPath => SymbolsPath(CacheKey);
+
+    public string? DebugSymbolsFor(Guid scriptId) =>
+        Artifact.Build.Assemblies.TryGetValue(scriptId, out var owner) && AssemblyKeys.TryGetValue(owner, out var key)
+            ? SymbolsPath(key) : null;
+
+    private static string? SymbolsPath(string key)
     {
-        get
-        {
-            var path = ScriptCache.DirectoryPath is { } root ? Path.Combine(root, CacheKey, "Project.pdb") : null;
-            return File.Exists(path) ? path : null;
-        }
+        var path = ScriptCache.DirectoryPath is { } root ? Path.Combine(root, key, "Project.pdb") : null;
+        return File.Exists(path) ? path : null;
     }
+
     public bool FromCache { get; }
 
     public ScriptAsset[] Scripts { get; }
@@ -46,17 +53,18 @@ public sealed partial class ProjectScripts
     }
 
     public static ProjectScripts Compile(IEnumerable<ScriptAsset> scripts, CancellationToken token = default) =>
-        new(scripts.ToArray(), token);
+        CompileProject(scripts, [], null, false, token);
 
     /// <summary>Replaces the corresponding project syntax tree with the current draft while preserving the compiled version.</summary>
     public ScriptEditorModel GetEditorModel(Guid id, string source, CancellationToken token = default)
     {
         token.ThrowIfCancellationRequested();
-        if (!files.TryGetValue(id, out var tree))
+        if (!editorModels.TryGetValue(id, out var model))
         {
             return ScriptEditorModel.Create(source, token);
         }
-        var compilation = this.compilation;
+        var compilation = model.Value;
+        var tree = files[id];
         if (tree.GetText(token).ToString() != source)
         {
             var draft = tree.WithChangedText(SourceText.From(source));
@@ -66,9 +74,14 @@ public sealed partial class ProjectScripts
         return new(compilation.GetSemanticModel(tree), source, 0);
     }
 
-    private ProjectScripts(ScriptAsset[] scripts, CancellationToken token)
+    internal static ScriptArtifact BuildAssembly(ScriptCompileRequest request) =>
+        new ProjectScripts(request).Artifact;
+
+    private ProjectScripts(ScriptCompileRequest request)
     {
-        token.ThrowIfCancellationRequested();
+        var token = CancellationToken.None;
+        var scripts = request.Scripts;
+        editorOnly = request.EditorOnly;
         Scripts = scripts;
         var sources = ScriptClassSource.UpgradeForProject(scripts);
         for (var index = 0; index < scripts.Length; index++)
@@ -89,60 +102,14 @@ public sealed partial class ProjectScripts
             }
             var tree = CSharpSyntaxTree.ParseText(sources[index], new(LanguageVersion.CSharp14),
                 path, Encoding.UTF8, cancellationToken: token);
-            files.Add(asset.Id, tree);
+            files[asset.Id] = tree;
         }
-        compilation = ScriptCompilation.Compiler.Create("NanoVideo.Project", files.Values);
-        var key = ScriptCache.Key(scripts, sources);
-        if (files.Count == 0)
-        {
-            Artifact = new(new(key, [], Diagnostics), [], []);
-            return;
-        }
-        if (Success && ScriptCache.Read(key) is { } cached)
-        {
-            Artifact = cached;
-            Inspectors = new(cached.Build.Inspectors);
-            foreach (var window in cached.Build.Windows)
-            {
-                windows.Add(window.Id, window);
-            }
-            FromCache = true;
-            diagnostics.AddRange(cached.Build.Diagnostics);
-            for (var i = 0; i < Scripts.Length; i++)
-            {
-                var asset = Scripts[i];
-                if (cached.Build.Files.TryGetValue(asset.Id, out var entry))
-                {
-                    if (entry.Analysis is { } analysis)
-                    {
-                        analyses.Add(asset.Id, analysis);
-                        if (entry.ComponentMenu is { } menu && entry.TypeName is { } typeName)
-                        {
-                            components.Add(asset.Id, new(asset.Id, typeName, menu, entry.Path, analysis.Ports)
-                            {
-                                Metadata = analysis.Component
-                            });
-                        }
-                        if (entry.EditorMenu is { } editorMenu && entry.TypeName is { } toolName)
-                        {
-                            editorTools.Add(asset.Id, new(asset.Id, toolName, editorMenu, entry.Path));
-                        }
-                    }
-                    Scripts[i] = asset with
-                    {
-                        TypeName = entry.TypeName, MenuPath = entry.MenuPath,
-                        Ports = NodePorts(entry.Analysis)
-                    };
-                }
-            }
-            return;
-        }
-
+        // Roslyn reports duplicate declarations on the later source. Keep the request order used by the cache and SDK.
+        var trees = scripts.Where(asset => files.ContainsKey(asset.Id)).Select(asset => files[asset.Id]);
+        var compilation = CreateCompilation(request.Name, trees, request.References);
+        var key = request.Key;
         var scriptIds = files.ToDictionary(pair => pair.Value, pair => pair.Key);
-        using var image = new MemoryStream();
-        using var symbols = new MemoryStream();
-        var emitted = NanoVideo.Compiler.ManagedCompiler.Emit(compilation, image, symbols, token);
-        foreach (var error in emitted.Diagnostics.Where(item =>
+        foreach (var error in compilation.GetDiagnostics(token).Where(item =>
                      item.Severity is DiagnosticSeverity.Warning or DiagnosticSeverity.Error))
         {
             var location = error.Location.GetLineSpan();
@@ -170,6 +137,7 @@ public sealed partial class ProjectScripts
                 {
                     continue;
                 }
+                DiscoverTypes(asset, tree, declaration, symbol, compilation);
                 foreach (var window in symbol.GetAttributes().Where(attribute =>
                     ScriptCompilation.Matches<EditorWindowMenuAttribute>(attribute.AttributeClass)))
                 {
@@ -258,11 +226,18 @@ public sealed partial class ProjectScripts
                     editorTools.GetValueOrDefault(asset.Id)?.MenuPath));
             }
         }
-        Artifact = new(new(key, entries, Diagnostics) { Inspectors = [.. registrations], Windows = [.. windows.Values] }, image.ToArray(), symbols.ToArray());
+        byte[] image = [], symbols = [];
         if (Success)
         {
-            ScriptCache.Store(Artifact);
+            (image, symbols) = ScriptSdk.Emit(request, sources);
         }
+        var build = new ScriptBuild(key, entries, Diagnostics)
+        {
+            Inspectors = [.. registrations], Windows = [.. windows.Values],
+            Assemblies = entries.Keys.ToDictionary(id => id, _ => request.Name)
+        };
+        SaveExtensions(ref build);
+        Artifact = new(build, image, symbols);
     }
 
     private static NodePort[] NodePorts(ScriptAnalysis? analysis) =>

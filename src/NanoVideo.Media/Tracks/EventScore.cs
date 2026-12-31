@@ -1,23 +1,27 @@
 using System.Buffers.Binary;
 using System.Security.Cryptography;
 using System.Text.Json;
+using NanoVideo.Core.Assets;
 using NanoVideo.Core.Frames;
-using NanoVideo.Core.Projects;
 using NanoVideo.Localization;
 
 namespace NanoVideo.Media;
 
-/// <summary>Notes and beats indexed by source time for standard MIDI and JSON scores.</summary>
+/// <summary>Notes and beats indexed by source time for standard MIDI and editable event scores.</summary>
 public sealed record EventScore(NoteEvent[] Notes, double[] Bars, string[] TrackNames, double DurationSeconds)
 {
     public int[] LowPitches { get; } = PitchBounds(Notes, TrackNames.Length, true);
     public int[] HighPitches { get; } = PitchBounds(Notes, TrackNames.Length, false);
 
     private readonly Lazy<string[]> trackKeys = new(() => IdentifyTracks(Notes, TrackNames.Length));
-    public string[] TrackKeys => trackKeys.Value;
+    private string[]? OriginalKeys { get; init; }
+    public string[] TrackKeys => OriginalKeys ?? trackKeys.Value;
+    public int[] Channels { get; init; } = [];
+    public EventMarker[] Markers { get; init; } = [];
+    public IEnumerable<double> BeatTimes { get; init; } = [];
 
     // Identify tracks by their source notes so renaming and reordering preserve identity. Keep the fingerprint across trims and merges.
-    private static string[] IdentifyTracks(NoteEvent[] notes, int count)
+    internal static string[] IdentifyTracks(NoteEvent[] notes, int count)
     {
         var keys = new string[count];
         Array.Fill(keys, string.Empty);
@@ -49,79 +53,56 @@ public sealed record EventScore(NoteEvent[] Notes, double[] Bars, string[] Track
         return Position?.Invoke(seconds);
     }
 
-    public static EventScore FromMidi(MidiSource source) => new(source.Notes.ToArray(),
-        source.Bars.Select(bar => bar.Time).ToArray(), source.Tracks.Select(track => track.Name).ToArray(),
-        source.DurationSeconds + source.OffsetSeconds)
-    {
-        Position = source.PositionAt
-    };
+    public static EventScore FromMidi(MidiSource source) =>
+        new([.. source.Notes], [.. source.Bars.Select(b => b.Time)], [.. source.Tracks.Select(t => t.Name)],
+            source.DurationSeconds)
+        {
+            Position = source.PositionAt,
+            BeatTimes = source.BeatTimes,
+            Channels = [.. source.NoteChannels],
+            Markers = [.. source.Markers.Select(m => new EventMarker(m.Time, m.Text, m.Track))]
+        };
 
-    public static async Task<EventScore> LoadAsync(string path, CancellationToken token = default)
+    public static EventScore FromAsset(EventScoreAsset asset)
     {
-        if (Path.GetExtension(path).Equals(".json", StringComparison.OrdinalIgnoreCase))
+        asset.Validate();
+        var clock = new ScoreTiming(asset.Division, asset.OffsetSeconds, asset.Tempos, asset.Meters);
+        var end = clock.TickAt(asset.DurationSeconds);
+        var bars = clock.Grid(end, true, asset.BarCount).Select(bar => bar.Time).ToArray();
+        var indices = Enumerable.Range(0, asset.Notes.Length).OrderBy(i => asset.Notes[i].Start).ToArray();
+        return new([.. indices.Select(i => asset.Notes[i])], bars, asset.TrackNames, asset.DurationSeconds)
         {
-            return await Task.Run(() => Load(path), token).ConfigureAwait(false);
-        }
-        return FromMidi(await MidiSource.LoadAsync(path, token: token).ConfigureAwait(false));
-    }
-
-    public static EventScore Load(string path)
-    {
-        using var stream = File.OpenRead(path);
-        using var document = JsonDocument.Parse(stream);
-        var root = document.RootElement;
-        if (!EventScoreFormat.Matches(root))
-        {
-            throw new InvalidDataException(LanguageCatalog.Get("EventScoreInvalidTiming"));
-        }
-        var duration = root.GetProperty("duration").GetDouble();
-        var bpm = root.GetProperty("bpm").GetDouble();
-        var beats = root.GetProperty("beatsPerBar").GetInt32();
-        var count = root.GetProperty("bars").GetInt32();
-        var offset = root.TryGetProperty("offset", out var origin) ? origin.GetDouble() : 0;
-        if (!double.IsFinite(offset + (count - 1) * (60d * beats / bpm)))
-        {
-            throw new InvalidDataException(LanguageCatalog.Get("EventScoreInvalidTiming"));
-        }
-        var bars = Enumerable.Range(0, count).Select(i => offset + i * (60d * beats / bpm)).ToArray();
-        var notes = new List<NoteEvent>();
-        var names = new List<string>();
-        foreach (var track in root.GetProperty("tracks").EnumerateArray())
-        {
-            var index = names.Count;
-            names.Add(track.GetProperty("name").GetString() ?? string.Empty);
-            foreach (var values in track.GetProperty("notes").EnumerateArray())
-            {
-                if (values.ValueKind != JsonValueKind.Array || values.GetArrayLength() != 4 ||
-                    values.EnumerateArray().Any(value => value.ValueKind != JsonValueKind.Number) ||
-                    !values[2].TryGetInt32(out var pitch))
-                {
-                    throw new InvalidDataException(LanguageCatalog.Format("EventScoreIncompleteNote", index + 1));
-                }
-                var start = values[0].GetDouble();
-                var end = values[1].GetDouble();
-                var velocity = values[3].GetSingle();
-                if (start < 0 || end <= start || end > duration || pitch is < 0 or > 127 || velocity is < 0 or > 127)
-                {
-                    throw new InvalidDataException(LanguageCatalog.Format("EventScoreInvalidNote", index + 1, start));
-                }
-                notes.Add(new(start, end, index, pitch, velocity / 127));
-            }
-        }
-        return new(notes.OrderBy(note => note.Start).ToArray(), bars, names.ToArray(), duration)
-        {
-            Position = seconds =>
-            {
-                if (seconds < offset)
-                {
-                    return new(0, 0, bpm, beats, 4);
-                }
-                var elapsed = (seconds - offset) * bpm / 60;
-                var index = checked((long)Math.Floor(Math.BitIncrement(elapsed)));
-                return new(checked((int)(index / beats) + 1), (int)(index % beats) + 1, bpm, beats, 4);
-            }
+            Position = clock.PositionAt,
+            BeatTimes = clock.Grid(end, false).Select(beat => beat.Time).Where(t => t >= 0),
+            Channels = asset.Channels.Length == 0 ? [] : [.. indices.Select(i => asset.Channels[i])],
+            Markers = asset.Markers,
+            OriginalKeys = asset.TrackKeys.Length == 0 ? null : asset.TrackKeys
         };
     }
+
+    public static async Task<EventScore> LoadAsync(string path, CancellationToken token = default) =>
+        FromAsset(await ReadAssetAsync(path, token).ConfigureAwait(false));
+
+    internal static async Task<EventScoreAsset> ReadAssetAsync(string path, CancellationToken token)
+    {
+        if (Path.GetExtension(path).Equals(".nvasset", StringComparison.OrdinalIgnoreCase))
+        {
+            await using var stream = File.OpenRead(path);
+            var document = await JsonSerializer.DeserializeAsync<DataAssetDocument>(stream, cancellationToken: token)
+                .ConfigureAwait(false);
+            if (document?.TypeId != EventScoreAsset.TYPE_ID)
+            {
+                throw new InvalidDataException(LanguageCatalog.Get("EventScoreInvalidTiming"));
+            }
+            var asset = document.Read<EventScoreAsset>();
+            asset.Validate();
+            return asset;
+        }
+        var source = await MidiSource.LoadAsync(path, token: token).ConfigureAwait(false);
+        return source.ToAsset();
+    }
+
+    public static EventScore Load(string path) => LoadAsync(path).GetAwaiter().GetResult();
 
     private static int[] PitchBounds(NoteEvent[] events, int count, bool low)
     {

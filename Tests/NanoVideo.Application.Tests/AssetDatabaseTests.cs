@@ -78,9 +78,9 @@ public sealed class AssetDatabaseTests : IDisposable
     {
         var file = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("收集"));
         var source = Path.Combine(root.FullName, "声音.wav");
-        var score = Path.Combine(root.FullName, "事件.json");
+        var score = Path.Combine(root.FullName, "事件.nvasset");
         File.WriteAllText(source, "first");
-        File.WriteAllText(score, """{"duration":1,"bpm":100,"beatsPerBar":4,"bars":1,"tracks":[]}""");
+        File.WriteAllText(score, """{"TypeId":"NanoVideo.EventScore","Data":{"DurationSeconds":1,"TrackNames":[],"Notes":[],"BarCount":1,"Tempos":[{"Tick":0,"MicrosecondsPerQuarter":600000.0}]}}""");
         var assets = Path.Combine(file.DirectoryPath, "Assets");
         var orphan = Path.Combine(assets, "声音.wav.meta");
         File.WriteAllText(orphan, "keep");

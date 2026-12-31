@@ -76,9 +76,11 @@ public sealed class AssetQuery
              "media" => item.Type is AssetType.Audio or AssetType.Video or AssetType.Image or AssetType.Midi,
              "missing" => item.Missing || item.MissingReference,
              "include" => item.Type == AssetType.ShaderInclude,
-             "file" => item.Type == AssetType.Resource,
+             "file" => item.Type is AssetType.Resource or AssetType.TextAsset or AssetType.DataAsset,
+             "dataasset" => item.DataType is not null,
+             "subasset" => item.ParentAssetId is not null,
              "object" => true,
-             _ => false
+             _ => Equal(item.DataType, type)
          });
 
     private static bool Name(AssetInfo item, string term)

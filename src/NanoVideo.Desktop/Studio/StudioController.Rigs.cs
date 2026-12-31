@@ -7,6 +7,7 @@ using NanoVideo.Desktop.Rigs;
 using NanoVideo.Desktop.Startup;
 using NanoVideo.Desktop.Workbench;
 using NanoVideo.Timeline;
+using NanoVideo.Pipeline;
 using SkiaSharp;
 using static NanoVideo.Desktop.Studio.StudioUi;
 
@@ -186,7 +187,8 @@ internal sealed partial class StudioController
             {
                 throw RigBinding.Invalid(imageId);
             }
-            return SKImage.FromEncodedData(AssetCatalog.Resolve(File, image)) ?? throw RigBinding.Invalid(image.Name);
+            return ImportedImage.ReadTextureAsync(File.CacheProjectDirectory, AssetCatalog.ResolvePlayback(File, image),
+                image.ImportSettings ?? new(), CancellationToken.None).GetAwaiter().GetResult();
         }
 
         async Task<bool> Apply(RigAsset draft)

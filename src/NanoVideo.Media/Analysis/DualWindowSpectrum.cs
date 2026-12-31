@@ -117,7 +117,8 @@ public sealed partial class DualWindowSpectrum
     }
 
     private static async Task<DualWindowSpectrum> LoadCoreAsync(string path, FrameRate frameRate,
-        IProgress<SpectrumProgress>? progress, CancellationToken token)
+        IProgress<SpectrumProgress>? progress, CancellationToken token, MediaImportSettings? settings = null,
+        AudioSourceCache? cache = null, string? digest = null)
     {
         token.ThrowIfCancellationRequested();
         var source = Path.GetFullPath(path);
@@ -127,10 +128,16 @@ public sealed partial class DualWindowSpectrum
         }
         progress?.Report(new(SpectrumStage.Decoding));
         var sampleRate = await SampleRateAsync(source, token).ConfigureAwait(false);
+        if (cache is not null && digest is not null)
+        {
+            using var cached = await cache.LoadStereoAsync(path, digest, token, settings, sampleRate).ConfigureAwait(false);
+            return await Task.Run(() => new DualWindowSpectrum(cached, sampleRate, frameRate, progress, token), token)
+                .ConfigureAwait(false);
+        }
         var temporary = Path.Combine(Path.GetTempPath(), $"NanoVideo-stereo-{Guid.NewGuid():N}.pcm");
         await using var pcm = new FileStream(temporary, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read,
             4096, FileOptions.Asynchronous | FileOptions.RandomAccess | FileOptions.DeleteOnClose);
-        await AudioDecoder.DecodeAsync(source, pcm, token, stereo: true, sampleRate: sampleRate).ConfigureAwait(false);
+        await AudioImport.DecodeAsync(source, pcm, true, sampleRate, settings, token).ConfigureAwait(false);
         return await Task.Run(() => new DualWindowSpectrum(pcm, sampleRate, frameRate, progress, token), token)
             .ConfigureAwait(false);
     }

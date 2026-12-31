@@ -3,7 +3,7 @@ using NanoVideo.Core.Projects;
 namespace NanoVideo.Scripting;
 
 [AttributeUsage(AttributeTargets.Property)]
-public sealed class InputAttribute(string id, string name, double defaultValue = 0) : Attribute
+public sealed class InputAttribute(string id, string name, double defaultValue = 0) : Attribute, NanoVideo.Core.Assets.IDataAssetField
 {
     public InputAttribute(string id, string name, double x, double y) : this(id, name)
     {

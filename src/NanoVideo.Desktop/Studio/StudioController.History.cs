@@ -160,6 +160,7 @@ internal sealed partial class StudioController
                 restoringStructure = false;
             }
             RememberAssetState();
+            await compilation;
             if (entry.Change.Structural && entry.Files is not null && File is { } updated)
             {
                 Persisted?.Invoke();
@@ -184,6 +185,7 @@ internal sealed partial class StudioController
             throw;
         }
         Apply(applied, reusePreview: true);
+        await compilation;
     }
 
     private ProjectDocument RestoreFiles(ProjectDocument current, ProjectDocument target, bool undo)

@@ -4,6 +4,8 @@ English · [简体中文](asset-database.zh-CN.md)
 
 To find a timeline clip's source, read `EditorClip.AssetId` and use the same GUID for queries and highlighting. Frame rendering uses the read-only catalog in the frame or component context. External automation clients can use `list_assets`, `read_asset` and `ping_asset` in [MCP tools](mcp-tools.md).
 
+See [data assets, importers and editor menus](asset-scripts.md) to author typed configuration files and extend importing, menus and inspectors.
+
 ## Choose an entry point
 
 | Script entry | Read access | Workbench interaction |

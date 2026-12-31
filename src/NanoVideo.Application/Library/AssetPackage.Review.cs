@@ -92,18 +92,24 @@ public sealed partial class AssetPackage
                 affected[entry.Id].Distinct().Order(StringComparer.Ordinal).ToArray()));
         }
         var items = result.ToArray();
-        var paths = Destinations(target, items, items.ToDictionary(item => item.Id, item => item.Suggested));
+        var paths = Destinations(target, items, items.ToDictionary(item => item.Id, item => item.Suggested), replacements);
         return new(this, target, items.Select(item => item with { TargetPath = paths[item.Id] }).ToArray(), available, revisions, replacements);
 
         bool Same(AssetPackageFile entry)
         {
             var source = payload[entry.Id];
+            if (file.Document.Resources.FirstOrDefault(item => item.Id == entry.Id) is { } resource &&
+                (resource.ImportProfile != entry.ImportProfile || resource.Origin != entry.Origin))
+            {
+                return false;
+            }
             if (source.Content is null)
             {
                 if (entry.Media is { } media)
                 {
                     var current = file.Document.Assets.Single(item => item.Id == entry.Id);
-                    if (current.Alias != media.Alias ||
+                    if (current.Alias != media.Alias || current.ImportSettings != media.ImportSettings ||
+                        current.ImportProfile != media.ImportProfile || current.Origin != media.Origin || current.Icon != media.Icon ||
                         Manifest.Subclips.Any(clip => clip.Selection.AssetId == entry.Id && !file.Document.Subclips.Contains(clip)))
                     {
                         return false;
@@ -119,9 +125,10 @@ public sealed partial class AssetPackage
         }
     }
 
-    internal static Dictionary<Guid, string> Destinations(ProjectFile target, AssetImportItem[] items,
-        IReadOnlyDictionary<Guid, AssetImportAction> choices)
+    internal Dictionary<Guid, string> Destinations(ProjectFile target, AssetImportItem[] items,
+        IReadOnlyDictionary<Guid, AssetImportAction> choices, IReadOnlyDictionary<Guid, Guid> replacements)
     {
+        var origins = Manifest.Files.ToDictionary(file => file.Id, file => file.Origin ?? file.Media?.Origin);
         var existing = AssetDatabase.DescribeAssets(target.Document);
         var reserved = existing.Where(item => item.Path is not null).Select(item => item.Path!.Normalize())
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -145,8 +152,23 @@ public sealed partial class AssetPackage
             {
                 parent = editor;
             }
+            var name = Path.GetFileName(item.Path);
+            if (action == AssetImportAction.Copy && origins[item.Id] is { } origin &&
+                choices.GetValueOrDefault(origin.ParentId) != AssetImportAction.Copy &&
+                replacements.GetValueOrDefault(origin.ParentId, origin.ParentId) == origin.ParentId)
+            {
+                // Copying a child alone must not create a second owner of the same (source, key) identity.
+                var label = Path.GetFileName(origin.Name).Trim();
+                if (label.Length == 0 || label.StartsWith('.') || label.Any(char.IsControl) ||
+                    label.IndexOfAny(['/', '\\', ':', '*', '?', '"', '<', '>', '|']) >= 0)
+                {
+                    label = item.Id.ToString("N");
+                }
+                var suffix = Path.GetExtension(item.Path);
+                name = label.EndsWith(suffix, StringComparison.OrdinalIgnoreCase) ? label : label + suffix;
+            }
             var path = action is AssetImportAction.Copy or AssetImportAction.Import
-                ? AssetDisk.AvailablePath(target.DirectoryPath, parent, Path.GetFileName(item.Path), folder,
+                ? AssetDisk.AvailablePath(target.DirectoryPath, parent, name, folder,
                     relative => reserved.Add(relative.Normalize()), listing)
                 : current.GetValueOrDefault(item.Id) ?? item.Path;
             if (folder)

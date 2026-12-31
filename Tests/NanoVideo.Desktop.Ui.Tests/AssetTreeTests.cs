@@ -36,12 +36,12 @@ public sealed class AssetTreeTests
         try
         {
             window.Show();
-            var paths = new[] { "混音.wav", "封面.png", "谱面.mid", "星空.mov", "事件.json" }
+            var paths = new[] { "混音.wav", "封面.png", "谱面.mid", "星空.mov", "事件.nvasset" }
                 .Select(name => Path.Combine(directory.FullName, name)).ToArray();
             foreach (var path in paths)
             {
-                File.WriteAllText(path, Path.GetExtension(path) == ".json"
-                    ? """{"duration":1,"bpm":100,"beatsPerBar":4,"bars":1,"tracks":[]}"""
+                File.WriteAllText(path, Path.GetExtension(path) == ".nvasset"
+                    ? """{"TypeId":"NanoVideo.EventScore","Data":{"DurationSeconds":1,"TrackNames":[],"Notes":[],"BarCount":1,"Tempos":[{"Tick":0,"MicrosecondsPerQuarter":600000.0}]}}"""
                     : Path.GetFileName(path));
             }
             var folder = document.Folders.Single().Id;
@@ -194,6 +194,7 @@ public sealed class AssetTreeTests
                     var option = options.OfType<MenuItem>().Single(item => Equals(item.Header, group)).Items
                         .OfType<MenuItem>().Single(item => Equals(item.Header, label));
                     option.Command!.Execute(null);
+                    await studio.RefreshDiagnosticsAsync();
                     Render(window);
                     var graph = studio.Document.Graphs.Single().Graph;
                     Assert.Equal(original.Graphs.Single().Graph.Nodes, graph.Nodes);
@@ -237,6 +238,7 @@ public sealed class AssetTreeTests
                 }
                 var graphEditor = Assert.IsType<GraphEditorView>(panels[WorkbenchPanel.Graph]);
                 graphEditor.AddNode("Code");
+                await studio.RefreshDiagnosticsAsync();
                 Assert.Equal(["ComputeNode", "ComputeNode2"], studio.Document.Scripts
                     .Where(script => script.Kind == "Code").Select(script => script.Label));
                 var instance = studio.Document.Graphs.Single().Graph.Nodes[^1];

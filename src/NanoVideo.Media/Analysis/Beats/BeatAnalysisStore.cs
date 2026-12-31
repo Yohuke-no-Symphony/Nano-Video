@@ -4,10 +4,10 @@ using NanoVideo.Core.Projects;
 namespace NanoVideo.Media;
 
 /// <summary>Cache automatic analysis for the specified track. The project owns user corrections.</summary>
-public sealed class BeatAnalysisStore(string projectDirectory)
+public sealed class BeatAnalysisStore(string projectDirectory, MediaImportSettings? settings = null)
 {
     private const int VERSION = 1;
-    private readonly TimelineAnalysisStore audio = new(projectDirectory);
+    private readonly TimelineAnalysisStore audio = new(projectDirectory, settings);
     private readonly string root = Path.Combine(Path.GetFullPath(projectDirectory), "caches", "beats");
 
     public Task<BeatMap> AnalyzeAsync(string path, CancellationToken token = default) =>

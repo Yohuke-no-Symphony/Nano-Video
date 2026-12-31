@@ -30,13 +30,15 @@ public sealed partial class DualWindowSpectrum
 
     /// <summary>Read or build the complete spectrum and report cache and computation progress.</summary>
     public static Task<DualWindowSpectrum> LoadCachedAsync(string path, FrameRate frameRate, string directory,
-        IProgress<SpectrumProgress>? progress, CancellationToken token)
+        IProgress<SpectrumProgress>? progress, CancellationToken token, MediaImportSettings? settings = null,
+        AudioSourceCache? audioCache = null)
     {
-        return Task.Run(() => LoadCachedCoreAsync(path, frameRate, directory, progress, token), token);
+        return Task.Run(() => LoadCachedCoreAsync(path, frameRate, directory, progress, token, settings, audioCache), token);
     }
 
     private static async Task<DualWindowSpectrum> LoadCachedCoreAsync(string path, FrameRate frameRate,
-        string directory, IProgress<SpectrumProgress>? progress, CancellationToken token)
+        string directory, IProgress<SpectrumProgress>? progress, CancellationToken token,
+        MediaImportSettings? settings, AudioSourceCache? audioCache)
     {
         progress?.Report(new(SpectrumStage.CheckingCache));
         var source = Path.GetFullPath(path);
@@ -52,7 +54,7 @@ public sealed partial class DualWindowSpectrum
             token.ThrowIfCancellationRequested();
             hash.AppendData(buffer.AsSpan(0, count));
         }
-        var digest = Convert.ToHexStringLower(hash.GetHashAndReset());
+        var digest = AudioImport.Identity(Convert.ToHexStringLower(hash.GetHashAndReset()), settings);
         var key = FormattableString.Invariant($"dual-v{ALGORITHM_VERSION}-{frameRate.Numerator}-{frameRate.Denominator}-{digest}");
         var root = Path.GetFullPath(directory);
         Directory.CreateDirectory(root);
@@ -77,7 +79,7 @@ public sealed partial class DualWindowSpectrum
         try
         {
             var cached = ReadCache(target, key, frameRate, token);
-            var spectrum = cached ?? await LoadCoreAsync(source, frameRate, progress, token).ConfigureAwait(false);
+            var spectrum = cached ?? await LoadCoreAsync(source, frameRate, progress, token, settings, audioCache, digest).ConfigureAwait(false);
             token.ThrowIfCancellationRequested();
             if (file.Length != length || File.GetLastWriteTimeUtc(source) != lastWrite)
             {

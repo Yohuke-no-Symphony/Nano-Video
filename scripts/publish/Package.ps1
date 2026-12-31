@@ -1,3 +1,4 @@
+. "$PSScriptRoot/../build/CompilerSdk.ps1"
 . "$PSScriptRoot/Verify.ps1"
 . "$PSScriptRoot/Licenses.ps1"
 . "$PSScriptRoot/Mac.ps1"
@@ -25,6 +26,8 @@ function Publish-NanoVideo
         if ([IO.Directory]::Exists("$bin/bin")) { $bin = "$bin/bin" }
         Assert-NanoVideoToolDirectory $bin $Environment.Toolchain
     }
+    $compilerSdk = Get-NanoVideoCompilerSdk $rid
+    $sdkArchive = Save-NanoVideoCompilerSdk $compilerSdk
     Invoke-NanoVideoNativeBuild $Environment $Configuration $Jobs
     $work = Join-Path $target ('.publish-' + [guid]::NewGuid().ToString('N'))
     $ready = "$work/ready"
@@ -60,6 +63,7 @@ function Publish-NanoVideo
         Copy-NanoVideoLicenses $Environment $resources $managed
         if ($IsMacOS) { Initialize-NanoVideoBundle $bundle $BuildVersion }
         Test-NanoVideoPlatform $payload $Environment $SigningIdentity
+        Copy-NanoVideoCompilerSdk $compilerSdk $sdkArchive $payload $resources $SigningIdentity
         if ($IsMacOS) { Set-NanoVideoMacSignature $bundle $SigningIdentity -Nested }
         foreach ($key in @($native.Files.Keys)) { $native.Files[$key] = (Get-FileHash -LiteralPath "$payload/$key").Hash }
         if ($ToolsDirectory)
@@ -96,6 +100,7 @@ function Publish-NanoVideo
         $manifest = [ordered]@{ SchemaVersion = 1; RuntimeIdentifier = $rid; Configuration = $Configuration }
         foreach ($property in $BuildVersion.PSObject.Properties) { $manifest[$property.Name] = $property.Value }
         $manifest.Native = $native
+        $manifest.CompilerSdk = $compilerSdk
         $manifest.Dependencies = Get-Content "$resources/licenses/nuget/packages.json" -Raw | ConvertFrom-Json -AsHashtable
         if ($Installer) { $manifest.Installer = @{ Name = $Installer.Name; Version = $Installer.Version } }
         $manifest.Files = Get-NanoVideoFileMap $ready

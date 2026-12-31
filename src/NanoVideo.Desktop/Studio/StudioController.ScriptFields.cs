@@ -13,7 +13,7 @@ namespace NanoVideo.Desktop.Studio;
 internal sealed partial class StudioController
 {
     private void RenderScriptField(Panel panel, Clip? clip, ScriptComponent component, ScriptPort field,
-        Action<Func<ScriptComponent, ScriptComponent>> change, InspectorFieldLayout? layout)
+        Action<Func<ScriptComponent, ScriptComponent>> change, InspectorFieldLayout? layout, bool asset = false)
     {
         if (field.Children is not null)
         {
@@ -52,7 +52,7 @@ internal sealed partial class StudioController
                     AutomationProperties.SetAutomationId(remove, $"InspectorRemove-{item.Id}");
                     body.Children.Add(Row(Label($"#{index + 1}"), up, down, remove));
                     LayoutFields(body, component, [item], (targetPanel, child, controls) =>
-                        RenderScriptField(targetPanel, clip, component, child, change, controls), layout);
+                        RenderScriptField(targetPanel, clip, component, child, change, controls, asset), layout);
                 }
                 var add = Button(UiLanguage.Resource("InspectorInsert"), () =>
                     change(c => ComponentValues.Insert(c, field, Guid.NewGuid())));
@@ -62,7 +62,7 @@ internal sealed partial class StudioController
             else
             {
                 LayoutFields(body, component, children, (target, child, controls) =>
-                    RenderScriptField(target, clip, component, child, change, controls), layout);
+                    RenderScriptField(target, clip, component, child, change, controls, asset), layout);
             }
         }
         var input = Column();
@@ -71,6 +71,10 @@ internal sealed partial class StudioController
         if (field.LiteralDefault is not null)
         {
             LiteralInput(input, component, field, change);
+        }
+        else if (asset)
+        {
+            DataFieldInput(input, component, field, change);
         }
         else
         {
@@ -93,7 +97,7 @@ internal sealed partial class StudioController
             }
         }
         panel.Children.Add(controls);
-        if (input.Children.FirstOrDefault() is InspectorRow property &&
+        if (!asset && input.Children.FirstOrDefault() is InspectorRow property &&
             ComponentBlackboard.Field(component, field) is { } target &&
             VariableBinding(property, component.Id, field.Id, target))
         {

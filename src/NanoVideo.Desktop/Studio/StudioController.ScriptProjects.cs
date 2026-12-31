@@ -14,13 +14,14 @@ internal sealed partial class StudioController
     private string[] projectIncludes = [];
 
     private static string[] Includes(ProjectDocument project) =>
-        project.Resources.Where(r => r.Extension is ".hlsli" or ".axaml" && !r.Missing).Select(r => r.Path).Order().ToArray();
+        project.Resources.Where(r => (r.Extension is ".hlsli" or ".axaml" || ScriptAssemblyPlan.IsInput(r)) && !r.Missing)
+            .Select(r => ScriptAssemblyPlan.IsInput(r) ? $"{r.Id}/{r.Path}/{r.Source}" : r.Path).Order().ToArray();
 
     private void InitializeScriptProjects()
     {
         assets.IsComponent = id => CurrentComponents.Any(schema => schema.ScriptId == id);
         assets.CanAttachComponent = CanAttachComponent;
-        assets.IsEditorTool = id => currentVersion?.Build.EditorTools.ContainsKey(id) == true;
+        assets.IsEditorTool = id => currentVersion?.AvailableEditors.EditorTools.ContainsKey(id) == true;
         assets.CanRunTool = () => !ToolBusy;
         Changed += () => projectRevision++;
         assets.ImportScriptRequested += () => _ = RunAsync(ImportScriptAsync);
@@ -51,6 +52,7 @@ internal sealed partial class StudioController
             // Compilation failure exits before pipeline creation. Clear the old frame and the previous inspector first.
             tracks.Clear();
             trust.Revoke();
+            ScheduleImports();
             StopEditorWindows();
             inspectorViews.Clear();
             ReleaseInspectorWorker();
@@ -138,7 +140,10 @@ internal sealed partial class StudioController
         }
         try
         {
-            return ScriptFiles.SaveEdits(file with { Document = document }).Document;
+            var updated = ScriptFiles.SaveEdits(file with { Document = document }).Document;
+            // The file watcher may tick while the compiler worker is running.
+            RememberAssetState();
+            return updated;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
         {

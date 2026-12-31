@@ -67,7 +67,7 @@ internal sealed partial class FramePipeline
                         }).ToArray()
                     };
                     var snapshot = CompositionGraph.MixDocument(document with { Sequence = sequence });
-                    var mix = await AudioMix.LoadAsync(snapshot, a => AssetCatalog.Resolve(file, a), token, cache, metadata)
+                    var mix = await AudioMix.LoadAsync(snapshot, a => AssetCatalog.ResolvePlayback(file, a), token, cache, metadata, tracks)
                         .ConfigureAwait(false);
                     combined[key] = new(0, Mix: mix);
                     if (mix.HasAudio && dual.Contains(node.Id))
@@ -87,8 +87,9 @@ internal sealed partial class FramePipeline
         }
         foreach (var input in document.Assets.Where(a => required.Contains(a.Id)))
         {
-            spectra[input.Id] = await DualWindowSpectrum.LoadCachedAsync(AssetCatalog.Resolve(file, input),
-                document.FrameRate, Path.Combine(file.DirectoryPath, "caches", "spectrum"), progress, token)
+            spectra[input.Id] = await DualWindowSpectrum.LoadCachedAsync(AssetCatalog.ResolvePlayback(file, input),
+                document.FrameRate, Path.Combine(file.CacheProjectDirectory, "caches", "spectrum"), progress, token,
+                input.ImportSettings, cache)
                 .ConfigureAwait(false);
         }
     }

@@ -21,9 +21,10 @@ internal sealed partial class FramePipeline
         {
             return emptyLayer;
         }
-        if (images.TryGetValue(ids[0], out var image))
+        if (importedImages.TryGetValue(ids[0], out var image))
         {
-            return canvas => DrawImage(canvas, image);
+            var divisor = renderRequest.Value?.Divisor ?? 1;
+            return canvas => image.Draw(canvas, LayerPass.Cover(image.LogicalSize, Size), divisor);
         }
         if (videos.TryGetValue(ids[0], out var video))
         {

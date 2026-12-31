@@ -28,7 +28,7 @@ public sealed partial class ProjectScripts
         {
             validBase |= ScriptCompilation.Matches<EditorWindow>(ancestor);
         }
-        if (!asset.IsEditorOnly || !validBase || symbol.IsAbstract || symbol.IsGenericType || symbol.IsFileLocal ||
+        if (!asset.IsEditorOnly && !editorOnly || !validBase || symbol.IsAbstract || symbol.IsGenericType || symbol.IsFileLocal ||
             symbol.ContainingType is not null || !symbol.InstanceConstructors.Any(c =>
                 c.Parameters.Length == 0 && c.DeclaredAccessibility == Accessibility.Public) ||
             string.IsNullOrWhiteSpace(id) || id.Any(char.IsControl) || menu.Split('/').Any(string.IsNullOrWhiteSpace) ||

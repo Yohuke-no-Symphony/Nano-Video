@@ -82,12 +82,12 @@ internal sealed class MusicSignals : IDisposable
                 {
                     continue;
                 }
-                var path = AssetCatalog.Resolve(file, asset);
+                var path = AssetCatalog.ResolvePlayback(file, asset);
                 if (!File.Exists(path))
                 {
                     continue;
                 }
-                source = await MusicSource.LoadAsync(file.DirectoryPath, path, asset, group, token).ConfigureAwait(false);
+                source = await MusicSource.LoadAsync(file.CacheProjectDirectory, path, asset, group, token).ConfigureAwait(false);
             }
             await Task.Run(() =>
             {

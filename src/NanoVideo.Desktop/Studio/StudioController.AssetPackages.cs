@@ -112,10 +112,13 @@ internal sealed partial class StudioController
             {
                 await Task.Run(() =>
                 {
-                    var build = ProjectScripts.Compile(after.Scripts, token);
+                    var build = ProjectScripts.CompileProject(after.Scripts, after.Resources,
+                        plan.ReadProposedBinary, false, token);
                     if (!build.Success)
                     {
-                        var previous = ProjectScripts.Compile(before.Scripts, token).Diagnostics.ToHashSet();
+                        var previous = ProjectScripts.CompileProject(before.Scripts, before.Resources,
+                            r => System.IO.File.ReadAllBytes(AssetDisk.Resolve(file.DirectoryPath, r.Path)), false, token)
+                            .Diagnostics.ToHashSet();
                         if (build.Diagnostics.Any(item => item.IsError && !previous.Contains(item)))
                         {
                             throw new InvalidDataException(build.Message);

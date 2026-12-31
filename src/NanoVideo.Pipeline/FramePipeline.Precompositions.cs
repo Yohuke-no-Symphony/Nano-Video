@@ -5,6 +5,7 @@ using NanoVideo.Core.Projects;
 using NanoVideo.Media;
 using NanoVideo.Rendering;
 using NanoVideo.Timeline;
+using NanoVideo.Scripting;
 using SkiaSharp;
 
 namespace NanoVideo.Pipeline;
@@ -14,7 +15,7 @@ internal sealed partial class FramePipeline
     private readonly Dictionary<Guid, FramePipeline> compositions = [];
 
     private async Task LoadCompositionsAsync(CancellationToken token, bool trusted,
-        IProgress<SpectrumProgress>? spectrumProgress, HardwareMode decodeMode, Lazy<AssetReader> scriptAssets)
+        IProgress<SpectrumProgress>? spectrumProgress, HardwareMode decodeMode, Lazy<AssetReader> scriptAssets, ProjectScripts compiled)
     {
         var instances = file.Document.Sequence.Tracks.SelectMany(t => t.Clips)
             .Where(c => c.Kind == ClipKind.Composition);
@@ -31,7 +32,7 @@ internal sealed partial class FramePipeline
                 continue;
             }
             var pipeline = await LoadAsync(file with { Document = child }, token, trusted, spectrumProgress, decodeMode,
-                    decoderSelected, shaderCheckpoints, scriptAssets, modules, sharedFonts: fonts)
+                    decoderSelected, shaderCheckpoints, scriptAssets, modules, sharedFonts: fonts, scriptBuild: compiled)
                 .ConfigureAwait(false);
             compositions.Add(clip.Id, pipeline);
             if (defaults)

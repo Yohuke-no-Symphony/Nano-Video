@@ -37,6 +37,8 @@ function New-NanoVideoWindowsInstaller
         if (!(Test-Path -LiteralPath (Join-Path $payload $name) -PathType Leaf)) { throw "Missing published Windows executable: $name" }
     }
     Assert-NonemptyFile (Join-Path $payload 'Skills/nanovideo-mcp/SKILL.md')
+    Assert-NonemptyFile (Join-Path $payload 'compiler-sdk.json')
+    Assert-NonemptyFile (Join-Path $payload 'dotnet/dotnet.exe')
     foreach ($name in @('Uninstall.exe', 'install-state.ini', '.nano-install.json', '.nano-transaction'))
     {
         if (Test-Path -LiteralPath (Join-Path $payload $name)) { throw "Reserved installer path in payload: $name" }

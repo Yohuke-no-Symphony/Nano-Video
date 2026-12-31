@@ -20,9 +20,9 @@ public sealed class ComponentTemplateTests
             var catalog = new LibraryCatalog(root.FullName, Path.Combine(root.FullName, "bundled"));
             var notes = kind == ClipKind.Midi;
             var source = new ProjectAsset(Guid.NewGuid(), notes ? AssetKind.Midi : AssetKind.Audio,
-                Path.Combine(root.FullName, notes ? "notes.json" : "sound.wav"));
+                Path.Combine(root.FullName, notes ? "notes.nvasset" : "sound.wav"));
             File.WriteAllText(source.Path, notes ?
-                """{"duration":1,"bpm":120,"beatsPerBar":4,"bars":1,"tracks":[{"name":"Events","notes":[]}]}""" : "fixture");
+                """{"TypeId":"NanoVideo.EventScore","Data":{"DurationSeconds":1,"TrackNames":["Events"],"Notes":[],"BarCount":1}}""" : "fixture");
             var visual = ComponentCatalog.Get(EffectRole.VisualEffect).Create(Guid.NewGuid(), BuiltinVfxGraphs.Definitions[0].Id);
             var generator = new GraphAsset(Guid.NewGuid(), "Earlier", new([], [])) { Kind = GraphKind.Generator };
             var previous = new TimelineDocument(Guid.NewGuid(), "Earlier", "Assets/Earlier.nvtimeline", 128, 72, new(30));

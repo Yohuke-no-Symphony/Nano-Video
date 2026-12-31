@@ -7,6 +7,11 @@ namespace NanoVideo.Core.Assets;
 public sealed record AssetInfo(Guid Id, string Name, AssetType Type, string? Path, Guid FolderId, string Folder,
     bool Missing = false, GraphKind? GraphKind = null)
 {
+    public Guid? ParentAssetId { get; init; }
+    public string? LocalKey { get; init; }
+    public string? DataType { get; init; }
+    public bool IsMainOutput { get; init; }
+
     public bool MissingReference { get; init; }
 
     [JsonIgnore]

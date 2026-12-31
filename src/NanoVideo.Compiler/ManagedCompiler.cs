@@ -9,12 +9,15 @@ public sealed class ManagedCompiler
 {
     private readonly MetadataReference[] references;
 
+    public IReadOnlyList<string> ReferenceFiles { get; }
+
     public ManagedCompiler(params string[] libraries)
     {
         var platform = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator);
-        references = platform.Where(path => Path.GetFileName(path) is "mscorlib.dll" or "netstandard.dll" or "Microsoft.CSharp.dll" ||
+        ReferenceFiles = platform.Where(path => Path.GetFileName(path) is "mscorlib.dll" or "netstandard.dll" or "Microsoft.CSharp.dll" ||
                 Path.GetFileName(path).StartsWith("System.", StringComparison.Ordinal))
-            .Concat(libraries).Distinct().Select(path => MetadataReference.CreateFromFile(path)).ToArray();
+            .Concat(libraries).Distinct().ToArray();
+        references = ReferenceFiles.Select(path => MetadataReference.CreateFromFile(path)).ToArray();
     }
 
     public CSharpCompilation Create(string name, IEnumerable<SyntaxTree> sources) =>

@@ -8,11 +8,8 @@ public sealed class EventScoreTests
         var root = Directory.CreateTempSubdirectory();
         try
         {
-            var path = Path.Combine(root.FullName, "events.json");
-            File.WriteAllText(path, """
-                {"duration":8,"offset":0.25,"bpm":90,"beatsPerBar":3,"bars":4,
-                 "tracks":[{"name":"入口","notes":[[0.5,1.0,65,127]]}]}
-                """);
+            var path = Path.Combine(root.FullName, "events.nvasset");
+            File.WriteAllText(path, """{"TypeId":"NanoVideo.EventScore","Data":{"DurationSeconds":8,"TrackNames":["入口"],"Notes":[{"Start":0.5,"End":1.0,"Track":0,"Pitch":65,"Velocity":1.0}],"BarCount":4,"Tempos":[{"Tick":0,"MicrosecondsPerQuarter":666666.6666666666}],"Meters":[{"Tick":0,"Numerator":3,"Denominator":4}],"OffsetSeconds":0.25}}""");
             var score = await EventScore.LoadAsync(path);
             Assert.Equal(new[] { .25, 2.25, 4.25, 6.25 }, score.Bars);
             Assert.Equal(.5, Assert.Single(score.Notes).Start);

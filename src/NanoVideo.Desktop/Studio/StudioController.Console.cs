@@ -74,6 +74,10 @@ internal sealed partial class StudioController
 
     internal async Task RefreshDiagnosticsAsync()
     {
+        if (compiling is not null)
+        {
+            await compilation;
+        }
         inspection?.Cancel();
         if (File is not { } file)
         {

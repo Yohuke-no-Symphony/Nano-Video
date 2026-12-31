@@ -65,11 +65,11 @@ public sealed class TimelineFilesTests : IDisposable
         var file = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("精选"));
         var original = file.Document.TimelineId;
         file = file with { Document = TimelineFiles.Create(file.Document, "第二版") with { Range = new(4, 16, true) } };
-        foreach (var name in new[] { "sound.wav", "score.mid", "event.json", "image.jpg", "movie.mp4" })
+        foreach (var name in new[] { "sound.wav", "score.mid", "event.nvasset", "image.jpg", "movie.mp4" })
         {
             var path = Path.Combine(root.FullName, name);
-            File.WriteAllText(path, Path.GetExtension(path) == ".json"
-                ? """{"duration":1,"bpm":100,"beatsPerBar":4,"bars":1,"tracks":[]}"""
+            File.WriteAllText(path, Path.GetExtension(path) == ".nvasset"
+                ? """{"TypeId":"NanoVideo.EventScore","Data":{"DurationSeconds":1,"TrackNames":[],"Notes":[],"BarCount":1,"Tempos":[{"Tick":0,"MicrosecondsPerQuarter":600000.0}]}}"""
                 : Path.GetFileName(path));
             file = AssetCatalog.Import(file, path);
         }
@@ -86,7 +86,7 @@ public sealed class TimelineFilesTests : IDisposable
     public void BindingsAcceptTimelineSourcesAndProtectAssetsUsedOnlyInOtherCuts()
     {
         var audio = new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, "Assets/song.wav");
-        var score = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "Assets/data.json");
+        var score = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, "Assets/data.nvasset");
         var sampled = new Clip(Guid.NewGuid(), "谱", ClipKind.Midi, 0, 1) { AssetId = score.Id };
         var marker = new TimelineMarker(Guid.NewGuid(), "段", 0, MarkerKind.Chapter);
         var track = new Track(Guid.NewGuid(), "谱面", TrackKind.Standard) { Clips = [sampled] };

@@ -153,6 +153,15 @@ function Test-NanoVideoManagedPayload
     if ($LASTEXITCODE -ne 0 -or !$response) { throw '脚本进程启动或编译失败。' }
     $result = ($response | ConvertFrom-Json).Result
     if (!$result.Success -or $result.Value -ne 1.75) { throw "脚本进程自检失败 $response" }
+    $temp = [IO.Directory]::CreateDirectory((Join-Path ([IO.Path]::GetTempPath()) "nanovideo-probe-$([guid]::NewGuid())"))
+    try
+    {
+        $compiler = Invoke-NanoVideoCommand "$Payload/NanoVideo.Scripting$suffix" @('--compiler-probe') $temp.FullName @{
+            DOTNET_ROOT = $null; DOTNET_HOST_PATH = $null; PATH = $temp.FullName; NANOVIDEO_PREFERENCES_DIRECTORY = $temp.FullName
+        }
+        if ($compiler.ExitCode -ne 0) { throw "内置 SDK 离线编译或脚本执行失败 $($compiler.Output)" }
+    }
+    finally { $temp.Delete($true) }
     $test = Invoke-NanoVideoCommand "$Payload/NanoVideo.Export.Worker$suffix" @() $Payload
     if ($test.ExitCode -ne 2) { throw "导出进程入口自检失败 $($test.Output)" }
     $broker = Invoke-NanoVideoCommand "$Payload/mcp/NanoVideo.Mcp$suffix" @('--version') $Payload

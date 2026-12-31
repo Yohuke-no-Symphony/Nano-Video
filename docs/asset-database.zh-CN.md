@@ -4,6 +4,8 @@
 
 要从时间线上的片段找到源文件，先读 `EditorClip.AssetId`，再用同一个 GUID 查询资源和请求定位。要让脚本参与逐帧渲染，改用帧或组件上下文提供的只读目录。外部自动化客户端可使用 [MCP 工具](mcp-tools.zh-CN.md)中的 `list_assets`、`read_asset` 和 `ping_asset`。
 
+创建和编辑类型化配置，或扩展文件导入、项目菜单与检查器，请参阅[数据资产、导入器与编辑器菜单](asset-scripts.zh-CN.md)。
+
 ## 选择入口
 
 | 脚本入口 | 读取 | 与工作台交互 |

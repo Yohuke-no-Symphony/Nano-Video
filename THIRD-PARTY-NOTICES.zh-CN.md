@@ -19,6 +19,10 @@ NanoVideo 的原生媒体、依赖准备和安装器参考或改编自 [AegiNext
 - 管道、服务设置和客户端凭据源于 `AegiNext/src/AegiNext.Mcp.Protocol/` 与 `AegiNext/src/AegiNext.Mcp/`。新增按窗口和工程会话路由、工具能力发现、修订检查和请求回执。
 - 桌面连接适配自 `AegiNext/src/AegiNext.Desktop/Automation/McpDesktopAutomation.cs`。客户端配置、安装检测和 Skill 安装适配自 `AegiNext/src/AegiNext.Desktop/Settings/Mcp/McpHarness*.cs`。相关配置与安装测试改编自 `AegiNext/Tests/AegiNext.Desktop.Tests/Settings/McpHarness*Tests.cs`。NanoVideo 使用单独的配置目录、凭据、服务名称及英文 Skill。
 
+## 随附的脚本 SDK
+
+随包 [Microsoft .NET SDK](https://dotnet.microsoft.com/download/dotnet/10.0) 的原始 `LICENSE.txt` 和 `ThirdPartyNotices.txt` 位于 macOS 应用资源或 Windows 安装目录下的 `dotnet/`。版本和压缩包校验值见 [SDK 锁定清单](scripts/build/compiler-sdk.json)。
+
 ## 运行时依赖
 
 - [Model Context Protocol C# SDK](https://github.com/modelcontextprotocol/csharp-sdk) 2.4.0，© Model Context Protocol a Series of LF Projects, LLC.，Apache-2.0。

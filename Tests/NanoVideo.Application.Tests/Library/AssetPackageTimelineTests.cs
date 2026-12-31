@@ -195,8 +195,8 @@ public sealed class AssetPackageTimelineTests : IDisposable
         {
             File.WriteAllBytes(Path.Combine(media.FullName, name), [4, 9, 10]);
         }
-        File.WriteAllText(Path.Combine(media.FullName, "Score.json"),
-            """{"duration":2,"bpm":120,"beatsPerBar":4,"bars":1,"tracks":[]}""");
+        File.WriteAllText(Path.Combine(media.FullName, "Score.nvasset"),
+            """{"TypeId":"NanoVideo.EventScore","Data":{"DurationSeconds":2,"TrackNames":[],"Notes":[],"BarCount":1}}""");
         source = AssetDatabase.Refresh(source);
         var font = source.Document.Resources.Single(item => item.IsFont);
         var style = new TextStyleAsset(Guid.NewGuid(), new() { FontAssetId = font.Id, Family = font.Id.ToString() });

@@ -10,6 +10,24 @@ internal static class Program
 
     private static async Task<int> Main(string[] args)
     {
+        if (args is [ScriptCompilerProcess.ARGUMENT])
+        {
+            return await ScriptCompilerProcess.ServeAsync();
+        }
+        if (args is ["--compiler-probe"])
+        {
+            var source = new Core.Projects.ScriptAsset(Guid.NewGuid(), "Code", "Probe", "return energy + 0.5;", []);
+            var compiledProbe = ProjectScripts.Compile([source]);
+            if (!compiledProbe.Success)
+            {
+                Console.Error.WriteLine(compiledProbe.Message);
+                return 1;
+            }
+            await using var client = new ScriptWorkerClient();
+            client.SetProject(compiledProbe);
+            var probe = await client.ExecuteAsync("", new(0, new(30)), 1.25, TimeSpan.FromSeconds(30), scriptId: source.Id);
+            return probe.Success && probe.Value == 1.75 ? 0 : 1;
+        }
         if (args is not [WORKER_ARGUMENT])
         {
             return 2;

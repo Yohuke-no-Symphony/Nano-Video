@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using NanoVideo.Application.Projects;
+using NanoVideo.Core.Assets;
 using NanoVideo.Core.Projects;
 using NanoVideo.Core.Scripting;
 using NanoVideo.Desktop.Workbench;
@@ -42,7 +43,21 @@ internal sealed class EditorAssetPlan
                 throw Invalid();
             }
             var create = edit.Operation is EditorAssetOperation.CreateText or EditorAssetOperation.CreateFolder;
-            var source = create ? null : file.Document.Resources.SingleOrDefault(item => item.Id == edit.Id && !item.Missing);
+            var source = create ? null : file.Document.Resources.SingleOrDefault(item => item.Id == edit.Id &&
+                !item.Missing && item.Origin is null);
+            var score = edit.Operation == EditorAssetOperation.SaveText ? file.Document.Assets.SingleOrDefault(item =>
+                item.Id == edit.Id && item.Kind == AssetKind.Midi && item.Origin is null &&
+                item.Path.EndsWith(".nvasset", StringComparison.OrdinalIgnoreCase)) : null;
+            if (score is not null)
+            {
+                var location = AssetCatalog.Resolve(file, score);
+                AssetCatalog.VerifyBinding(file, score);
+                if (AssetDisk.Stamp(location) != score.Fingerprint)
+                {
+                    throw Changed(location);
+                }
+                source = new(score.Id, score.Path, File.ReadAllText(location));
+            }
             if (create ? !ids.Add(edit.Id) : source is null || !touched.Add(edit.Id))
             {
                 throw Invalid();
@@ -90,7 +105,7 @@ internal sealed class EditorAssetPlan
                     !metadata.TryGetProperty("Id", out var key) || key.ValueKind != JsonValueKind.String ||
                     !key.TryGetGuid(out var actual) || actual != source.Id ||
                     !metadata.TryGetProperty("Kind", out var kind) || kind.ValueKind != JsonValueKind.String ||
-                    !kind.ValueEquals("Resource"))
+                    !kind.ValueEquals(score is null ? "Resource" : "Media"))
                 {
                     throw Invalid();
                 }
@@ -104,7 +119,10 @@ internal sealed class EditorAssetPlan
                 if (edit.Operation != EditorAssetOperation.Copy)
                 {
                     removed.Add(full);
-                    document = document with { Resources = document.Resources.Where(item => item.Id != source.Id).ToArray() };
+                    if (score is null)
+                    {
+                        document = document with { Resources = document.Resources.Where(item => item.Id != source.Id).ToArray() };
+                    }
                 }
             }
             if (edit.Operation == EditorAssetOperation.Delete)
@@ -119,12 +137,36 @@ internal sealed class EditorAssetPlan
                 {
                     throw Invalid();
                 }
-                if (resource.Extension == ".json")
+                if (resource.Extension == ".nvasset")
                 {
-                    using var json = JsonDocument.Parse(text);
-                    if (EventScoreFormat.Matches(json.RootElement))
+                    var data = DataAssetDocument.Parse(text) ?? throw Invalid();
+                    if (source is not null && DataAssetDocument.Parse(source.Source)?.TypeId != data.TypeId)
                     {
                         throw Invalid();
+                    }
+                    if (data.TypeId == EventScoreAsset.TYPE_ID)
+                    {
+                        data.Read<EventScoreAsset>().Validate();
+                        if (score is null && !create)
+                        {
+                            throw Invalid();
+                        }
+                        if (create)
+                        {
+                            var asset = new ProjectAsset(edit.Id, AssetKind.Midi, path) { Icon = data.Icon };
+                            document = AssetFolders.MoveAsset(document with { Assets = [.. document.Assets, asset] }, edit.Id, folderId);
+                        }
+                        else
+                        {
+                            document = document with
+                            {
+                                Assets = document.Assets.Select(item =>
+                                    item.Id == edit.Id ? item with { Icon = data.Icon } : item).ToArray()
+                            };
+                        }
+                        writes.Add(edit.Id, (path, source?.Path, text));
+                        descriptions.Add(text);
+                        continue;
                     }
                 }
                 if (resource.Extension == ".nvmat" && JsonSerializer.Deserialize<MaterialAsset>(text)?.Id != edit.Id ||
@@ -238,6 +280,8 @@ internal sealed class EditorAssetPlan
         }
         var document = proposed with
         {
+            Assets = proposed.Assets.Select(asset => writes.ContainsKey(asset.Id)
+                ? asset with { Fingerprint = Stamp(AssetDisk.Resolve(root, asset.Path)) } : asset).ToArray(),
             Resources = proposed.Resources.Select(resource => writes.ContainsKey(resource.Id)
                 ? resource with
                 {

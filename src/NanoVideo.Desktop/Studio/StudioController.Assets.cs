@@ -25,6 +25,7 @@ internal sealed partial class StudioController
         assets.ImportRequested += () => _ = RunAsync(ImportAsync);
         assets.ExportAssetPackageRequested += id => _ = RunAsync(() => ExportAssetPackageAsync(id));
         assets.NewLayerEffectRequested += () => _ = RunAsync(() => ShowLayerEffectAsync());
+        assets.Model.TypeIcon = type => InspectorVersion?.AvailableEditors.DataAssets.GetValueOrDefault(type)?.Icon;
         assets.Model.TwoColumns = host.Settings.ProjectTwoColumns;
         if (host.Settings.ProjectThumbnailSize > 0)
         {
@@ -287,7 +288,7 @@ internal sealed partial class StudioController
             await CreateAsync(true);
         }
         if (File is not { } file || !await CanDiscardCode() ||
-            paths.Any(path => Directory.Exists(path) || Path.GetExtension(path).ToLowerInvariant() is ".cs" or ".nvgraph")
+            paths.Any(path => Directory.Exists(path) || Path.GetExtension(path).ToLowerInvariant() is ".cs" or ".nvgraph" or ".dll" or ".asmdef" or ".asmref")
                 && !await ConfirmExternalCodeAsync() || !ReferenceEquals(File, file))
         {
             return;

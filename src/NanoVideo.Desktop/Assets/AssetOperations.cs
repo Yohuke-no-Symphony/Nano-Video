@@ -81,6 +81,10 @@ internal static partial class AssetOperations
             }).ToArray(),
             Assets = next.Assets.Select(asset =>
             {
+                if (asset.Origin is not null)
+                {
+                    return asset;
+                }
                 var folder = AssetFolders.RelativePath(next, AssetFolders.FolderOf(next, asset));
                 var rename = old.Assets.FirstOrDefault(item => item.Id == asset.Id)?.Alias != asset.Alias;
                 var name = rename ? asset.Name : Path.GetFileName(asset.Path);

@@ -76,10 +76,8 @@ public sealed class TrackGroupTests
         var file = ProjectCreationService.Create(root.FullName, project);
         foreach (var name in new[] { "未绑定", "目标" })
         {
-            var score = Path.Combine(root.FullName, name + ".json");
-            File.WriteAllText(score, $$"""
-                {"duration":2,"bpm":120,"beatsPerBar":4,"bars":1,"tracks":[{"name":"{{name}}","notes":[]}]}
-                """);
+            var score = Path.Combine(root.FullName, name + ".nvasset");
+            File.WriteAllText(score, $$$"""{"TypeId":"NanoVideo.EventScore","Data":{"DurationSeconds":2,"TrackNames":["{{{name}}}"],"Notes":[],"BarCount":1}}""");
             file = AssetCatalog.Import(file, score);
         }
         var target = file.Document.Assets[1];

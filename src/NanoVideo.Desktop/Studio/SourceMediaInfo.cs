@@ -2,6 +2,7 @@ using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Workbench;
 using NanoVideo.Media;
+using NanoVideo.Pipeline;
 
 namespace NanoVideo.Desktop.Studio;
 
@@ -11,7 +12,7 @@ internal sealed record SourceMediaInfo(double Duration, bool HasAudio, double Au
         string? sourcePath = null)
     {
         token.ThrowIfCancellationRequested();
-        var path = sourcePath ?? AssetCatalog.Resolve(file, asset);
+        var path = sourcePath ?? AssetCatalog.ResolvePlayback(file, asset);
         if (!System.IO.File.Exists(path))
         {
             throw new FileNotFoundException(UiLanguage.Get("SequenceInvalidMedia"), path);
@@ -20,9 +21,7 @@ internal sealed record SourceMediaInfo(double Duration, bool HasAudio, double Au
         var duration = asset.Kind switch
         {
             AssetKind.Image => 5,
-            AssetKind.Midi when Path.GetExtension(path).Equals(".json", StringComparison.OrdinalIgnoreCase) =>
-                await Task.Run(() => EventScore.Load(path).DurationSeconds, token),
-            AssetKind.Midi => (await MidiSource.LoadAsync(path, token: token)).DurationSeconds,
+            AssetKind.Midi => (await MediaImporter.ReadScoreAsync(file.CacheProjectDirectory, asset, path, token)).DurationSeconds,
             _ => info!.DurationSeconds
         };
         if (duration <= 0 || !double.IsFinite(duration) ||
@@ -31,6 +30,6 @@ internal sealed record SourceMediaInfo(double Duration, bool HasAudio, double Au
         {
             throw new InvalidDataException(UiLanguage.Get("SequenceInvalidMedia"));
         }
-        return new(duration, info?.HasAudio == true, info?.AudioOffsetSeconds ?? 0);
+        return new(duration, info?.HasAudio == true && (asset.Kind != AssetKind.Video || asset.ImportSettings?.VideoAudio != false), info?.AudioOffsetSeconds ?? 0);
     }
 }

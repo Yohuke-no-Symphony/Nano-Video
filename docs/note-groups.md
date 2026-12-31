@@ -16,7 +16,7 @@ Group IDs stay stable across renaming and reordering, so manual assignments foll
 
 An explicit instance source overrides the graph default. Deleted bindings stay disconnected. For track sampling, source time is the clip in point plus elapsed clip time multiplied by speed. Each active clip uses its own source track and mapping. Select a track from the current timeline in the transport's beat menu. Auto mode shows only unambiguous beats and stays blank for conflicting sources or time mappings. Track selection lasts for the current edit session and resets to Auto when you switch timelines.
 
-An event score in JSON requires positive `duration` and `bpm` values, positive integers for `beatsPerBar` and `bars`, and a `tracks` array. Each track has a `name` and `notes`. A note lists start and end in seconds, pitch and velocity, in that order. Optional `offset` sets the start of the first bar. Scanning skips ordinary JSON. Explicitly importing an unsupported score reports a format error.
+Expand a MIDI source to find its read-only `EventScoreAsset`. Change track and channel filters, transposition and velocity on the parent. Reimport preserves the tempo map, meter map and track identities. Extract the child to a standalone `.nvasset` to edit notes or markers independently. Ordinary `.json` files are read as `TextAsset`.
 
 ## Project files and reuse
 

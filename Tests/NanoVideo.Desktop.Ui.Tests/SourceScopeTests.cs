@@ -163,11 +163,8 @@ public sealed class SourceScopeTests : IDisposable
 
     private async Task<SourcePlayer> OpenScoreAsync()
     {
-        var path = Path.Combine(root.FullName, "测试.json");
-        await File.WriteAllTextAsync(path, """
-            {"duration":4,"bpm":120,"beatsPerBar":4,"bars":2,
-             "tracks":[{"name":"Piano","notes":[[0.25,1.2,60,60],[1,1.5,67,86],[2,3.25,64,127]]}]}
-            """, TestContext.Current.CancellationToken);
+        var path = Path.Combine(root.FullName, "测试.nvasset");
+        await File.WriteAllTextAsync(path, """{"TypeId":"NanoVideo.EventScore","Data":{"DurationSeconds":4,"TrackNames":["Piano"],"Notes":[{"Start":0.25,"End":1.2,"Track":0,"Pitch":60,"Velocity":0.472440945},{"Start":1,"End":1.5,"Track":0,"Pitch":67,"Velocity":0.677165354},{"Start":2,"End":3.25,"Track":0,"Pitch":64,"Velocity":1.0}],"BarCount":2}}""", TestContext.Current.CancellationToken);
         return await OpenAsync(path);
     }
 

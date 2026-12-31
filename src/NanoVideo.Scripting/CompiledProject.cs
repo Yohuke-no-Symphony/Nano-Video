@@ -1,20 +1,25 @@
+using NanoVideo.Core.Projects;
 using System.Reflection;
 using System.Runtime.Loader;
 
 namespace NanoVideo.Scripting;
 
-// Worker only. All nodes in one project revision share a single assembly emission and load.
+// One collectible context per project revision. Resolve only the supplied assembly images.
 internal sealed partial class CompiledProject(ScriptArtifact artifact) : IDisposable
 {
     private readonly AssemblyLoadContext context = new(null, isCollectible: true);
     private readonly Dictionary<Guid, CompiledScript> nodes = [];
-    private Assembly? assembly;
+    private readonly Dictionary<string, Assembly> assemblies = new(StringComparer.OrdinalIgnoreCase);
 
     internal ScriptResult Execute(Guid id, ScriptRequest request)
     {
         if (artifact.Build.Diagnostics.Any(d => d.IsError))
         {
             return new(null, [], artifact.Build.Diagnostics);
+        }
+        if (TryExecuteExtension(request, out var extensionResult))
+        {
+            return extensionResult;
         }
         if (request.Window is { } input && request.Editor is { } snapshot && request.Selection is { } selected)
         {
@@ -36,18 +41,34 @@ internal sealed partial class CompiledProject(ScriptArtifact artifact) : IDispos
         }
         if (!nodes.TryGetValue(id, out var node))
         {
-            assembly ??= Load();
-            node = new CompiledScript(artifact.Build, id, assembly);
+            node = new CompiledScript(artifact.Build, id, AssemblyFor(id));
             nodes.Add(id, node);
         }
         return node.Execute(request);
     }
 
-    private Assembly Load()
+    private Assembly AssemblyFor(Guid id)
     {
-        using var image = new MemoryStream(artifact.Image, writable: false);
-        using var symbols = new MemoryStream(artifact.Symbols, writable: false);
-        return context.LoadFromStream(image, symbols);
+        if (assemblies.Count == 0)
+        {
+            // Dependencies precede their consumers, including managed plug-ins.
+            foreach (var module in artifact.Modules)
+            {
+                assemblies.Add(module.Name, Load(module.Image, module.Symbols));
+            }
+            if (artifact.Image.Length != 0)
+            {
+                assemblies.Add(ScriptAssemblyPlan.DEFAULT_NAME, Load(artifact.Image, artifact.Symbols));
+            }
+        }
+        return assemblies[Build.Assemblies.GetValueOrDefault(id, ScriptAssemblyPlan.DEFAULT_NAME)];
+    }
+
+    private Assembly Load(byte[] bytes, byte[] pdb)
+    {
+        using var image = new MemoryStream(bytes, writable: false);
+        using var symbols = new MemoryStream(pdb, writable: false);
+        return pdb.Length == 0 ? context.LoadFromStream(image) : context.LoadFromStream(image, symbols);
     }
 
     internal ScriptBuild Build => artifact.Build;
@@ -69,7 +90,7 @@ internal sealed partial class CompiledProject(ScriptArtifact artifact) : IDispos
         nodes.Clear();
         window?.Dispose();
         window = null;
-        assembly = null;
+        assemblies.Clear();
         context.Unload();
         if (errors is not null)
         {

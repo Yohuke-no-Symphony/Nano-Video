@@ -24,8 +24,8 @@ public sealed class BeatSourceTests
         var studio = new StudioController(window, host);
         try
         {
-            var path = Path.Combine(directory.FullName, "events.json");
-            File.WriteAllText(path, """{"duration":12,"bpm":80,"beatsPerBar":3,"bars":6,"tracks":[]}""");
+            var path = Path.Combine(directory.FullName, "events.nvasset");
+            File.WriteAllText(path, """{"TypeId":"NanoVideo.EventScore","Data":{"DurationSeconds":12,"TrackNames":[],"Notes":[],"BarCount":6,"Tempos":[{"Tick":0,"MicrosecondsPerQuarter":750000.0}],"Meters":[{"Tick":0,"Numerator":3,"Denominator":4}]}}""");
             var score = new ProjectAsset(Guid.NewGuid(), AssetKind.Midi, path);
             var first = new Clip(Guid.NewGuid(), "A", ClipKind.Midi, 0, 5) { AssetId = score.Id };
             var second = first with { Id = Guid.NewGuid(), Name = "B", Speed = 2 };

@@ -14,6 +14,7 @@ internal sealed partial record ScriptVersion
     private GraphAsset[] ShaderDefinitions { get; init; } = [];
 
     internal static bool RequiresCompilation(ProjectDocument document) => document.Scripts.Length > 0 ||
+        document.Resources.Any(r => r.Extension is ".asmdef" or ".asmref") ||
         document.Graphs.Any(graph => graph.Kind is GraphKind.Shader or GraphKind.ShaderSubgraph &&
             graph.Graph.Nodes.Any(node => node.Kind == "ShaderFunction"));
 

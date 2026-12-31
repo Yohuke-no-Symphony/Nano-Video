@@ -5,7 +5,7 @@ using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Scenes;
 using NanoVideo.Desktop.Workbench;
 using NanoVideo.Graph;
-using NanoVideo.Media;
+using NanoVideo.Pipeline;
 using static NanoVideo.Desktop.Studio.StudioUi;
 
 namespace NanoVideo.Desktop.Studio;
@@ -100,10 +100,10 @@ internal sealed partial class StudioController
             {
                 throw new InvalidOperationException(UiLanguage.Get("SaveProjectFirst"));
             }
-            var path = AssetCatalog.Resolve(file, asset);
+            var path = AssetCatalog.ResolvePlayback(file, asset);
             return Operations.RunAsync("Tasks.ReadScore", async context =>
             {
-                var score = await EventScore.LoadAsync(path, context.CancellationToken).ConfigureAwait(false);
+                var score = await MediaImporter.OpenScoreAsync(file.CacheProjectDirectory, asset, path, context.CancellationToken).ConfigureAwait(false);
                 return (score.TrackNames, score.TrackKeys);
             }, restrictEditing: false, canCancel: true, cancellationToken: cancellationToken);
         }

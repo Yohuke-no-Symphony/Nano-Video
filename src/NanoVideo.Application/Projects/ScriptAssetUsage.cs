@@ -33,6 +33,7 @@ internal sealed class ScriptAssetUsage
             if (catalog.GetAssetInfo(path) is { Type: not AssetType.Folder } item && (!item.Missing || Paths.Contains(path)))
             {
                 result.Add(item.Id);
+                result.UnionWith(catalog.GetSubAssets(item.Id).Select(child => child.Id));
             }
             else if (strict && Paths.Contains(path))
             {
@@ -48,7 +49,7 @@ internal sealed class ScriptAssetUsage
             foreach (var id in catalog.FindAssets(filter, folders.Length == 0 ? null : folders))
             {
                 if (catalog.GetAssetInfo(id) is { Type: not AssetType.Folder } item &&
-                    (target is null || AssetReader.Supports(item.Type, target)))
+                    (target is null || AssetReader.Supports(item, target)))
                 {
                     result.Add(id);
                 }

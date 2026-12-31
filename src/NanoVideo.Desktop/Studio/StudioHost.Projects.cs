@@ -146,7 +146,7 @@ internal sealed partial class StudioHost
                 if (ScriptVersion.RequiresCompilation(loaded.Document))
                 {
                     context.ReportProgress(new("Tasks.CompileScripts"));
-                    compiled = ScriptVersion.Compile(loaded.Document.Scripts, context.CancellationToken, loaded.Document.Resources, loaded.Document.Graphs);
+                    compiled = ScriptVersion.Compile(loaded.Document.Scripts, context.CancellationToken, loaded.Document.Resources, loaded.Document.Graphs, loaded.DirectoryPath);
                 }
                 return (loaded, compiled);
             }), resource: plan.File.Path);

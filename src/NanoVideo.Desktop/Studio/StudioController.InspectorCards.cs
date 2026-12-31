@@ -261,6 +261,13 @@ internal sealed partial class StudioController
                     panel.Children.Contains(source) && source.Slot != "Transform",
                     (source, after) => Move(Key(source), key, after));
             }
+            var type = card.Slot;
+            if (type == "Script")
+            {
+                var script = (clip?.Components ?? track.Components).FirstOrDefault(component => component.Id == card.Id);
+                type = CurrentComponents.FirstOrDefault(schema => schema.ScriptId == script?.ScriptId)?.TypeName ?? type;
+            }
+            AppendInspectorScriptMenus(card, card.Id, type);
             panel.Children.Add(card);
         }
 
