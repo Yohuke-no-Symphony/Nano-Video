@@ -49,6 +49,41 @@ public sealed class OutputSettingsTests : IDisposable
     }
 
     [Theory]
+    [InlineData(.250000333333, .6, "新章", 2)]
+    [InlineData(.26, .4999999, "上章", 3)]
+    public async Task WorkerClipsChaptersAtTheOutputTimebase(double first, double last, string title, int count)
+    {
+        var file = await CreateAsync();
+        var sequence = file.Document.Sequence with
+        {
+            Markers =
+            [
+                new(Guid.NewGuid(), "序章", 0, MarkerKind.Chapter),
+                new(Guid.NewGuid(), "上章", .1, MarkerKind.Chapter),
+                new(Guid.NewGuid(), "新章", first, MarkerKind.Chapter),
+                new(Guid.NewGuid(), "中段", .4, MarkerKind.Chapter),
+                new(Guid.NewGuid(), "下章", last, MarkerKind.Chapter)
+            ]
+        };
+        file = ProjectStore.Persist(file with { Document = file.Document with { Sequence = sequence } });
+        var settings = new VideoExportSettings(new(128, 72), new(24), new(.25, .5))
+        {
+            EncodeMode = HardwareMode.Cpu, Audio = AudioExportMode.None
+        };
+        var output = Path.Combine(root.FullName, "选段.mp4");
+        await VideoExport.RunAsync(file, output, default, outputSettings: settings);
+        using var probe = await ExportTools.ProbeAsync(output);
+        var chapters = probe.RootElement.GetProperty("chapters");
+        Assert.Equal(count, chapters.GetArrayLength());
+        Assert.Equal(title, chapters[0].GetProperty("tags").GetProperty("title").GetString());
+        Assert.Equal("0.000000", chapters[0].GetProperty("start_time").GetString());
+        var final = chapters[count - 1];
+        Assert.Equal("中段", final.GetProperty("tags").GetProperty("title").GetString());
+        Assert.Equal("0.150000", final.GetProperty("start_time").GetString());
+        Assert.Equal("0.250000", final.GetProperty("end_time").GetString());
+    }
+
+    [Theory]
     [InlineData(VideoCodec.ProRes4444, "ap4h", false)]
     [InlineData(VideoCodec.ProRes4444Xq, "ap4x", true)]
     public async Task StraightAlphaAndMotionAreRenderedAtOutputClock(VideoCodec codec, string tag, bool retained)

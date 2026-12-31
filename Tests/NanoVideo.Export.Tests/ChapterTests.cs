@@ -1,3 +1,4 @@
+using NanoVideo.Core.Projects;
 using NanoVideo.Media.Tests;
 
 namespace NanoVideo.Export.Tests;
@@ -22,6 +23,19 @@ public sealed class ChapterTests
         Assert.Equal("0.347000", markers[1].GetProperty("start_time").GetString());
         Assert.Equal("1.000000", markers[1].GetProperty("end_time").GetString());
         Assert.Empty(Directory.GetFiles(fixture.DirectoryPath, "*.ffmetadata"));
+    }
+
+    [Fact]
+    public void ClippingDoesNotMergeAuthoredChaptersInTheSameMillisecond()
+    {
+        var chapters = ChapterMetadata.ForRange(
+        [
+            new(Guid.NewGuid(), "后", .2502, MarkerKind.Chapter),
+            new(Guid.NewGuid(), "前章", .1, MarkerKind.Chapter),
+            new(Guid.NewGuid(), "先", .2501, MarkerKind.Chapter)
+        ], .25, .5);
+        Assert.Equal(["先", "后"], chapters.Select(chapter => chapter.Title));
+        Assert.Throws<InvalidDataException>(() => ChapterMetadata.Build(chapters, .5));
     }
 
     [Fact]

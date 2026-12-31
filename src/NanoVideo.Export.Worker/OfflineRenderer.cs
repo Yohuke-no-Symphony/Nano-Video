@@ -63,12 +63,7 @@ internal static class OfflineRenderer
         var geometry = settings.Geometry;
         var placement = geometry.Place(size.Width, size.Height);
         info = new SKImageInfo(geometry.Width, geometry.Height, SKColorType.Bgra8888, SKAlphaType.Premul);
-        var chapters = snapshot.Document.Sequence.Markers
-            .Where(marker => marker.Kind == MarkerKind.Chapter && !string.IsNullOrWhiteSpace(marker.Name) &&
-                marker.Start < range.Start + pipeline.Duration)
-            .OrderBy(marker => marker.Start)
-            .Select(marker => new VideoChapter(Math.Max(0, marker.Start - range.Start), marker.Name))
-            .GroupBy(chapter => chapter.StartSeconds).Select(group => group.Last()).ToArray();
+        var chapters = ChapterMetadata.ForRange(snapshot.Document.Sequence.Markers, range.Start, pipeline.Duration);
         var mix = pipeline.Mix;
         var original = settings.Audio == AudioExportMode.None ? null : mix.DirectSource(range.Start, pipeline.Duration);
         var options = new VideoExportOptions(MediaTools.Resolve("ffprobe"),

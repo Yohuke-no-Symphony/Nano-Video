@@ -1,9 +1,42 @@
+using NanoVideo.Core.Projects;
 using NanoVideo.Localization;
 
 namespace NanoVideo.Export;
 
 internal readonly record struct ChapterMetadata(long Start, long End, string Title)
 {
+    internal static VideoChapter[] ForRange(IEnumerable<TimelineMarker> markers, double start, double duration)
+    {
+        var final = Milliseconds(duration);
+        var chapters = new List<VideoChapter>();
+        TimelineMarker? preceding = null;
+        var ordered = markers
+            .Where(marker => marker.Kind == MarkerKind.Chapter && !string.IsNullOrWhiteSpace(marker.Name) &&
+                marker.Start < start + duration)
+            .OrderBy(marker => marker.Start);
+        foreach (var marker in ordered)
+        {
+            if (marker.Start < start)
+            {
+                preceding = marker;
+                continue;
+            }
+            var offset = marker.Start - start;
+            if (Milliseconds(offset) >= final)
+            {
+                break;
+            }
+            chapters.Add(new(offset, marker.Name));
+        }
+
+        // Only carry a previous chapter over a representable gap. Keep authored collisions for Build to reject.
+        if (preceding is not null && final > 0 && (chapters.Count == 0 || Milliseconds(chapters[0].StartSeconds) > 0))
+        {
+            chapters.Insert(0, new(0, preceding.Name));
+        }
+        return [.. chapters];
+    }
+
     internal static ChapterMetadata[] Build(IReadOnlyList<VideoChapter>? chapters, double duration)
     {
         if (chapters == null || chapters.Count == 0)
