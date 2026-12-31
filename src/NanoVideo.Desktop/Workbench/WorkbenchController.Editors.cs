@@ -15,36 +15,49 @@ internal sealed partial class WorkbenchController
 
     internal void SetEditorLayout(WorkbenchLayout? layout) => requestedLayout = layout;
 
-    public Control OpenEditor(string id, string title, Func<Control> factory, Func<bool>? canClose = null, Action? closed = null)
+    public Control OpenEditor(string id, string title, Func<Control> factory, Func<bool>? canClose = null,
+        Action? closed = null, string? group = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(id);
         if (!editors.TryGetValue(id, out var tool))
         {
             var content = factory();
-            tool = new(WorkbenchPanel.Graph)
+            var existing = string.IsNullOrWhiteSpace(group) ? null :
+                editors.Values.FirstOrDefault(candidate => candidate.EditorGroup == group);
+            if (existing is not null)
             {
-                Id = "editor:" + id, EditorId = id, Title = title, AcceptClose = canClose, Closed = closed
-            };
-            tool.Body.Content = content;
+                // The group owns its inactive sessions. Switching the dock content does not close them.
+                editors.Remove(existing.EditorId!);
+            }
+            tool = existing ?? new WorkbenchTool(WorkbenchPanel.Graph) { EditorGroup = group };
             editors.Add(id, tool);
-            tool.DockHost.ContextMenu = new ContextMenu
+            tool.SetEditor(id, title, content, canClose, closed);
+            if (existing is null)
             {
-                Items =
+                tool.DockHost.ContextMenu = new ContextMenu
                 {
-                    WorkbenchMenu.Item("Float", UiLanguage.Get("Float"), () => FloatEditor(id)),
-                    WorkbenchMenu.Item("Dock", UiLanguage.Get("Dock"), () => DockEditor(id)),
-                    WorkbenchMenu.Item("Close", UiLanguage.Get("Close"), () => CloseEditor(id))
-                }
-            };
-            EditorOpened?.Invoke(tool);
-            AttachEditor(tool);
+                    Items =
+                    {
+                        WorkbenchMenu.Item("Float", UiLanguage.Get("Float"), () => FloatEditor(tool.EditorId!)),
+                        WorkbenchMenu.Item("Dock", UiLanguage.Get("Dock"), () => DockEditor(tool.EditorId!)),
+                        WorkbenchMenu.Item("Close", UiLanguage.Get("Close"), () => CloseEditor(tool.EditorId!))
+                    }
+                };
+                EditorOpened?.Invoke(tool);
+                AttachEditor(tool);
+            }
         }
         this.factory.SetActiveDockable(tool);
         if (tool.Owner is IDock tabs)
         {
             this.factory.SetFocusedDockable(tabs, tool);
         }
-        (TopLevel.GetTopLevel(tool.Body) as Window)?.Activate();
+        var window = TopLevel.GetTopLevel(tool.Body) as Window;
+        if (window is FloatingWorkbenchWindow host)
+        {
+            host.ShowTitle(tool);
+        }
+        window?.Activate();
         return (Control)tool.Body.Content!;
     }
 

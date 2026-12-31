@@ -2,7 +2,9 @@
 
 English · [简体中文](rig-editing.zh-CN.md)
 
-Open a character’s `.nvrig` asset to edit its shared binding. Use **Edit motion** on a `.nvanim` asset to open the animation editor. Each asset has its own working copy and undo stack. The [character animation guide](rig-animation.md) covers importing artwork, mapping channels between characters and playing actions through controllers.
+Open a character’s `.nvrig` asset to edit its shared binding. Use **Edit motion** on a `.nvanim` asset to open the animation editor. Each workspace has one 2D Rig Editor and one Animator editor. Open another rig or controller in Project to switch the corresponding panel in place, even when it floats. Reopen an asset to resume its draft and undo history. Closing a panel reviews all its unsaved drafts. Motion editors keep separate tabs. The [character animation guide](rig-animation.md) covers importing artwork, mapping channels between characters and playing actions through controllers.
+
+A pose (`.nvpose`) stores fixed channel values, such as a hand position. A motion (`.nvanim`) has a duration and keyframes, such as the hand moving to a piano key and back. Double-click either asset to preview it on the corresponding rig.
 
 Use the top tabs to switch between Bone, Mesh, Weights, Constraints and Test pose. Choose tools above the canvas on the left and toggle artwork, wireframe and diagnostics on the right. The Inspector shows settings for the current mode. Expand **Layer slots** in Bone, Mesh or Weights to change images and alternatives. Drag the divider between the two lists to change their heights.
 

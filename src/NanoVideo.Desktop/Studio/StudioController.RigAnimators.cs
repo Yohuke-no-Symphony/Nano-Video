@@ -1,5 +1,4 @@
 using Avalonia.Controls;
-using Avalonia.Threading;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Assets;
@@ -97,10 +96,9 @@ internal sealed partial class StudioController
     {
         var id = resource.Id;
         var key = MotionKey(id);
-        var title = RigEditorTitle(resource);
         var project = ProjectId;
         var owner = workspace;
-        Window.Workbench.OpenEditor(key, title, () =>
+        OpenRigPanel(resource, key, () =>
         {
             var vm = new RigAnimatorViewModel(resource, () => Document, LoadRigImage, Save,
                 (command, asset) => _ = RunAsync(() => ResourceCommandAsync(command, asset)));
@@ -121,31 +119,6 @@ internal sealed partial class StudioController
             return vm.IsController
                 ? new RigAnimatorWindow(vm, (picker, mask) => RigDraftReference(vm, picker, mask))
                 : new RigActionView { DataContext = vm };
-        }, () =>
-        {
-            if (!motionEditors.TryGetValue(id, out var vm) || !vm.Dirty)
-            {
-                return true;
-            }
-            if (!rigClosePrompt)
-            {
-                rigClosePrompt = true;
-                Dispatcher.UIThread.Post(() => _ = RunAsync(async () =>
-                {
-                    try
-                    {
-                        if (await ResolveMotionAsync(vm, Window) && project == ProjectId)
-                        {
-                            Window.Workbench.CloseEditor(key, force: true);
-                        }
-                    }
-                    finally
-                    {
-                        rigClosePrompt = false;
-                    }
-                }));
-            }
-            return false;
         }, () =>
         {
             Changed -= Refresh;

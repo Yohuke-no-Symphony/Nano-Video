@@ -2,7 +2,7 @@
 
 English · [简体中文](animator-editor.zh-CN.md) · [Evaluation and assets](rig-animation.md) · [Rig and action editors](rig-editing.md)
 
-Open a `.nvcontroller` in the project panel. Use the Animation layer and Parameters tabs on the left. Click a layer or empty graph space to inspect duration, entry state, layer weight and mask. Clicking a node or transition shows only its properties on the right. The outline marks the selection. Dots and progress bars mark playback. Narrow floating windows put the graph on top. Save updates the shared controller and edited masks. Applying the saved controller to the selected character clip is a separate command. Check the bone mapping and parameter sources before applying it.
+Open a `.nvcontroller` in the project panel. Opening a different controller reuses the same docked or floating window. Switch back by opening the first controller again. Each keeps its own draft and undo history until the window closes. Use the Animation layer and Parameters tabs on the left. Click a layer or empty graph space to inspect duration, entry state, layer weight and mask. Clicking a node or transition shows only its properties on the right. The outline marks the selection. Dots and progress bars mark playback. Narrow floating windows put the graph on top. Save updates the shared controller and edited masks. Applying the saved controller to the selected character clip is a separate command. Check the bone mapping and parameter sources before applying it.
 
 ## Organize states
 
@@ -28,6 +28,8 @@ Double-click the tree to enter its node graph. Select a child to edit motion, th
 Use **+** on the Parameters tab to choose Float, Int, Bool or Trigger. A lock means a transition, blend tree or character instance still references the parameter. Remove these references across the project before changing its type or deleting it.
 
 ## Masks
+
+A rig mask is a `.nvasset` data asset that weights the channels an animation layer can change. To find where it is used, right-click the mask in Project and choose **Show references**. Open a controller listed under **Used by**, select a layer and inspect its mask field.
 
 Use the circle beside **Bone mask** to choose a compatible `.nvasset`. Double-click the reference to expand the weights. **Animation layer ⋯** offers **New mask** and **Duplicate mask**. Both assign the resulting file to the current layer. Duplicate a shared mask before changing one layer independently. Creating or duplicating a mask adds a project asset that survives discarding the controller draft.
 

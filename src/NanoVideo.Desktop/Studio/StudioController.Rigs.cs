@@ -1,6 +1,5 @@
 using System.Text.Json;
 using Avalonia.Controls;
-using Avalonia.Threading;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Rigs;
@@ -31,11 +30,16 @@ internal sealed partial class StudioController
     {
         foreach (var (id, model) in rigEditors)
         {
-            owner.Remember(RigKey(id), RigEditorState.Capture(model));
+            Remember(RigKey(id), RigEditorState.Capture(model));
         }
         foreach (var (id, model) in motionEditors)
         {
-            owner.Remember(MotionKey(id), RigAnimatorState.Capture(model));
+            Remember(MotionKey(id), RigAnimatorState.Capture(model));
+        }
+
+        void Remember(string key, string state)
+        {
+            owner.Remember(Window.Workbench.Editors.ContainsKey(key) ? key : "closed:" + key, state);
         }
     }
 
@@ -45,34 +49,16 @@ internal sealed partial class StudioController
         {
             closingRigs.Clear();
             closingMotions.Clear();
-            foreach (var id in motionEditors.Keys.ToArray())
+            foreach (var key in Window.Workbench.Editors.Keys.Where(rigSessions.ContainsKey).ToArray())
             {
-                Window.Workbench.CloseEditor(MotionKey(id), force: true);
-            }
-            foreach (var id in rigEditors.Keys.ToArray())
-            {
-                Window.Workbench.CloseEditor(RigKey(id), force: true);
+                Window.Workbench.CloseEditor(key, force: true);
             }
         }
         Window.Closed += (_, _) => Clear();
         Opened += () =>
         {
             Clear();
-            var ids = Window.Workbench.SavedEditors.ToHashSet();
-            foreach (var resource in Document.Resources.Where(r => r.Extension == ".nvrig" && !r.Missing &&
-                ids.Contains(RigKey(r.Id))))
-            {
-                _ = RunAsync(() => ResourceCommandAsync("Open", resource.Id));
-            }
-            foreach (var resource in Document.Resources.Where(r => RigResources.IsMotion(r) && !r.Missing &&
-                ids.Contains(MotionKey(r.Id))))
-            {
-                _ = RunAsync(() => ResourceCommandAsync("EditMotion", resource.Id));
-            }
-            if (rigEditors.Count > 0 || motionEditors.Count > 0)
-            {
-                Window.Workbench.RestoreEditors();
-            }
+            RestoreRigPanels();
         };
     }
 
@@ -80,7 +66,8 @@ internal sealed partial class StudioController
     {
         commands.Add((UiLanguage.Get("Rig.Title"), () => _ = RunAsync(async () =>
         {
-            var target = Document.Resources.FirstOrDefault(r => r.Id == ActiveAssetId && r.Extension == ".nvrig")
+            var target = Document.Resources.FirstOrDefault(r => r.Id == ActiveAssetId && r.Extension == ".nvrig" && !r.Missing)
+                ?? Document.Resources.FirstOrDefault(r => r.Extension == ".nvrig" && !r.Missing && Window.Workbench.Editors.ContainsKey(RigKey(r.Id)))
                 ?? Document.Resources.FirstOrDefault(r => r.Extension == ".nvrig" && !r.Missing);
             if (target is not null)
             {
@@ -93,7 +80,8 @@ internal sealed partial class StudioController
         }), () => _ = RunAsync(() => ResourceCommandAsync("NewRig", null))));
         commands.Add((UiLanguage.Get("RigAnimator.Title"), () => _ = RunAsync(async () =>
         {
-            var selected = Document.Resources.FirstOrDefault(r => r.Id == ActiveAssetId && RigResources.IsMotion(r) && !r.Missing)
+            var selected = Document.Resources.FirstOrDefault(r => r.Id == ActiveAssetId && RigResources.IsAnimator(r) && !r.Missing)
+                ?? Document.Resources.FirstOrDefault(r => RigResources.IsAnimator(r) && !r.Missing && Window.Workbench.Editors.ContainsKey(MotionKey(r.Id)))
                 ?? Document.Resources.FirstOrDefault(r => RigResources.IsAnimator(r) && !r.Missing);
             if (selected is not null)
             {
@@ -132,11 +120,10 @@ internal sealed partial class StudioController
     {
         var id = resource.Id;
         var key = RigKey(id);
-        var title = RigEditorTitle(resource);
         var project = ProjectId;
         var owner = workspace;
         var saving = false;
-        Window.Workbench.OpenEditor(key, title, () =>
+        OpenRigPanel(resource, key, () =>
         {
             var asset = RigResources.Read<RigAsset>(resource);
             var model = new RigEditorViewModel(asset,
@@ -158,31 +145,6 @@ internal sealed partial class StudioController
                     }
                 }));
             return view;
-        }, () =>
-        {
-            if (!rigEditors.TryGetValue(id, out var vm) || !vm.Dirty)
-            {
-                return true;
-            }
-            if (!rigClosePrompt)
-            {
-                rigClosePrompt = true;
-                Dispatcher.UIThread.Post(() => _ = RunAsync(async () =>
-                {
-                    try
-                    {
-                        if (await ResolveRigAsync(vm, Window) && project == ProjectId)
-                        {
-                            Window.Workbench.CloseEditor(key, force: true);
-                        }
-                    }
-                    finally
-                    {
-                        rigClosePrompt = false;
-                    }
-                }));
-            }
-            return false;
         }, () =>
         {
             Changed -= Refresh;
@@ -255,7 +217,7 @@ internal sealed partial class StudioController
                 }
             }
             var affected = affectedClips.Select(item => item.Title).ToArray();
-            if (affected.Length > 0 && await Choose(Window, title,
+            if (affected.Length > 0 && await Choose(Window, RigEditorTitle(resource),
                 UiLanguage.Format("Rig.Affected", affected.Length, string.Join(Environment.NewLine, affected)),
                 UiLanguage.Get("Apply"), UiLanguage.Get("Cancel")) != 1)
             {
@@ -366,7 +328,9 @@ internal sealed partial class StudioController
 
     private async Task<bool> ResolveRigAsync(RigEditorViewModel vm, Window owner, bool deferDiscard = false)
     {
-        switch (await Choose(owner, UiLanguage.Get("Rig.Title"), UiLanguage.Get("Rig.Close"),
+        var title = Document.Resources.FirstOrDefault(r => r.Id == vm.Draft.Id) is { } resource
+            ? RigEditorTitle(resource) : UiLanguage.Get("Rig.Title");
+        switch (await Choose(owner, title, UiLanguage.Get("Rig.Close"),
             UiLanguage.Get("Apply"), UiLanguage.Get("Discard"), UiLanguage.Get("Cancel")))
         {
             case 1:
@@ -377,10 +341,6 @@ internal sealed partial class StudioController
                 {
                     // A later project or window prompt can still veto the close.
                     closingRigs[vm.Draft.Id] = vm.Draft;
-                }
-                else
-                {
-                    vm.Discard();
                 }
                 return true;
             default:
