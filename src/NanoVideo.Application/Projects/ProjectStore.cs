@@ -67,7 +67,7 @@ public static class ProjectStore
             throw new InvalidDataException(LanguageCatalog.Format("ProjectVersionUnsupported", version));
         }
         return json.RootElement.TryGetProperty(nameof(ProjectDocument.Timelines), out _)
-            ? JsonFile.Read<ProjectDocument>(json.RootElement)
+            ? LegacyRigAssets.Restore(JsonFile.Read<ProjectDocument>(json.RootElement))
             : JsonFile.Read<ProjectManifest>(json.RootElement).ToProject();
     }
 

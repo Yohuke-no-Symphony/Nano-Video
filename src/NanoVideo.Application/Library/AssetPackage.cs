@@ -61,20 +61,18 @@ public sealed partial class AssetPackage
     }
 
     private static AssetPackageItem[] SelectFiles(ProjectFile file, IEnumerable<Guid> selection,
-        bool includeDependencies, CancellationToken token, bool browsing = false, bool expandMembers = true)
+        bool includeDependencies, CancellationToken token, bool browsing = false)
     {
         token.ThrowIfCancellationRequested();
         var document = file.Document;
         var catalog = AssetDatabase.CreateDirectory(file, token).Assets.ToDictionary(item => item.Id);
         var children = catalog.Values.Where(item => item.Id != AssetFolders.Root).ToLookup(item => item.ParentAssetId ?? item.FolderId);
-        var members = expandMembers ? null : document.Resources.Where(item => item.SubAsset is not null)
-            .Select(item => item.Id).ToHashSet();
         var roots = selection.ToHashSet();
         var pending = new Queue<Guid>(roots);
         while (pending.TryDequeue(out var folder))
         {
             token.ThrowIfCancellationRequested();
-            foreach (var child in children[folder].Where(child => members?.Contains(child.Id) != true && roots.Add(child.Id)))
+            foreach (var child in children[folder].Where(child => roots.Add(child.Id)))
             {
                 pending.Enqueue(child.Id);
             }
@@ -151,10 +149,6 @@ public sealed partial class AssetPackage
     private static IEnumerable<Guid> Dependencies(ProjectDocument document, AssetInfo item,
         Lazy<ScriptAssemblyGroup[]> assemblies, CancellationToken token)
     {
-        if (item.ParentAssetId is { } ownerId)
-        {
-            yield return ownerId;
-        }
         foreach (var dependency in AssetDatabase.Dependencies(document, item.Id))
         {
             yield return dependency;

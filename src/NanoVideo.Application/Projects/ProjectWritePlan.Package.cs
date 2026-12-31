@@ -80,11 +80,8 @@ public sealed partial class ProjectWritePlan
                 plan.Add(temp, path, previous, false, media: true);
             }
             plan.Result = ProjectStore.Stage(file, plan);
-            var parents = document.Resources.Where(item => item.SubAsset is not null)
-                .ToDictionary(item => item.Id, item => item.SubAsset!.ParentId);
-            var physicalIds = ids.Select(id => parents.GetValueOrDefault(id, id)).ToHashSet();
             plan.ReplacedAssets = AssetDatabase.DescribeAssets(plan.Result.Document)
-                .Where(item => physicalIds.Contains(item.Id) && item.Path is not null)
+                .Where(item => ids.Contains(item.Id) && item.Path is not null)
                 .Select(item => AssetDisk.Resolve(file.DirectoryPath, item.Path!))
                 .Where(path => plan.changes.TryGetValue(path, out var change) && change.Previous is not null).ToArray();
             plan.SetManifestRevision();

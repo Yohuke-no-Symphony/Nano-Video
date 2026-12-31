@@ -245,7 +245,7 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
         }
         foreach (var resource in current.Resources)
         {
-            var parent = resource.SubAsset?.ParentId ?? resource.Origin?.ParentId ?? FolderForPath(resource.Path);
+            var parent = resource.Origin?.ParentId ?? FolderForPath(resource.Path);
             var data = resource.Extension == ".nvasset" ? DataAssetDocument.Parse(resource.Source) : null;
             Add(new(resource.Id, resource.Name, parent)
             {
@@ -254,7 +254,7 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
                     data.TypeId == RigMask.TYPE_ID ? "RigMask" : "DataAsset"),
                 ReadOnly = resource.Origin is not null, Resource = resource, Missing = resource.Missing, Details = resource.Path,
                 FilePath = file is not null && resource.Origin is not null
-                    ? AssetDisk.Resolve(file.DirectoryPath, resource.Path) : Full(resource.PhysicalPath)
+                    ? AssetDisk.Resolve(file.DirectoryPath, resource.Path) : Full(resource.Path)
             });
         }
         var parents = folders.Values.SelectMany(row => row.Children).Where(row => !row.IsFolder).ToDictionary(row => row.Id);
@@ -661,7 +661,7 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
 
     private ProjectDocument ChangeFile(ProjectDocument current, AssetTreeRow row, Guid destination, string name)
     {
-        var folder = row.Resource?.SubAsset is not null ? row.Resource.PhysicalPath : AssetFolders.RelativePath(current, destination);
+        var folder = AssetFolders.RelativePath(current, destination);
         if (row.Resource is { } resource)
         {
             if (current.Resources.FirstOrDefault(item => item.Id == row.Id) != resource)
@@ -682,15 +682,9 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
             {
                 throw new InvalidDataException(UiLanguage.Get("AssetFileExists"));
             }
-            var renamed = resource with
-            {
-                Path = target,
-                SubAsset = resource.SubAsset is { } member ? member with { Name = name } : null
-            };
             return current with
             {
-                Resources = current.Resources.Select(item => item.Id == row.Id ? renamed :
-                    item.SubAsset?.ParentId == row.Id ? item with { Path = $"{target}/{item.Name}" } : item).ToArray()
+                Resources = current.Resources.Select(item => item.Id == row.Id ? item with { Path = target } : item).ToArray()
             };
         }
         var path = TimelineFiles.RelativeName(folder, name, row.Graph ? ".nvgraph" : ".nvtimeline");

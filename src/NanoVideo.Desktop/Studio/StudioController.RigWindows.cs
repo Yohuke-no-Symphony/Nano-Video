@@ -10,12 +10,9 @@ internal sealed partial class StudioController
 {
     private readonly Dictionary<string, RigEditorSession> rigSessions = [];
 
-    private static string RigGroup(ProjectResource resource, string key) =>
-        RigResources.IsAnimation(resource) ? key : resource.Extension;
-
     private void OpenRigPanel(ProjectResource resource, string key, Func<Control> create, Action close)
     {
-        var group = RigGroup(resource, key);
+        var group = resource.Extension;
         var bench = Window.Workbench;
         bench.OpenEditor(key, RigEditorTitle(resource), () =>
         {
@@ -105,7 +102,7 @@ internal sealed partial class StudioController
             {
                 continue;
             }
-            if (!restored.Add(RigGroup(resource, tab.Id)))
+            if (!restored.Add(resource.Extension))
             {
                 // Older layouts could have multiple windows of the same kind.
                 if (workspace.States.TryGetValue(tab.Id, out var state))

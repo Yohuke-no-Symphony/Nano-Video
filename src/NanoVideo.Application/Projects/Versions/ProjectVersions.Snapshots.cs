@@ -38,6 +38,7 @@ public sealed partial class ProjectVersions
     private async Task<VersionSnapshot> MaterializeAsync(ProjectDocument document, string? versionId,
         VersionDependency[]? dependencies, CancellationToken token)
     {
+        document = LegacyRigAssets.Restore(document);
         var stored = dependencies?.ToDictionary(item => item.Id);
         var directory = Checked(Path.Combine(Folder("queue"), Guid.NewGuid().ToString("N")));
         Directory.CreateDirectory(directory);
@@ -48,7 +49,7 @@ public sealed partial class ProjectVersions
             foreach (var item in VersionSource.Enumerate(document))
             {
                 token.ThrowIfCancellationRequested();
-                if (item.Embedded || item.Path.Length == 0 && item.Content is not null)
+                if (item.Path.Length == 0 && item.Content is not null)
                 {
                     if (stored is not null)
                     {

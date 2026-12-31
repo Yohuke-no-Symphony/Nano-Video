@@ -24,7 +24,7 @@ internal sealed record ProjectManifest(
         project.GraphFiles, project.Assets.Select(a => a with { OffsetSeconds = 0 }).ToArray(),
         project.Scripts.Select(s => s.Path is null ? s : s with { Source = "" }).ToArray(),
         project.Folders, project.AssetFolderIds, project.ScriptFolderIds,
-        project.Resources.Where(r => r.SubAsset is null).Select(r => r with { Source = "" }).ToArray(), project.Subclips);
+        project.Resources.Select(r => r with { Source = "" }).ToArray(), project.Subclips);
 
     public ProjectDocument ToProject()
     {

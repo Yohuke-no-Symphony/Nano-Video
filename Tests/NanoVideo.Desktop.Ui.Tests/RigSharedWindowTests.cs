@@ -1,6 +1,11 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Threading;
+using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Assets;
 using NanoVideo.Desktop.Rigs;
 using NanoVideo.Desktop.Startup;
 using NanoVideo.Desktop.Studio;
@@ -10,6 +15,84 @@ namespace NanoVideo.Desktop.Ui.Tests;
 
 public sealed class RigSharedWindowTests
 {
+    [AvaloniaFact]
+    public async Task ProjectDoubleClickOpensTheActionSheetWithoutEnteringTestPose()
+    {
+        await using var app = new McpStudioFixture();
+        var studio = app.Studio;
+        var window = studio.Window;
+        await studio.ResourceCommandAsync("NewRig", null);
+        var rig = Assert.Single(studio.RigEditors).Value;
+        await studio.ResourceCommandAsync("NewRigAnimator", rig.Draft.Id);
+        var action = Assert.Single(studio.MotionEditors).Value.State!.AnimationId;
+        window.ShowPanel(WorkbenchPanel.Assets);
+        var project = Assert.IsType<AssetTreeView>(window.Workbench.Tools.Single(t => t.Panel == WorkbenchPanel.Assets).Body.Content);
+        project.Model.TwoColumns = false;
+        project.SelectResource(action);
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+        var cell = Assert.IsType<ListBoxItem>(project.Tree.ContainerFromItem(project.Model.Find(action)!));
+        var point = cell.TranslatePoint(new Rect(cell.Bounds.Size).Center, window)!.Value;
+        for (var i = 0; i < 2; i++)
+        {
+            window.MouseDown(point, MouseButton.Left);
+            window.MouseUp(point, MouseButton.Left);
+        }
+        await app.Host.Tasks.DrainAsync(TestContext.Current.CancellationToken);
+        Assert.False(rig.TestMode || rig.HasPreview);
+        var tab = window.Workbench.Editors[$"motion:{action:N}"];
+        Assert.Same(studio.MotionEditors[action], Assert.IsType<RigActionView>(tab.Body.Content).DataContext);
+    }
+
+    [AvaloniaFact]
+    public async Task ActionsShareTheFloatingEditorAndKeepIndependentKeysUntilClose()
+    {
+        await using var app = new McpStudioFixture();
+        var studio = app.Studio;
+        var bench = studio.Window.Workbench;
+        await studio.ResourceCommandAsync("NewRig", null);
+        var rig = Assert.Single(studio.RigEditors).Value;
+        var rotation = RigChannels.Rotation(rig.Bone.Id);
+        await studio.ResourceCommandAsync("NewRigAnimation", rig.Draft.Id);
+        var first = Assert.Single(studio.MotionEditors).Value;
+        var key = $"motion:{first.Draft.Id:N}";
+        var tab = bench.Editors[key];
+        first.SelectChannel(rotation);
+        first.KeyX = 45;
+        first.SetKey();
+        bench.FloatEditor(key);
+        Dispatcher.UIThread.RunJobs();
+        var floating = Assert.IsType<FloatingWorkbenchWindow>(TopLevel.GetTopLevel(tab.Body));
+
+        await studio.ResourceCommandAsync("NewRigAnimation", rig.Draft.Id);
+        Dispatcher.UIThread.RunJobs();
+        var second = studio.MotionEditors.Values.Single(vm => vm != first);
+        Assert.False(bench.Editors.ContainsKey(key));
+        Assert.Same(tab, bench.Editors[$"motion:{second.Draft.Id:N}"]);
+        Assert.Same(floating, TopLevel.GetTopLevel(tab.Body));
+        Assert.Equal(UiLanguage.Get("RigAction.Title"), floating.Title);
+        second.SelectChannel(rotation);
+        second.KeyX = 20;
+        second.SetKey();
+        await studio.ResourceCommandAsync("Open", first.Draft.Id);
+        Assert.Same(tab, bench.Editors[key]);
+        Assert.Same(first, Assert.IsType<RigActionView>(tab.Body.Content).DataContext);
+        Assert.Equal(45, first.KeyX);
+        first.Undo();
+        Assert.False(first.Dirty);
+        Assert.Equal(20, second.KeyX);
+        Assert.True(second.CanUndo);
+        first.Redo();
+        Assert.False(bench.CloseEditor(key));
+        await AnswerAsync(studio.Window, 2, 3);
+        Assert.True(first.Dirty && second.Dirty);
+        Assert.False(bench.CloseEditor(key));
+        await AnswerAsync(studio.Window, 2, 2);
+        Assert.True(first.IsDisposed && second.IsDisposed);
+        Assert.Empty(studio.MotionEditors);
+        Assert.False(rig.IsDisposed);
+    }
+
     [AvaloniaFact]
     public async Task RigSwitchKeepsTheFloatingToolAndCancelPreservesBothDrafts()
     {

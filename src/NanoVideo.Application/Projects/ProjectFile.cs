@@ -8,6 +8,10 @@ public sealed record ProjectFile(string Path, ProjectDocument Document)
     [System.Text.Json.Serialization.JsonIgnore]
     public string? ManifestRevision { get; init; }
 
+    // Until a complete save, legacy files remain on disk and the extracted resources exist only in memory.
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal IReadOnlyDictionary<Guid, ProjectResource>? PendingRigFiles { get; init; }
+
     [System.Text.Json.Serialization.JsonIgnore]
     public string CacheProjectDirectory => cacheProjectDirectory ?? DirectoryPath;
     private readonly string? cacheProjectDirectory;

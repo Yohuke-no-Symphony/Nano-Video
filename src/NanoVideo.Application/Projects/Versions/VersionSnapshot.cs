@@ -19,7 +19,7 @@ public sealed class VersionSnapshot : IDisposable
         Inputs = inputs;
         VersionId = versionId;
         Origin = origin;
-        stamps = VersionSource.Enumerate(file.Document).Where(item => !item.Embedded && item.Path.Length > 0)
+        stamps = VersionSource.Enumerate(file.Document).Where(item => item.Path.Length > 0)
             .Select(item => AssetDisk.Resolve(directory, item.Path)).ToDictionary(path => path, AssetDisk.Stamp);
         designHash = HashDesign();
     }

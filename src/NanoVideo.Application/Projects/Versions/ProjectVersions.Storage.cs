@@ -80,7 +80,7 @@ public sealed partial class ProjectVersions
     {
         var directory = frozenDirectory ?? project.DirectoryPath;
         // Queued work owns its frozen bytes even when the live project has changed.
-        var source = frozenDirectory is not null && !item.Embedded && item.Path.Length > 0
+        var source = frozenDirectory is not null && item.Path.Length > 0
             ? item with { Content = null } : item;
         var path = Path.Combine(Folder("objects"), $"{Guid.NewGuid():N}.tmp");
         try

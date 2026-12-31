@@ -1,5 +1,4 @@
 using NanoVideo.Application.Projects;
-using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Assets;
@@ -10,32 +9,6 @@ internal sealed class AssetFileEdit(string directory, bool trackMetadata = false
     private readonly string staging = Path.Combine(directory, $".NanoVideo-{Guid.NewGuid():N}");
 
     public void RecordMetadata(string path) => undo.Push(() => File.Delete(path));
-
-    public ProjectResource[] SaveResources(ProjectFile file)
-    {
-        // A later failure in the enclosing move/copy must also restore any rewritten container.
-        using var plan = ProjectWritePlan.PrepareResources(file);
-        var originals = new List<(string Path, byte[]? Bytes)>();
-        var result = plan.Commit(afterPublish: _ =>
-        {
-            foreach (var path in plan.Paths)
-            {
-                originals.Add((path, plan.GetBackupPath(path) is { } backup ? File.ReadAllBytes(backup) : null));
-            }
-        });
-        foreach (var (path, bytes) in originals)
-        {
-            if (bytes is null)
-            {
-                RecordMetadata(path);
-            }
-            else
-            {
-                undo.Push(() => File.WriteAllBytes(path, bytes));
-            }
-        }
-        return result.Document.Resources;
-    }
 
     public void Promote(string relative)
     {

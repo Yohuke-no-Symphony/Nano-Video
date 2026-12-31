@@ -5,7 +5,7 @@ using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Application.Projects;
 
-internal sealed record VersionSource(Guid Id, string Kind, string Path, object? Content = null, bool Embedded = false)
+internal sealed record VersionSource(Guid Id, string Kind, string Path, object? Content = null)
 {
     private static readonly JsonSerializerOptions json = new()
     {
@@ -37,7 +37,7 @@ internal sealed record VersionSource(Guid Id, string Kind, string Path, object? 
                 _ when resource.IsFont => "Font",
                 _ => "Resource"
             };
-            yield return new(resource.Id, kind, resource.Path, resource.IsText ? resource.Source : null, resource.SubAsset is not null);
+            yield return new(resource.Id, kind, resource.Path, resource.IsText ? resource.Source : null);
         }
         foreach (var asset in document.Assets)
         {
@@ -52,7 +52,7 @@ internal sealed record VersionSource(Guid Id, string Kind, string Path, object? 
         {
             return bundled;
         }
-        return Embedded || Path.Length == 0 && Content is not null ? null : AssetDisk.Resolve(directory, Path);
+        return Path.Length == 0 && Content is not null ? null : AssetDisk.Resolve(directory, Path);
     }
 
     internal async Task SaveAsync(string directory, string destination, ProjectDocument? working, CancellationToken token)

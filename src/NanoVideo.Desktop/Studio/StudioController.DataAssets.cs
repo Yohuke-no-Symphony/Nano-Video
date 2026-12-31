@@ -103,12 +103,6 @@ internal sealed partial class StudioController
         {
             throw new InvalidOperationException(UiLanguage.Get("CompositionChanged"));
         }
-        if (edit is { Operation: EditorAssetOperation.SaveText, Text: { } text } &&
-            file.Document.Resources.FirstOrDefault(r => r.Id == edit.Id) is { SubAsset: not null } member)
-        {
-            SaveResource(member with { Source = text });
-            return;
-        }
         var plan = new EditorAssetPlan(file, [edit]);
         var (document, historyFiles) = plan.Apply();
         RecordProject(file.Document, document, "HistoryBatch", historyFiles);

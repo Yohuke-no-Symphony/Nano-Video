@@ -441,8 +441,7 @@ internal sealed partial class StudioController
             var previous = current.Document;
             removed = previous.Folders.Length > next.Folders.Length || previous.Scripts.Length > next.Scripts.Length ||
                 previous.Assets.Length > next.Assets.Length || previous.Timelines.Length > next.Timelines.Length ||
-                previous.Graphs.Length > next.Graphs.Length ||
-                previous.Resources.Count(r => r.SubAsset is null) > next.Resources.Count(r => r.SubAsset is null);
+                previous.Graphs.Length > next.Graphs.Length || previous.Resources.Length > next.Resources.Length;
             foreach (var folder in next.Folders.Where(item => previous.Folders.All(old => old.Id != item.Id)))
             {
                 generatedAssets.Add(folder.Id);

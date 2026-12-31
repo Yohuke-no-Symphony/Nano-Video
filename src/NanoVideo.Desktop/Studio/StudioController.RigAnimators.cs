@@ -66,9 +66,9 @@ internal sealed partial class StudioController
     private string RigEditorTitle(ProjectResource resource, bool includeFile = false)
     {
         var key = resource.Extension == ".nvrig" ? "Rig.Title" :
-            RigResources.IsAnimator(resource) ? "RigAnimator.Title" : "Rig.Motion";
+            RigResources.IsAnimator(resource) ? "RigAnimator.Title" : "RigAction.Title";
         var title = UiLanguage.Get(key);
-        return includeFile || RigResources.IsAnimation(resource)
+        return includeFile
             ? $"{title} · {AssetNames.Display(resource, host.Settings.ShowFileExtensions)}" : title;
     }
 
@@ -121,7 +121,7 @@ internal sealed partial class StudioController
                 (command, asset) => _ = RunAsync(() => ResourceCommandAsync(command, asset)), ResourceLog(resource));
             vm.ShowFileExtensions = host.Settings.ShowFileExtensions;
             vm.CreateMask = mask => CreateResource(UiLanguage.Get("Animator.Mask"), ".nvasset",
-                key => RigResources.Write(mask with { Id = key }), id);
+                key => RigResources.Write(mask with { Id = key }), mask.RigId);
             vm.SaveTogether = changes =>
             {
                 if (ProjectId != project || Operations.IsEditingRestricted)
@@ -151,13 +151,7 @@ internal sealed partial class StudioController
         {
             if (ProjectId == project && motionEditors.TryGetValue(id, out var editor))
             {
-                var previous = editor.DraftName;
                 editor.Refresh();
-                if (!editor.IsController && previous != editor.DraftName &&
-                    Window.Workbench.Editors.TryGetValue(key, out var tab))
-                {
-                    tab.Title = $"{UiLanguage.Get("Rig.Motion")} · {editor.DraftName}";
-                }
             }
         }
 
@@ -194,7 +188,7 @@ internal sealed partial class StudioController
 
     private async Task<bool> ResolveMotionAsync(RigAnimatorViewModel vm, Window owner, bool deferDiscard = false)
     {
-        var choice = await Choose(owner, UiLanguage.Get(vm.IsController ? "RigAnimator.Title" : "Rig.Motion"),
+        var choice = await Choose(owner, UiLanguage.Get(vm.IsController ? "RigAnimator.Title" : "RigAction.Title"),
             UiLanguage.Format("RigAnimator.Close", Document.Resources.FirstOrDefault(r => r.Id == vm.Draft.Id)?.Name ?? vm.Draft.Id.ToString()),
             UiLanguage.Get("Save"), UiLanguage.Get("Discard"), UiLanguage.Get("Cancel"));
         if (choice == 1)

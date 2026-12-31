@@ -70,24 +70,12 @@ internal sealed partial class RigAnimatorViewModel
         {
             return null;
         }
-        var transform = PreviewMatrix(size);
+        var transform = ((IRigPreview)this).PreviewMatrix(size);
         return transform.M11 <= 0 ? null : new(playback, Frame, transform);
     }
 
     public double PreviewZoom { get; set; } = 1;
     public Vector PreviewOffset { get; set; }
-
-    public Matrix PreviewMatrix(Size size)
-    {
-        if (Binding?.Asset is not { } asset)
-        {
-            return default;
-        }
-        var scale = PreviewZoom * Math.Min((size.Width - 8) / asset.Width, (size.Height - 8) / asset.Height);
-        return Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(
-            (size.Width - scale * asset.Width) / 2 + PreviewOffset.X,
-            (size.Height - scale * asset.Height) / 2 + PreviewOffset.Y);
-    }
 
     public FrameRate FrameRate => document.FrameRate;
     public double FrameStep => (double)document.FrameRate.Denominator / document.FrameRate.Numerator;

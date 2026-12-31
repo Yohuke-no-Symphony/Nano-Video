@@ -123,7 +123,7 @@ internal sealed partial class StudioController
         var drafts = motionEditors.Values.Where(editor => editor.Draft.Controller?.Layers.Any(layer => layer.MaskId == mask.Id) == true)
             .Select(editor => assets.Model.Find(editor.Draft.Id)).OfType<AssetTreeRow>();
         return mask.ReferencedBy.Where(row => row.Type == "RigAnimator" && !motionEditors.ContainsKey(row.Id))
-            .Concat(drafts).Where(row => !row.Missing).OrderByDescending(row => row.Id == mask.ParentAssetId);
+            .Concat(drafts).Where(row => !row.Missing);
     }
 
     private void InspectRigMask(AssetTreeRow row, RigMask mask)

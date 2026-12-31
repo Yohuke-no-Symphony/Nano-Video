@@ -79,17 +79,11 @@ internal static class LibraryResources
             .Concat(selection.Timelines.Select(t => t.Id).Append(selection.TimelineId)
                 .SelectMany(id => ResourceReferences.Dependencies(selection, id))));
         var dependencies = new HashSet<Guid>();
-        var parents = source.Resources.Where(item => item.SubAsset is not null)
-            .ToDictionary(item => item.Id, item => item.SubAsset!.ParentId);
         while (queue.TryDequeue(out var id))
         {
             token.ThrowIfCancellationRequested();
             if (dependencies.Add(id))
             {
-                if (parents.TryGetValue(id, out var parent))
-                {
-                    queue.Enqueue(parent);
-                }
                 foreach (var child in ResourceReferences.Dependencies(source, id))
                 {
                     queue.Enqueue(child);
@@ -120,7 +114,7 @@ internal static class LibraryResources
         }
         // Move source files containing #include and their headers under the same parent to preserve relative paths.
         var root = "Assets";
-        var paths = package.Resources.Where(r => r.SubAsset is null).Select(r => r.Path).Concat(package.Scripts
+        var paths = package.Resources.Select(r => r.Path).Concat(package.Scripts
             .Where(s => s.Kind == "Shader" && s.Path is not null).Select(s => s.Path!)).ToArray();
         var names = target.Resources.Select(r => r.Path).Concat(target.Scripts.Select(s => s.Path))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -138,8 +132,7 @@ internal static class LibraryResources
         Guid Id(Guid id) => scriptIds.GetValueOrDefault(id, graphIds.GetValueOrDefault(id, ids.GetValueOrDefault(id, id)));
         var resources = package.Resources.Select(item => item with
         {
-            Id = Id(item.Id), Source = Remap(item, Id), Path = Map(item.Path), Revision = null,
-            SubAsset = ProjectSelectionCopy.RemapMember(item, item.Path, Id)
+            Id = Id(item.Id), Source = Remap(item, Id), Path = Map(item.Path), Revision = null
         });
         var shaders = package.Scripts.Where(s => s.Kind == "Shader" && s.Path is not null)
             .ToDictionary(s => Id(s.Id), s => Map(s.Path!));

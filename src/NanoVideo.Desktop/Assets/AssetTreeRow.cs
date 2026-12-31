@@ -45,7 +45,7 @@ internal sealed partial class AssetTreeRow(Guid id, string name, Guid? parentId)
     public bool PresetSection => ReadOnly && ParentId is null;
     public bool IsFixed => IsFolder && AssetFolders.IsFixed(Id);
     public bool Editable => !IsFixed && !ReadOnly;
-    public bool Movable => Editable && Resource?.SubAsset is null;
+    public bool Movable => Editable;
     public bool IsRigMask { get; init; }
     public bool Copyable => !Missing && (Editable || Graph && PresetId == Id);
     public bool CanInsert { get; init; }
@@ -66,7 +66,7 @@ internal sealed partial class AssetTreeRow(Guid id, string name, Guid? parentId)
     private bool columns;
 
     public AssetOrigin? Origin => Asset?.Origin ?? Resource?.Origin;
-    public Guid? ParentAssetId => Resource?.SubAsset?.ParentId ?? Origin?.ParentId;
+    public Guid? ParentAssetId => Origin?.ParentId;
     public bool HasOutputs => !IsFolder && Children.Count != 0;
     public double TreeIndent => Columns ? ParentAssetId.HasValue ? 36 : 0 : Indent + (ShowExpander ? 0 : 18);
     public bool ShowExpander => HasOutputs || !Columns && IsFolder;

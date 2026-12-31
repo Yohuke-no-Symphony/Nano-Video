@@ -169,52 +169,9 @@ internal static partial class AssetOperations
         {
             next = UpdateIncludes(file, next, transaction);
         }
-        next = UpdateMembers(file, next, transaction);
         AssetDatabase.WriteMetadata(file with { Document = next });
         transaction.Commit();
         return next;
-    }
-
-    internal static ProjectDocument UpdateMembers(ProjectFile file, ProjectDocument next, AssetFileEdit transaction)
-    {
-        var before = file.Document.Resources.Where(r => r.SubAsset is not null).ToDictionary(r => r.Id);
-        var changed = new HashSet<Guid>();
-        foreach (var item in next.Resources)
-        {
-            if (item.SubAsset is not { } member)
-            {
-                continue;
-            }
-            if (before.Remove(item.Id, out var old))
-            {
-                // Moving the containing file changes its children's logical paths, not its bytes.
-                if (old.SubAsset == member && old.Source == item.Source && old.ImportProfile == item.ImportProfile)
-                {
-                    continue;
-                }
-                changed.Add(old.SubAsset!.ParentId);
-            }
-            changed.Add(member.ParentId);
-        }
-        foreach (var removed in before.Values)
-        {
-            changed.Add(removed.SubAsset!.ParentId);
-        }
-        if (changed.Count == 0)
-        {
-            return next;
-        }
-        // Newly created and removed files are handled as a whole by the outer transaction.
-        var parents = file.Document.Resources.Where(r => changed.Contains(r.Id)).ToDictionary(r => r.Id);
-        var resources = next.Resources.Where(r => parents.ContainsKey(r.SubAsset?.ParentId ?? r.Id))
-            .Select(r => parents.TryGetValue(r.Id, out var old) ? r with { Revision = old.Revision } : r).ToArray();
-        if (resources.Length == 0)
-        {
-            return next;
-        }
-        var saved = transaction.SaveResources(file with { Document = next with { Resources = resources } })
-            .ToDictionary(item => item.Id);
-        return next with { Resources = next.Resources.Select(item => saved.GetValueOrDefault(item.Id, item)).ToArray() };
     }
 
     internal static ProjectDocument UpdateIncludes(ProjectFile file, ProjectDocument next, AssetFileEdit transaction,
@@ -244,7 +201,7 @@ internal static partial class AssetOperations
         {
             var resource = resources[i];
             var original = next.Resources[i];
-            if (original.Source != resource.Source && resource.Extension is ".axaml" or ".hlsli")
+            if (original.Source != resource.Source)
             {
                 transaction.Rewrite(resource.Path, original.Source, resource.Source);
                 var refreshed = AssetDatabase.SaveResources(file with { Document = updated with { Resources = [resource] } });
@@ -266,7 +223,7 @@ internal static partial class AssetOperations
         {
             yield return new(item.Id, item.Path);
         }
-        foreach (var item in document.Resources.Where(r => r.SubAsset is null))
+        foreach (var item in document.Resources)
         {
             yield return new(item.Id, item.Path);
         }

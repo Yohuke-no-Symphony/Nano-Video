@@ -120,10 +120,6 @@ public sealed partial class AssetTreeView : UserControl
             {
                 ResourceCommandRequested?.Invoke("Open", row.Id);
             }
-            else if (row.Resource?.SubAsset is not null)
-            {
-                InspectionRequested?.Invoke([row]);
-            }
             else if (row.Type != "File")
             {
                 _ = ApplyAsync(() => ShowFile(row.FilePath, false));

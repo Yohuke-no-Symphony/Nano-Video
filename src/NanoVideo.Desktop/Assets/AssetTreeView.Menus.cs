@@ -123,6 +123,10 @@ public sealed partial class AssetTreeView
         {
             return Model.OpenScriptsExternally ? "ProjectOpenExternal" : "ProjectOpenInternal";
         }
+        if (row.Type == "RigAnimation")
+        {
+            return "RigAnimator.EditAction";
+        }
         return row.Timeline ? "OpenTimeline" : row.IsEffectGraph ? "OpenEffect" : row.Graph ? "OpenGraph"
             : row.Asset is not null ? "ProjectPreview" : row.Type == "File" ? "RevealProject" : "ProjectOpen";
     }
@@ -201,7 +205,7 @@ public sealed partial class AssetTreeView
             {
                 if (RigResources.IsAnimation(motion))
                 {
-                    Resource("Edit", "RigAnimator.EditAction", "EditMotion", true);
+                    Resource("Play", "ProjectPreview", "PreviewMotion");
                     Resource("RigAnimator", "RigAnimator.New", "NewRigAnimator", true);
                 }
                 Resource("Check", "ProjectApply", "Apply", true);
@@ -297,7 +301,7 @@ public sealed partial class AssetTreeView
         if (rows.Length > 0 && rows.All(item => item.Origin is not null || !item.ReadOnly && !item.Missing))
         {
             ActionItem("Refresh", "Asset.Reimport", () => ReimportRequested?.Invoke(
-                rows.Select(item => item.Resource?.SubAsset?.ParentId ?? item.Id).Distinct().ToArray()));
+                rows.Select(item => item.Id).Distinct().ToArray()));
         }
         if (rows.Length > 1 && rows.All(item => item.Asset is not null && !item.Missing))
         {

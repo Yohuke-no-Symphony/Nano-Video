@@ -61,8 +61,7 @@ internal sealed partial class AssetPackageViewModel : ObservableObject
     internal AssetImportReview? Review { get; private set; }
     internal Dictionary<Guid, AssetImportAction> Choices => all.Values.ToDictionary(row => row.Id,
         row => row.Option?.Action ?? AssetImportAction.Skip);
-    internal Guid[] Selection => all.Values.Where(row => (!row.Branch || row.File.Kind != "Folder") && row.Checked == true)
-        .Select(row => row.Id).ToArray();
+    internal Guid[] Selection => all.Values.Where(row => !row.Branch && row.Checked == true).Select(row => row.Id).ToArray();
     public bool Exporting => initial == null;
     public string Title => UiLanguage.Get(Exporting ? "AssetPackageExportAction" : "AssetPackageImportAction");
     public AssetReplacement[] Replacements { get; } = [];
@@ -185,10 +184,7 @@ internal sealed partial class AssetPackageViewModel : ObservableObject
         {
             for (var parent = row.Parent; parent != null; parent = parent.Parent)
             {
-                if (!Exporting || parent.File.Kind == "Folder")
-                {
-                    Mark(parent, true);
-                }
+                Mark(parent, true);
             }
         }
         Refresh();
@@ -229,12 +225,11 @@ internal sealed partial class AssetPackageViewModel : ObservableObject
         }
         foreach (var row in all.Values.Reverse())
         {
-            var folder = row.Branch && row.File.Kind == "Folder";
-            row.Checked = folder
+            row.Checked = row.Branch
                 ? row.Children.All(child => child.Checked == true) ? true
                     : row.Children.All(child => child.Checked == false) ? false : null
                 : selected.Contains(row.Id);
-            if (folder)
+            if (row.Branch)
             {
                 if (row.Checked != false)
                 {

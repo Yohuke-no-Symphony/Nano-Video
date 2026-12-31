@@ -19,8 +19,6 @@ public sealed partial class AssetPackage
         var file = Normalize(target);
         var directory = AssetDatabase.CreateDirectory(file, token);
         var catalog = directory.Assets.ToDictionary(item => item.Id);
-        var resources = file.Document.Resources.ToDictionary(item => item.Id);
-        var entries = Manifest.Files.ToDictionary(item => item.Id);
         var affected = directory.Usages.ToLookup(item => item.AssetId, item => catalog[item.OwnerId].Path!);
         var occupied = catalog.Values.Where(item => item.Path is not null)
             .ToDictionary(item => item.Path!.Normalize(), StringComparer.OrdinalIgnoreCase);
@@ -40,25 +38,12 @@ public sealed partial class AssetPackage
             {
                 continue;
             }
-            var resource = resources.GetValueOrDefault(id);
-            if (entries.TryGetValue(reference.Id, out var entry))
+            var path = AssetDisk.Resolve(file.DirectoryPath, relative);
+            if (local.Type != AssetType.Folder)
             {
-                var owner = entry.SubAsset is { } member
-                    ? replacements.GetValueOrDefault(member.ParentId, member.ParentId) : (Guid?)null;
-                if (resource?.SubAsset?.ParentId != owner)
-                {
-                    continue;
-                }
+                revisions[path] = TimelineFiles.Revision(path);
             }
-            var path = AssetDisk.Resolve(file.DirectoryPath, resource?.PhysicalPath ?? relative);
-            if (!revisions.ContainsKey(path + ".meta"))
-            {
-                if (local.Type != AssetType.Folder)
-                {
-                    revisions[path] = TimelineFiles.Revision(path);
-                }
-                revisions[path + ".meta"] = TimelineFiles.Revision(path + ".meta");
-            }
+            revisions[path + ".meta"] = TimelineFiles.Revision(path + ".meta");
             if (!local.Missing)
             {
                 // Updates must serve existing consumers. Skips must serve the incoming ones.
@@ -78,6 +63,7 @@ public sealed partial class AssetPackage
         {
             throw Conflict(Manifest.External.Single(item => item.Id == invalid).Path);
         }
+        var ids = Manifest.Files.Select(item => item.Id).ToHashSet();
         foreach (var entry in Manifest.Files)
         {
             token.ThrowIfCancellationRequested();
@@ -102,7 +88,7 @@ public sealed partial class AssetPackage
             }
             result.Add(new(entry.Id, entry.Path, entry.Kind, entry.Dependencies, entry.Length,
                 existing?.Path, entry.Path, actions[0], actions, entry.Dependencies.Where(id =>
-                    !available.Contains(id) && !entries.ContainsKey(id)).ToArray(),
+                    !available.Contains(id) && !ids.Contains(id)).ToArray(),
                 affected[entry.Id].Distinct().Order(StringComparer.Ordinal).ToArray()));
         }
         var items = result.ToArray();
@@ -142,7 +128,7 @@ public sealed partial class AssetPackage
     internal Dictionary<Guid, string> Destinations(ProjectFile target, AssetImportItem[] items,
         IReadOnlyDictionary<Guid, AssetImportAction> choices, IReadOnlyDictionary<Guid, Guid> replacements)
     {
-        var files = Manifest.Files.ToDictionary(file => file.Id);
+        var origins = Manifest.Files.ToDictionary(file => file.Id, file => file.Origin ?? file.Media?.Origin);
         var existing = AssetDatabase.DescribeAssets(target.Document);
         var reserved = existing.Where(item => item.Path is not null).Select(item => item.Path!.Normalize())
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -158,11 +144,7 @@ public sealed partial class AssetPackage
                 throw Conflict(item.Path);
             }
             var folder = item.Kind == FOLDER;
-            var file = files[item.Id];
-            var parent = file.SubAsset is { } member
-                ? paths.GetValueOrDefault(member.ParentId) ??
-                    current.GetValueOrDefault(replacements.GetValueOrDefault(member.ParentId, member.ParentId)) ?? Parent(item.Path)
-                : folders[Parent(item.Path)];
+            var parent = folders[Parent(item.Path)];
             // Renaming an incoming Editor directory to an adjacent sibling would turn tooling into runtime code.
             if (folder && item.Path.Equals(ScriptAsset.EDITOR_DIRECTORY, StringComparison.OrdinalIgnoreCase) &&
                 existing.FirstOrDefault(entry => entry.Type == AssetType.Folder &&
@@ -171,7 +153,7 @@ public sealed partial class AssetPackage
                 parent = editor;
             }
             var name = Path.GetFileName(item.Path);
-            if (action == AssetImportAction.Copy && (file.Origin ?? file.Media?.Origin) is { } origin &&
+            if (action == AssetImportAction.Copy && origins[item.Id] is { } origin &&
                 choices.GetValueOrDefault(origin.ParentId) != AssetImportAction.Copy &&
                 replacements.GetValueOrDefault(origin.ParentId, origin.ParentId) == origin.ParentId)
             {

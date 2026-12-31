@@ -72,21 +72,6 @@ public sealed class ProjectSelectionCopy
 
     public string ResourceSource(ProjectResource original) => RemapSource(original, id => files.GetValueOrDefault(id, id));
 
-    public ProjectResource Resource(ProjectResource original, string path, bool rewriteSource = true)
-    {
-        Guid Remap(Guid id) => files.GetValueOrDefault(id, id);
-        return original with
-        {
-            Id = Remap(original.Id), Path = path, Revision = null,
-            Source = rewriteSource ? ResourceSource(original) : original.Source,
-            ImportProfile = Profile(original.ImportProfile),
-            SubAsset = RemapMember(original, path, Remap)
-        };
-    }
-
-    internal static AssetMember? RemapMember(ProjectResource original, string path, Func<Guid, Guid> map) =>
-        original.SubAsset is { } member ? new(map(member.ParentId), Path.GetFileName(path)) : null;
-
     public ImportProfile? Profile(ImportProfile? profile) => RemapProfile(profile, id => files.GetValueOrDefault(id, id));
 
     public string? Icon(string? icon) => RemapIcon(icon, id => files.GetValueOrDefault(id, id));

@@ -18,7 +18,7 @@ namespace NanoVideo.Desktop.Ui.Tests;
 public sealed class AssetPackageWindowTests
 {
     [AvaloniaFact]
-    public async Task ImportingOneActionTracksItsRigForUndoAndRedoWithoutTouchingOtherActions()
+    public async Task UndoingAnActionImportLeavesTheRigAndOtherActionsUntouched()
     {
         await using var fixture = new McpStudioFixture();
         fixture.Host.Configure(fixture.Host.Settings with { AutoRefreshAssets = false });
@@ -29,7 +29,7 @@ public sealed class AssetPackageWindowTests
         ProjectResource Action(string name)
         {
             var id = Guid.NewGuid();
-            return SubAssetStorage.Attach(rig, new(id, name, RigResources.Write(new RigAnimation(id, rig.Id, 3, []))));
+            return new(id, $"Assets/{name}", RigResources.Write(new RigAnimation(id, rig.Id, 3, [])));
         }
         var first = Action("Idle.nvanim");
         var second = Action("Walk.nvanim");
@@ -43,17 +43,24 @@ public sealed class AssetPackageWindowTests
         }
         await Import(first);
         var path = studio.File!.Path;
-        var container = Path.Combine(studio.File.DirectoryPath, rig.Path);
-        var prior = await File.ReadAllBytesAsync(container, token);
+        var rigPath = Path.Combine(studio.File.DirectoryPath, rig.Path);
+        var actionPath = Path.Combine(studio.File.DirectoryPath, second.Path);
+        var prior = await File.ReadAllBytesAsync(rigPath, token);
         Assert.DoesNotContain(studio.Document.Resources, item => item.Id == second.Id);
         await Import(second);
-        var imported = await File.ReadAllBytesAsync(container, token);
+        var imported = await File.ReadAllBytesAsync(actionPath, token);
+        Assert.True(File.Exists(actionPath + ".meta"));
+        Assert.Equal(prior, await File.ReadAllBytesAsync(rigPath, token));
         Assert.Equal(2, ProjectStore.Open(path).Document.Resources.Count(RigResources.IsAnimation));
         await Execute(studio, "UndoProject");
-        Assert.Equal(prior, await File.ReadAllBytesAsync(container, token));
+        Assert.False(File.Exists(actionPath));
+        Assert.False(File.Exists(actionPath + ".meta"));
+        Assert.Equal(prior, await File.ReadAllBytesAsync(rigPath, token));
         Assert.Equal(first.Id, ProjectStore.Open(path).Document.Resources.Single(RigResources.IsAnimation).Id);
         await Execute(studio, "RedoProject");
-        Assert.Equal(imported, await File.ReadAllBytesAsync(container, token));
+        Assert.Equal(imported, await File.ReadAllBytesAsync(actionPath, token));
+        Assert.True(File.Exists(actionPath + ".meta"));
+        Assert.Equal(prior, await File.ReadAllBytesAsync(rigPath, token));
         Assert.Equal(2, ProjectStore.Open(path).Document.Resources.Count(RigResources.IsAnimation));
         Assert.False(TimelineFiles.HasExternalChanges(studio.File!));
     }

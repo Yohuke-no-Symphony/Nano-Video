@@ -6,12 +6,12 @@ namespace NanoVideo.Desktop.Assets;
 
 internal static partial class AssetOperations
 {
-    public static ProjectDocument? Restore(ProjectFile file, ProjectDocument target, HashSet<Guid> generated, bool undo)
+    public static bool Restore(ProjectFile file, ProjectDocument target, HashSet<Guid> generated, bool undo)
     {
         var current = file.Document;
         if (current.TimelineId != target.TimelineId)
         {
-            return null;
+            return false;
         }
         var from = Locations(current);
         var to = Locations(target);
@@ -25,35 +25,29 @@ internal static partial class AssetOperations
                     throw new IOException(UiLanguage.Format("ProjectFileExternalChanges", path));
                 }
             }
-            return Apply(file, target, restoring: true);
+            Apply(file, target, restoring: true);
+            return true;
         }
         var created = undo ? current : target;
         var added = (undo ? from.Keys.Except(to.Keys) : to.Keys.Except(from.Keys))
             .Where(generated.Contains).ToArray();
         if (added.Length == 0)
         {
-            return null;
+            return false;
         }
         var paths = undo ? from : to;
         AssetDatabase.WriteMetadata(file);
         using var transaction = new AssetFileEdit(file.DirectoryPath);
         foreach (var id in added.OrderBy(id => undo ? -paths[id].Length : paths[id].Length))
         {
-            var text = created.Resources.FirstOrDefault(item => item.Id == id) is { } resource
-                ? SubAssetStorage.Pack(resource, created.Resources.Where(item => item.SubAsset?.ParentId == id))
-                : created.Scripts.FirstOrDefault(item => item.Id == id)?.Source;
+            var text = created.Scripts.FirstOrDefault(item => item.Id == id)?.Source ??
+                created.Resources.FirstOrDefault(item => item.Id == id)?.Source;
             transaction.RestoreGenerated(paths[id], text, create: !undo);
         }
-        target = UpdateMembers(file, target, transaction);
         AssetDatabase.WriteMetadata(file with { Document = target });
         transaction.Commit();
-        return target;
+        return true;
     }
-
-    internal static bool MembersChanged(ProjectDocument current, ProjectDocument target) =>
-        current.Resources != target.Resources &&
-        !current.Resources.Where(r => r.SubAsset is not null).Select(r => (r.Id, r.SubAsset)).ToHashSet()
-            .SetEquals(target.Resources.Where(r => r.SubAsset is not null).Select(r => (r.Id, r.SubAsset)));
 
     private static Dictionary<Guid, string> Locations(ProjectDocument document)
     {

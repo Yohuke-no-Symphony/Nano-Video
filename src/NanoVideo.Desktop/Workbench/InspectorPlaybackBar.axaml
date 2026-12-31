@@ -1,0 +1,18 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:w="using:NanoVideo.Desktop.Workbench"
+             x:Class="NanoVideo.Desktop.Workbench.InspectorPlaybackBar" x:DataType="w:IInspectorPlayback"
+             IsVisible="{Binding CanPlay, FallbackValue=False}">
+  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="5" Margin="0,3,0,0">
+    <Button Name="Play" Classes="tool" ToolTip.Tip="{DynamicResource NV.Play}" AutomationProperties.Name="{DynamicResource NV.Play}">
+      <Grid>
+        <w:WorkbenchIcon Kind="Play" IsVisible="{Binding !IsPlaying}" Foreground="{DynamicResource WorkbenchAccent}"/>
+        <w:WorkbenchIcon Kind="Pause" IsVisible="{Binding IsPlaying}" Foreground="{DynamicResource WorkbenchAccent}"/>
+      </Grid>
+    </Button>
+    <Slider Name="Seek" Grid.Column="1" Minimum="0" Maximum="{Binding Duration}" Value="{Binding Position, Mode=TwoWay}"
+            VerticalAlignment="Center" AutomationProperties.Name="{DynamicResource NV.SequenceLocal}"/>
+    <TextBlock Name="Time" Grid.Column="2" Text="{Binding Position, StringFormat='{}{0:0.00} s'}"
+               ToolTip.Tip="{Binding Duration, StringFormat='{}{0:0.00} s'}" VerticalAlignment="Center"/>
+  </Grid>
+</UserControl>

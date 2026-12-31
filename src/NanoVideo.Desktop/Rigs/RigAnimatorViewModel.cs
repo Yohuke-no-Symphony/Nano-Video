@@ -8,7 +8,7 @@ using SkiaSharp;
 
 namespace NanoVideo.Desktop.Rigs;
 
-internal sealed partial class RigAnimatorViewModel : ObservableObject, IEditorHistory, IDisposable
+internal sealed partial class RigAnimatorViewModel : ObservableObject, IEditorHistory, IRigPreview, IDisposable
 {
     private readonly Func<ProjectDocument> project;
     private readonly Func<Guid, SKImage> loadImage;
@@ -311,10 +311,10 @@ internal sealed partial class RigAnimatorViewModel : ObservableObject, IEditorHi
         document = next;
         var current = document.Resources.FirstOrDefault(r => r.Id == source.Id && !r.Missing);
         conflict = current is null || current.Source != source.Source;
-        if (current is not null && (current.Path != source.Path || current.Origin != source.Origin || current.SubAsset != source.SubAsset))
+        if (current is not null && (current.Path != source.Path || current.Origin != source.Origin))
         {
             // Follow renames without accepting a conflicting source as the new draft baseline.
-            source = source with { Path = current.Path, Origin = current.Origin, SubAsset = current.SubAsset };
+            source = source with { Path = current.Path, Origin = current.Origin };
         }
         if (current is not null && conflict && !Dirty)
         {

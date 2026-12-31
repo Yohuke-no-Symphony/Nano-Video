@@ -45,7 +45,7 @@ internal sealed partial class StudioController
                 .Select(asset => asset.Path))
             .Concat(after.Graphs.Where(g => before.Graphs.All(old => old.Id != g.Id)).Select(g => g.Path))
             .Concat(after.Scripts.Where(s => before.Scripts.All(old => old.Id != s.Id)).Select(s => s.Path!))
-            .Concat(after.Resources.Where(r => r.SubAsset is null && before.Resources.All(old => old.Id != r.Id)).Select(r => r.Path));
+            .Concat(after.Resources.Where(r => before.Resources.All(old => old.Id != r.Id)).Select(r => r.Path));
         var folders = after.Folders.Where(f => before.Folders.All(old => old.Id != f.Id))
             .Select(f => AssetFolders.RelativePath(after, f.Id));
         string Resolve(string relative) => AssetDisk.Resolve(file.DirectoryPath, relative);

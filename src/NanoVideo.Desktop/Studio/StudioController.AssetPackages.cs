@@ -50,8 +50,7 @@ internal sealed partial class StudioController
                 {
                     throw new IOException(UiLanguage.Get("ExternalChangesPending"));
                 }
-                return AssetPackage.Export(file, selection, path, includeDependencies: false, overwrite: true, token,
-                    context.EnterCommit, expandMembers: false);
+                return AssetPackage.Export(file, selection, path, includeDependencies: false, overwrite: true, token, context.EnterCommit);
             }, context.CancellationToken);
         }, canCancel: true, resource: path);
     }

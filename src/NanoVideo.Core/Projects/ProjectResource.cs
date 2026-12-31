@@ -13,17 +13,11 @@ public sealed record ProjectResource(Guid Id, string Path, string Source = "")
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ImportProfile? ImportProfile { get; init; }
 
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public AssetMember? SubAsset { get; init; }
-
-    [JsonIgnore]
-    public string PhysicalPath => SubAsset is null ? Path : Path[..Path.LastIndexOf('/')];
-
     public bool Missing { get; init; }
     public string? Revision { get; init; }
 
     [JsonIgnore]
-    public string Name => SubAsset?.Name ?? Origin?.Name ?? System.IO.Path.GetFileName(Path);
+    public string Name => Origin?.Name ?? System.IO.Path.GetFileName(Path);
 
     [JsonIgnore]
     public string Extension => System.IO.Path.GetExtension(Path).ToLowerInvariant();

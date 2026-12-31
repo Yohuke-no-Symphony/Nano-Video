@@ -12,7 +12,6 @@ internal sealed class AssetTransfer(ProjectFile file) : IDisposable
     private readonly List<string> metadata = [];
     private readonly HashSet<string> reserved = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<Guid, Guid> ids = [];
-    private readonly AssetFileEdit transaction = new(file.DirectoryPath);
     private ProjectDocument document = file.Document;
     private bool accepted;
     public Guid? FirstId { get; private set; }
@@ -99,7 +98,7 @@ internal sealed class AssetTransfer(ProjectFile file) : IDisposable
 
     public ProjectDocument Copy(AssetTreeRow[] roots, Guid destination, CancellationToken token)
     {
-        var all = roots.SelectMany(row => row.DescendantsAndSelf()).DistinctBy(row => row.Id).ToArray();
+        var all = roots.SelectMany(row => row.DescendantsAndSelf()).ToArray();
         var selection = all.Where(row => row.Origin is null).ToArray();
         if (roots.Any(row => !row.Copyable) || selection.Any(row => !row.Copyable))
         {
@@ -120,10 +119,11 @@ internal sealed class AssetTransfer(ProjectFile file) : IDisposable
         var scope = $"Copy{Guid.NewGuid():N}";
         var copies = new ProjectSelectionCopy(file.Document, ids);
         var targets = new Dictionary<Guid, string>();
-        foreach (var row in selection.Where(row => row.Resource?.SubAsset is null))
+        foreach (var row in selection)
         {
             token.ThrowIfCancellationRequested();
             var parent = ids.GetValueOrDefault(row.ParentId!.Value, destination);
+            var id = ids[row.Id];
             if (row.IsFolder)
             {
                 ids[row.Id] = AddFolder(parent, row.Name);
@@ -132,23 +132,10 @@ internal sealed class AssetTransfer(ProjectFile file) : IDisposable
             var original = row.Timeline ? row.Name + ".nvtimeline" : row.Graph ? row.Name + ".nvgraph" : row.Name;
             targets.Add(row.Id, Next(parent, original));
         }
-        var members = new List<ProjectResource>();
-        reserved.UnionWith(file.Document.Resources.Where(item => item.SubAsset is not null).Select(item => item.Path.Normalize()));
-        foreach (var row in selection.Where(row => row.Resource?.SubAsset is not null))
-        {
-            token.ThrowIfCancellationRequested();
-            var resource = row.Resource!;
-            var owner = targets.GetValueOrDefault(resource.SubAsset!.ParentId, resource.PhysicalPath);
-            var path = AssetDisk.AvailablePath(file.DirectoryPath, owner, resource.Name,
-                reserve: candidate => reserved.Add(candidate.Normalize()));
-            targets.Add(row.Id, path);
-            members.Add(copies.Resource(resource, path));
-        }
-        var contents = members.ToLookup(item => item.SubAsset!.ParentId);
         var paths = AssetDatabase.DescribeAssets(file.Document).Where(item => item.Path is not null && targets.ContainsKey(item.Id))
             .ToDictionary(item => item.Path!, item => targets[item.Id], StringComparer.OrdinalIgnoreCase);
         var sources = ScriptCopy.ForIsolation(file.Document, ids, scope, token, paths: paths);
-        foreach (var row in selection.Where(row => !row.IsFolder && row.Resource?.SubAsset is null))
+        foreach (var row in selection.Where(row => !row.IsFolder))
         {
             token.ThrowIfCancellationRequested();
             var parent = ids.GetValueOrDefault(row.ParentId!.Value, destination);
@@ -204,11 +191,16 @@ internal sealed class AssetTransfer(ProjectFile file) : IDisposable
             }
             else if (row.Resource is { } resource)
             {
-                var copy = copies.Resource(resource, relative);
+                var source = copies.ResourceSource(resource);
+                var copy = resource with
+                {
+                    Id = id, Path = relative, Source = source, Revision = null,
+                    ImportProfile = copies.Profile(resource.ImportProfile)
+                };
                 document = document with { Resources = [.. document.Resources, copy] };
                 if (resource.IsText)
                 {
-                    Write(full, SubAssetStorage.Pack(copy, contents[copy.Id]));
+                    Write(full, source);
                 }
                 else
                 {
@@ -219,11 +211,9 @@ internal sealed class AssetTransfer(ProjectFile file) : IDisposable
         }
         FirstId = ids[roots[0].Id];
         document = ProjectSubclips.CopyForAssets(document, file.Document, ids);
-        if (members.Count > 0)
-        {
-            document = AssetOperations.UpdateMembers(file, document with { Resources = [.. document.Resources, .. members] }, transaction);
-        }
+        using var transaction = new AssetFileEdit(file.DirectoryPath);
         document = AssetOperations.UpdateIncludes(file, document, transaction, ids);
+        transaction.Commit();
         var updated = file with { Document = document };
         AssetDatabase.WriteMetadata(updated, metadata.Add);
         return AssetDatabase.Refresh(updated, reloadDocuments: false, metadataCreated: metadata.Add).Document;
@@ -268,15 +258,10 @@ internal sealed class AssetTransfer(ProjectFile file) : IDisposable
             reserved.Add(relative));
     }
 
-    public void Accept()
-    {
-        transaction.Commit();
-        accepted = true;
-    }
+    public void Accept() => accepted = true;
 
     public void Dispose()
     {
-        transaction.Dispose();
         if (accepted)
         {
             return;

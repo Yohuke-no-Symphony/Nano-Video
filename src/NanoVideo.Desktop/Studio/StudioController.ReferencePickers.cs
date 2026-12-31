@@ -186,8 +186,7 @@ internal sealed partial class StudioController
             {
                 if (row.Type is "RigAnimation" or "RigAnimator")
                 {
-                    // Opening a .nvanim in the project browser previews it on the rig instead.
-                    _ = RunAsync(() => ResourceCommandAsync("EditMotion", id));
+                    _ = RunAsync(() => ResourceCommandAsync("Open", id));
                 }
                 else if (row.Timeline && target.Field == nameof(ClipComponentStack.Content) &&
                     Document.Sequence.Tracks.Any(track => track.Clips.Any(clip =>

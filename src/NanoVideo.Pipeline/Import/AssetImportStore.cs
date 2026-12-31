@@ -37,8 +37,7 @@ internal static class AssetImportStore
                 var previous = index.Previous(id);
                 var forced = force?.Contains(AssetFolders.Root) == true || force?.Contains(id) == true ||
                     force?.Contains(parent) == true;
-                var path = asset.Path is null || asset.ParentAssetId.HasValue && !AssetDisk.IsImportOutput(asset.Path)
-                    ? null : AssetDisk.Resolve(directory, asset.Path);
+                var path = asset.Path is null ? null : AssetDisk.Resolve(directory, asset.Path);
                 var stamp = File.Exists(path) ? AssetDisk.Stamp(path) : null;
                 string? hash = null;
                 if (stamp is not null)

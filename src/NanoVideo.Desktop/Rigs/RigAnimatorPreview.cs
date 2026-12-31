@@ -12,7 +12,7 @@ namespace NanoVideo.Desktop.Rigs;
 internal sealed class RigAnimatorPreview : Decorator
 {
     private readonly RigRenderer renderer = new();
-    private RigAnimatorViewModel? model;
+    private IRigPreview? model;
 
     public RigAnimatorPreview()
     {
@@ -36,7 +36,7 @@ internal sealed class RigAnimatorPreview : Decorator
             {
                 model.Redraw -= InvalidateVisual;
             }
-            model = DataContext as RigAnimatorViewModel;
+            model = DataContext as IRigPreview;
             if (model is not null)
             {
                 model.Redraw += InvalidateVisual;
