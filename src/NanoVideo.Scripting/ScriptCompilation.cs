@@ -164,7 +164,7 @@ internal sealed partial class ScriptCompilation
         {
             errors.Add(ClassError("VM2002", isComponent ? "ScriptComponentEvaluate" : "ScriptEvaluateRequired"));
         }
-        if (!ports.Any(port => port.IsOutput))
+        if (!isComponent && !ports.Any(port => port.IsOutput))
         {
             errors.Add(ClassError("VM2003", "ScriptOutputRequired"));
         }

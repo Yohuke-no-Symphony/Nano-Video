@@ -26,6 +26,8 @@ public sealed record ScriptResult(double? Value, DrawCommand[] Commands, ScriptD
     public Dictionary<string, PropertyValue> ComponentOutputs { get; init; } = [];
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public RigParameterWrite[]? AnimatorWrites { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public MaterialParameterWrite[]? MaterialWrites { get; init; }
     [System.Text.Json.Serialization.JsonInclude]
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     internal SimulationSnapshot? Simulation { get; init; }

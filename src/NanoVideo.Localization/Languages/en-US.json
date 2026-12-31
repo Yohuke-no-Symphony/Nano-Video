@@ -935,6 +935,8 @@
     "NodeKindSetMaterialVector": "Set Material Vector",
     "NodeKindApplyMaterial": "Apply Material",
     "GraphMaterialRequired": "Choose a project material.",
+    "ComponentMaterialMissing": "Attach a material or shader graph to the same clip or track as the component.",
+    "ComponentTextureInvalid": "Bind an image or video to this component before setting texture “{0}”.",
     "GraphMaterialConnection": "Connect a material to “{0}”.",
     "GraphMaterialProperty": "Material property",
     "GraphMaterialPropertyRequired": "Choose a material property to set.",

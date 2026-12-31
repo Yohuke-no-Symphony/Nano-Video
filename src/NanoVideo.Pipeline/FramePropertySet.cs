@@ -1,7 +1,9 @@
+using System.Collections.Immutable;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Frames;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
+using NanoVideo.Core.Scripting;
 using NanoVideo.Graph;
 using NanoVideo.Rendering;
 using NanoVideo.Timeline;
@@ -13,6 +15,7 @@ internal sealed class FramePropertySet
 {
     private readonly Dictionary<PropertyReference, PropertyValue> values = [];
     private readonly HashSet<Guid> reflectedMaterials = [];
+    private readonly Dictionary<Guid, ImmutableArray<ComponentMaterial>> slots = [];
     private readonly Func<DriverSignal, PropertyValue?>? music;
     private volatile ComponentFrame? latest;
     private readonly PreviewResults<ComponentFrame> recorded = new(frame => frame.Time);
@@ -25,8 +28,19 @@ internal sealed class FramePropertySet
         this.music = music;
         Sequence = document.Sequence;
         logic = LogicBinding.Compile(document, timeline, sameGraphs?.logic);
+        foreach (var track in Sequence.Tracks)
+        {
+            if (track.Components.Length > 0)
+            {
+                RegisterMaterials(track.Id, track.Effects);
+            }
+        }
         foreach (var clip in Sequence.Tracks.SelectMany(t => t.Clips))
         {
+            if (clip.Components.Length > 0)
+            {
+                RegisterMaterials(clip.Id, clip.Effects);
+            }
             if (clip.CompositionId is { } id && document.Timelines.FirstOrDefault(t => t.Id == id) is { } child)
             {
                 foreach (var input in child.Sequence.Blackboard.Variables)
@@ -122,11 +136,26 @@ internal sealed class FramePropertySet
         }
     }
 
+    private void RegisterMaterials(Guid owner, EffectInstance[] effects)
+    {
+        // Disabled slots retain their index so toggling one cannot redirect a script to a sibling.
+        var entries = effects.Where(e => e.Material is not null || e.Role == EffectRole.ShaderGraph && e.UsesGraph)
+            .Select(e => new ComponentMaterial(e.Id, e.Material?.MaterialId ?? e.GraphId, e.Role,
+                e.Enabled && !e.MissingDependency)).ToImmutableArray();
+        if (!entries.IsEmpty)
+        {
+            slots.Add(owner, entries);
+        }
+    }
+
+    public ImmutableArray<ComponentMaterial> Materials(Guid owner) => slots.GetValueOrDefault(owner, []);
+
     private FramePropertySet(FramePropertySet source, TimelineSequence sequence)
     {
         Sequence = sequence;
         values = source.values;
         reflectedMaterials = source.reflectedMaterials;
+        slots = source.slots;
         music = source.music;
         logic = source.logic;
     }
@@ -182,14 +211,15 @@ internal sealed class FramePropertySet
 
     internal PropertyFrame Read(ComponentFrame frame, FrameContext? context = null, CancellationToken token = default,
         double? eventWindow = null) =>
-        CreateFrame(frame.Time, signal => frame.Read(signal) ?? music?.Invoke(signal), frame.Inactive, context, token, eventWindow);
+        CreateFrame(frame.Time, signal => frame.Read(signal) ?? music?.Invoke(signal), frame.Inactive, context, token,
+            eventWindow, frame.MaterialWrites);
 
     private PropertyFrame CreateFrame(VideoTime seconds, Func<DriverSignal, PropertyValue?>? signals, IReadOnlySet<Guid>? inactive,
-        FrameContext? context, CancellationToken token, double? eventWindow)
+        FrameContext? context, CancellationToken token, double? eventWindow, ILookup<Guid, MaterialParameterWrite>? writes = null)
     {
         if (logic.Count == 0)
         {
-            return new(Sequence, seconds, Default, signals, inactive, reflectedMaterials);
+            return new(Sequence, seconds, Default, signals, inactive, reflectedMaterials) { MaterialWrites = writes };
         }
         var bypass = inactive is null ? [] : new HashSet<Guid>(inactive);
         foreach (var (id, binding) in logic)
@@ -215,7 +245,7 @@ internal sealed class FramePropertySet
             }
             return result;
         }
-        frame = new(Sequence, seconds, Default, Resolve, bypass, reflectedMaterials);
+        frame = new(Sequence, seconds, Default, Resolve, bypass, reflectedMaterials) { MaterialWrites = writes };
         return frame;
     }
 }

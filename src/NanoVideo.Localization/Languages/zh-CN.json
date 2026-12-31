@@ -935,6 +935,8 @@
     "NodeKindSetMaterialVector": "设置材质向量",
     "NodeKindApplyMaterial": "应用材质",
     "GraphMaterialRequired": "请选择工程中的材质。",
+    "ComponentMaterialMissing": "请在组件所在的片段或轨道上挂载材质或着色器图。",
+    "ComponentTextureInvalid": "设置纹理「{0}」前，请先将图片或视频绑定到当前组件。",
     "GraphMaterialConnection": "请为「{0}」连接材质输入。",
     "GraphMaterialProperty": "材质参数",
     "GraphMaterialPropertyRequired": "请指定要设置的材质参数名。",

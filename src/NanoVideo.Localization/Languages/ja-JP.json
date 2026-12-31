@@ -935,6 +935,8 @@
     "NodeKindSetMaterialVector": "マテリアルのベクトルを設定",
     "NodeKindApplyMaterial": "マテリアルを適用",
     "GraphMaterialRequired": "プロジェクトのマテリアルを選択してください。",
+    "ComponentMaterialMissing": "コンポーネントと同じクリップまたはトラックにマテリアルかシェーダーグラフを追加してください。",
+    "ComponentTextureInvalid": "テクスチャ「{0}」を設定する前に、このコンポーネントに画像か動画を割り当ててください。",
     "GraphMaterialConnection": "「{0}」にマテリアルを接続してください。",
     "GraphMaterialProperty": "マテリアルのプロパティ",
     "GraphMaterialPropertyRequired": "設定するマテリアルのプロパティ名を指定してください。",

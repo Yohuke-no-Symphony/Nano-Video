@@ -99,6 +99,34 @@ Override individual textures, samplers, gradient stops or curve points per insta
 
 If unmatched material parameters appear after an HLSL edit, rebind old values to compatible parameters or remove them. Names shared across passes require compatible types. Give parameters with different meanings distinct names in source.
 
+### Set material parameters from a C# component
+
+Attach this component and the material from the example above to the same clip or track. In an authorized project, `Evaluate` can set shader parameters directly. A component that only writes parameters needs no `[Output]` or driver.
+
+```csharp
+using System;
+using NanoVideo.Core.Frames;
+using NanoVideo.Core.Scripting;
+using NanoVideo.Scripting;
+
+[AddComponentMenu("灯光/呼吸")]
+public sealed class Pulse
+{
+    public void Evaluate(FrameContext frame, ComponentInputs inputs)
+    {
+        var material = inputs.Material;
+        material.SetFloat("Intensity", 0.5 + 0.5 * Math.Sin(frame.ClipSeconds * 2));
+        material.SetColor("Tone", 0xFF66CCFF);
+        material.SetVector("Offset", 2, 0);
+    }
+}
+```
+
+- `inputs.Material` selects `inputs.Materials[0]`. The list follows the host's effect order and includes directly assigned materials and shader graphs. Disabled slots keep their index and ignore writes. Check `inputs.Materials.Length` if the material is optional. Inspect `EffectId`, `Role`, `Enabled` and `MaterialId` to distinguish slots. For a directly attached shader graph, `MaterialId` is the graph ID.
+- Use the exact HLSL parameter name. A shader graph accepts its uniform name or the input node GUID as a string. `SetVector` takes a project `Vector2`, `Vector3` or two to four numbers. `SetColor` converts `0xAARRGGBB` to RGBA. Unknown names and incompatible channel counts produce a component error.
+- To replace a texture, declare `[Input("art", "Art", ObjectKind = ComponentObjectKind.Texture)] public Guid Art { get; set; }`, bind an image or video, then call `material.SetTexture("Noise", Art)` on a shader that uses that texture. Only assets bound to this component are eligible. `Guid.Empty` clears the slot for the frame.
+- The renderer applies writes after animation, drivers and baked values. When components write the same parameter, the last write in evaluation order wins. Skipping the write on a later frame restores the usual value. The changes affect only this instance's render, leaving the shared file, saved overrides and driver results intact.
+
 ### Change shaders
 
 A material saves shared settings and references a separate HLSL file or shader graph. In the instance's Shared Shader or the `.nvmat` Shader field, click the filename to locate it in Project or the round button to open the picker. Search by name or path and filter by type when shader graphs exist. The bottom left shows material name and reference count.

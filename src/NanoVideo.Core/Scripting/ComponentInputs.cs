@@ -12,6 +12,13 @@ public sealed record ComponentInputs(Guid InstanceId, Guid ObjectId)
     [System.Text.Json.Serialization.JsonIgnore]
     public RigParameterWriter Animator => Commands ?? throw new InvalidOperationException(nameof(Animator));
 
+    // Disabled slots retain their index in the host's effect order.
+    public ImmutableArray<ComponentMaterial> Materials { get; init; } = [];
+    [System.Text.Json.Serialization.JsonIgnore]
+    public ComponentMaterial Material => Materials.IsDefaultOrEmpty
+        ? throw new InvalidOperationException(Localization.LanguageCatalog.Get("ComponentMaterialMissing"))
+        : Materials[0];
+
     public string? InstancePath { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public ComponentFields? Fields { get; init; }

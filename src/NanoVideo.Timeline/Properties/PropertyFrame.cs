@@ -1,4 +1,5 @@
 using NanoVideo.Core.Projects;
+using NanoVideo.Core.Scripting;
 using NanoVideo.Localization;
 
 namespace NanoVideo.Timeline;
@@ -61,6 +62,7 @@ public sealed class PropertyFrame
     }
 
     public VideoTime Time { get; }
+    public ILookup<Guid, MaterialParameterWrite>? MaterialWrites { get; init; }
 
     /// <summary>Copies driver results evaluated for this frame to the preview inspector without sampling unrendered properties.</summary>
     public IReadOnlyDictionary<PropertyReference, PropertyResult> CaptureDriverResults() =>

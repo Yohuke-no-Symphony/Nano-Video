@@ -3,6 +3,8 @@ using NanoVideo.Application.Projects;
 using NanoVideo.Core.Frames;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
+using NanoVideo.Core.Scripting;
+using NanoVideo.Localization;
 using NanoVideo.Rendering;
 using NanoVideo.Timeline;
 using SkiaSharp;
@@ -49,6 +51,45 @@ internal sealed partial class FramePipeline
             }
         }
         return program;
+    }
+
+    private string? ValidateMaterialWrites(ComponentInputs source, MaterialParameterWrite[] writes)
+    {
+        for (var i = 0; i < writes.Length; i++)
+        {
+            var write = writes[i];
+            var slot = source.Materials.FirstOrDefault(item => item.EffectId == write.EffectId);
+            if (!slot.Enabled || string.IsNullOrWhiteSpace(write.Name) ||
+                !materialPasses.TryGetValue(slot.MaterialId, out var program))
+            {
+                return LanguageCatalog.Get("ScriptWorkerInvalidResponse");
+            }
+            var name = write.Name;
+            var graphId = slot.Role == EffectRole.ShaderGraph ? slot.MaterialId : materials[slot.MaterialId].ShaderId;
+            if (shaderUniforms.TryGetValue(graphId, out var uniforms) && Guid.TryParse(name, out var id))
+            {
+                name = uniforms.GetValueOrDefault(id.ToString("N"), name);
+                writes[i] = write with { Name = name };
+            }
+            if (write.TextureId is { } texture)
+            {
+                if (!program.UsesTexture(name))
+                {
+                    return LanguageCatalog.Format("GraphMaterialPropertyInvalid", name);
+                }
+                // Only component references are guaranteed to travel with copies and frozen exports.
+                if (texture != Guid.Empty && (!source.Objects.Values.Contains(texture) ||
+                    !file.Document.Assets.Any(a => a.Id == texture && a.Kind is AssetKind.Image or AssetKind.Video)))
+                {
+                    return LanguageCatalog.Format("ComponentTextureInvalid", name);
+                }
+            }
+            else if (!write.FitsShader() || !program.AcceptsNumeric(name, write.Value.Count))
+            {
+                return LanguageCatalog.Format("GraphMaterialPropertyInvalid", name);
+            }
+        }
+        return null;
     }
 
     private async ValueTask<Action<SKCanvas>> MaterialLayer(MaterialInstance instance, FrameContext frame,
@@ -111,6 +152,26 @@ internal sealed partial class FramePipeline
                     if (program.IsNumeric(name))
                     {
                         values[name] = properties.Read(effect.Id, key).ToFloats();
+                    }
+                }
+                // Keep writes in evaluation order and capture them before a deferred draw or history step.
+                if (properties.MaterialWrites is { } writes)
+                {
+                    Dictionary<string, Guid>? textures = null;
+                    foreach (var write in writes[effect.Id])
+                    {
+                        if (write.TextureId is { } texture)
+                        {
+                            (textures ??= new(instance.Textures))[write.Name] = texture;
+                        }
+                        else
+                        {
+                            values[write.Name] = write.Value.ToFloats();
+                        }
+                    }
+                    if (textures is not null)
+                    {
+                        instance = instance with { Textures = textures };
                     }
                 }
             }

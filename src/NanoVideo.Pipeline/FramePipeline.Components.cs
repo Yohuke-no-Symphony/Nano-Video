@@ -223,6 +223,18 @@ internal sealed partial class FramePipeline
         void Record(ComponentCall item, ScriptResult result)
         {
             token.ThrowIfCancellationRequested();
+            if (result.Success && result.MaterialWrites is { Length: > 0 } changes &&
+                ValidateMaterialWrites(item.Inputs, changes) is { } message)
+            {
+                result = result with
+                {
+                    Diagnostics = [.. result.Diagnostics, new("VM2018", message, 0, 0, true)
+                    {
+                        ScriptId = item.ScriptId, ComponentId = item.Inputs.InstanceId, ObjectId = item.Inputs.ObjectId,
+                        FilePath = componentSchemas[item.ScriptId].Path
+                    }]
+                };
+            }
             if (publishResult && result.Success)
             {
                 CollectPings(result);
@@ -322,6 +334,7 @@ internal sealed partial class FramePipeline
         }
         return new(component.Id, owner)
         {
+            Materials = inputs.Materials(owner),
             InstancePath = instancePath.Value,
             Parameters = parameters, Objects = component.Objects, Series = component.Series, Music = musicInputs,
             Fields = component.Fields, TextSources = texts?.ToImmutable(), MediaSources = media?.ToImmutable()

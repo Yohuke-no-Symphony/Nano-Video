@@ -99,6 +99,34 @@ float4 PSMain(float4 pos : SV_Position) : SV_Target
 
 如果修改 HLSL 后出现「未匹配的材质参数」，可将原值重新绑定到兼容的参数，或移除旧设置。不同 Pass 共享同名参数时需保持类型相容，含义不同的参数应在源码里分开命名。
 
+### 用 C# 组件直接设置材质参数
+
+把下面的组件和上例中的材质挂在同一个片段或轨道上。工程获得脚本执行授权后，组件就能在 `Evaluate` 里直接设置着色器参数。只负责写入参数的组件可以省略 `[Output]`，也无需配置驱动器。
+
+```csharp
+using System;
+using NanoVideo.Core.Frames;
+using NanoVideo.Core.Scripting;
+using NanoVideo.Scripting;
+
+[AddComponentMenu("灯光/呼吸")]
+public sealed class Pulse
+{
+    public void Evaluate(FrameContext frame, ComponentInputs inputs)
+    {
+        var material = inputs.Material;
+        material.SetFloat("Intensity", 0.5 + 0.5 * Math.Sin(frame.ClipSeconds * 2));
+        material.SetColor("Tone", 0xFF66CCFF);
+        material.SetVector("Offset", 2, 0);
+    }
+}
+```
+
+- `inputs.Material` 等同于 `inputs.Materials[0]`。列表按宿主的特效顺序排列，包含直接挂载的材质和着色器图。停用的槽位保留索引，忽略写入。材质可选时，先检查 `inputs.Materials.Length`。可用 `EffectId`、`Role`、`Enabled` 和 `MaterialId` 区分槽位。直接挂载着色器图时，`MaterialId` 为图的 ID。
+- HLSL 参数名区分大小写。着色器图接受 uniform 名或输入节点的 GUID 字符串。`SetVector` 接受工程的 `Vector2`、`Vector3` 或二至四个数值。`SetColor` 将 `0xAARRGGBB` 转换为 RGBA。找不到参数或分量数不匹配时，组件会报错。
+- 要替换纹理，可声明 `[Input("art", "贴图", ObjectKind = ComponentObjectKind.Texture)] public Guid Art { get; set; }`，绑定图片或视频，再对使用该纹理的着色器调用 `material.SetTexture("Noise", Art)`。只能使用已绑定到当前组件的素材。传入 `Guid.Empty` 可在当帧清空纹理。
+- 渲染时先计算动画、驱动和烘焙结果，再应用脚本写入。多个组件写同一参数时，以执行顺序中最后一次写入为准。下一帧没有写入就恢复原有取值。改动仅影响当前实例的渲染，共享文件、保存的实例参数和驱动结果保持不变。
+
 ### 更换 Shader
 
 材质文件保存共享设置，并引用单独的 HLSL 文件或着色器图。在实例面板的「共享 Shader」或 `.nvmat` 的「Shader」字段中，点击文件名可在「项目」中定位，点击右侧圆形按钮可打开选择窗。可以按名称或路径搜索，有着色器图时也可按类型筛选。窗口左下角显示材质名和引用数。

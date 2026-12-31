@@ -297,7 +297,14 @@ internal sealed class CompiledScript : IDisposable
             return failure;
         }
         var writer = new RigParameterWriter(preparedInputs);
-        evaluate!.Invoke(instance, [frame, preparedInputs with { Commands = writer }]);
+        List<MaterialParameterWrite>? materialWrites = preparedInputs.Materials.IsDefaultOrEmpty ? null : [];
+        var evaluation = preparedInputs with
+        {
+            Commands = writer,
+            Materials = materialWrites is null ? [] :
+                [.. preparedInputs.Materials.Select(slot => slot with { Writes = materialWrites })]
+        };
+        evaluate!.Invoke(instance, [frame, evaluation]);
         var outputs = new Dictionary<string, PropertyValue>();
         foreach (var port in analysis.Ports.Where(port => port.IsOutput))
         {
@@ -320,6 +327,7 @@ internal sealed class CompiledScript : IDisposable
         {
             ComponentOutputs = outputs,
             Simulation = snapshot,
+            MaterialWrites = materialWrites is { Count: > 0 } ? [.. materialWrites] : null,
             AnimatorWrites = writer.Writes.Count == 0 ? null : [.. writer.Writes]
         };
     }
