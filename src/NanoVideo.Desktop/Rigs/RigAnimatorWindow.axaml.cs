@@ -108,6 +108,14 @@ internal sealed partial class RigAnimatorWindow : UserControl
         {
             vm.LayerMode = list.SelectedIndex;
         }
+        else if (list == BlendModes)
+        {
+            vm.BlendMode = list.SelectedIndex;
+        }
+        else if (list == ParameterKinds)
+        {
+            vm.ParameterKind = list.SelectedIndex;
+        }
         else if (list == MotionStates)
         {
             vm.StateIndex = list.SelectedIndex;

@@ -156,7 +156,7 @@ internal sealed class RigStateGraph : RigMotionCanvas
             if (node is not null)
             {
                 var detail = node.SubMachine is { } sub ? $"{UiLanguage.Get("Animator.Machine")}  ·  {sub.States.Length}" :
-                    node.BlendTree is { } tree ? $"Blend  ·  {tree.Mode}" : $"{node.Speed:0.##}×";
+                    node.BlendTree is { } tree ? RigAnimatorViewModel.BlendLabel(tree.Mode) : $"{node.Speed:0.##}×";
                 Label(context, box.Center + new Point(0, 9), detail, palette.Muted, 145, 10);
                 if (active || source)
                 {
@@ -202,12 +202,12 @@ internal sealed class RigStateGraph : RigMotionCanvas
         var normal = new Point(-d.Y, d.X);
         if (from != to)
         {
-            double Cut(Rect r) => .5 * Math.Min(r.Width / Math.Abs(d.X), r.Height / Math.Abs(d.Y));
             var reverse = from >= 0 && to >= 0 && Layer.Transitions.Any(t =>
                 t.From == Layer.States[to].Id && t.To == Layer.States[from].Id);
             var offset = reverse ? normal * 6 : default;
-            p += d * Cut(a) + offset;
-            q += offset - d * Cut(b);
+            // Nodes are drawn over these lines. Start inside both nodes so offset and rounded edges meet.
+            p += offset;
+            q += offset;
         }
         context.DrawLine(pen, p, q);
         var mid = (p + q) / 2;

@@ -78,6 +78,11 @@ public sealed class RigStateGraphTests : IDisposable
     {
         await using var app = Open();
         var vm = await Controller(app);
+        Assert.Equal(Enum.GetValues<RigBlendMode>().Length, vm.BlendModes.Length);
+        Assert.Equal(Enum.GetValues<RigParameterKind>().Length, vm.ParameterKinds.Length);
+        Assert.DoesNotContain(nameof(RigBlendMode.FreeformCartesian2D), vm.BlendModes);
+        Assert.All(vm.BlendModes, label => Assert.DoesNotContain("Animator.", label));
+        Assert.All(vm.ParameterKinds, label => Assert.DoesNotContain("Animator.", label));
         vm.AddParameter();
         vm.ParameterName = "Speed";
         vm.AddParameter();
@@ -276,6 +281,42 @@ public sealed class RigStateGraphTests : IDisposable
         vm.Undo();
         Assert.Equal(.3, vm.MaskWeight);
         Assert.True(vm.CanSave, vm.Status);
+    }
+
+    [AvaloniaFact]
+    public async Task ChangingLanguageKeepsBlendAndParameterSelectionsWithoutChangingTheDraft()
+    {
+        var language = UiLanguage.Current;
+        await using var app = Open();
+        var vm = await Controller(app);
+        var window = app.Studio.Window;
+        var view = Assert.Single(window.GetVisualDescendants().OfType<RigAnimatorWindow>());
+        vm.AddParameter();
+        vm.AddParameter();
+        vm.ParameterKind = (int)RigParameterKind.Int;
+        vm.CreateBlend();
+        vm.BlendMode = (int)RigBlendMode.FreeformCartesian2D;
+        var draft = vm.Draft;
+        try
+        {
+            foreach (var locale in new[] { "en-US", "ja-JP", "zh-CN" })
+            {
+                UiLanguage.Use(locale);
+                Dispatcher.UIThread.RunJobs();
+                window.UpdateLayout();
+                var modes = view.FindControl<ComboBox>("BlendModes")!;
+                Assert.Equal((int)RigBlendMode.FreeformCartesian2D, modes.SelectedIndex);
+                Assert.Equal(vm.BlendModes[vm.BlendMode], modes.SelectedItem);
+                var types = view.FindControl<ComboBox>("ParameterKinds")!;
+                Assert.Equal((int)RigParameterKind.Int, types.SelectedIndex);
+                Assert.Equal(vm.ParameterKinds[vm.ParameterKind], types.SelectedItem);
+                Assert.Same(draft, vm.Draft);
+            }
+        }
+        finally
+        {
+            UiLanguage.Use(language);
+        }
     }
 
     public void Dispose() => root.Delete(true);

@@ -53,7 +53,7 @@
               <w:ListActions AddCommand="{Binding AddParameterCommand}" RemoveCommand="{Binding RemoveParameterCommand}" CanRemove="{Binding CanRemoveParameter}"/>
               <StackPanel IsVisible="{Binding HasParameter}" Spacing="4">
                 <w:InspectorRow Title="{DynamicResource NV.SequenceName}"><TextBox Text="{Binding ParameterName, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"/></w:InspectorRow>
-                <ComboBox ItemsSource="{Binding ParameterKinds}" SelectedIndex="{Binding ParameterKind, Mode=TwoWay}" IsEnabled="{Binding CanRemoveParameter}"/>
+                <ComboBox Name="ParameterKinds" ItemsSource="{Binding ParameterKinds}" SelectedIndex="{Binding ParameterKind, Mode=OneWay}" SelectionChanged="SelectItem" IsEnabled="{Binding CanRemoveParameter}"/>
                 <TextBlock IsVisible="{Binding !CanRemoveParameter}" Text="{DynamicResource NV.Animator.ParameterUsed}" Foreground="{DynamicResource WorkbenchMuted}" TextWrapping="Wrap"/>
                 <w:InspectorRow Title="{DynamicResource NV.Animator.Default}" IsVisible="{Binding Numeric}"><w:ScalarEditor Value="{Binding DefaultNumber}" Integer="{Binding IsInteger}"/></w:InspectorRow>
                 <CheckBox Content="{DynamicResource NV.Animator.Default}" IsChecked="{Binding DefaultFlag, Mode=TwoWay}" IsVisible="{Binding Boolean}"/>
@@ -143,7 +143,7 @@
           <StackPanel IsVisible="{Binding IsState}">
             <w:InspectorSection Title="{DynamicResource NV.Animator.Blend}" IsExpanded="True" IsVisible="{Binding HasBlend}">
           <StackPanel Spacing="4">
-            <WrapPanel><Button Classes="tool" Command="{Binding ParentBlendCommand}" IsEnabled="{Binding InBlend}" ToolTip.Tip="{DynamicResource NV.Animator.Parent}" AutomationProperties.Name="{DynamicResource NV.Animator.Parent}"><w:WorkbenchIcon Kind="ProjectParent" Width="16" Height="16"/></Button><ComboBox ItemsSource="{Binding BlendModes}" SelectedIndex="{Binding BlendMode, Mode=TwoWay}" Name="BlendModes"/></WrapPanel>
+            <WrapPanel><Button Classes="tool" Command="{Binding ParentBlendCommand}" IsEnabled="{Binding InBlend}" ToolTip.Tip="{DynamicResource NV.Animator.Parent}" AutomationProperties.Name="{DynamicResource NV.Animator.Parent}"><w:WorkbenchIcon Kind="ProjectParent" Width="16" Height="16"/></Button><ComboBox ItemsSource="{Binding BlendModes}" SelectedIndex="{Binding BlendMode, Mode=OneWay}" SelectionChanged="SelectItem" Name="BlendModes"/></WrapPanel>
             <w:InspectorRow Title="{DynamicResource NV.Rig.Position}" IsVisible="{Binding !IsDirect}"><Grid ColumnDefinitions="*,*" ColumnSpacing="3"><ComboBox ItemsSource="{Binding AxisNames}" SelectedIndex="{Binding AxisX, Mode=TwoWay}" /><ComboBox ItemsSource="{Binding AxisNames}" SelectedIndex="{Binding AxisY, Mode=TwoWay}" Grid.Column="1" IsVisible="{Binding TwoAxes}"/></Grid></w:InspectorRow>
             <r:RigBlendCanvas Name="Samples" Height="140" IsVisible="{Binding !IsDirect}"/>
             <TextBlock Text="{Binding BlendHint}" IsVisible="{Binding !!BlendHint}" Foreground="{DynamicResource WorkbenchAccent}" TextWrapping="Wrap"/>

@@ -14,7 +14,8 @@ internal sealed partial class RigAnimatorViewModel
     public RigParameter[] Parameters => Draft.Controller?.Parameters ?? [];
     public RigParameter? Parameter => Parameters.ElementAtOrDefault(parameterIndex);
     public string[] ParameterNames => Parameters.Select(p => p.Name).ToArray();
-    public string[] ParameterKinds { get; } = Enum.GetNames<RigParameterKind>();
+    public string[] ParameterKinds => Enum.GetNames<RigParameterKind>()
+        .Select(kind => UiLanguage.Get("Animator.Parameter." + kind)).ToArray();
     public bool HasParameter => Parameter is not null;
     public bool IsInteger => Parameter?.Kind == RigParameterKind.Int;
     public bool Numeric => Parameter?.Kind is RigParameterKind.Float or RigParameterKind.Int;
@@ -40,7 +41,7 @@ internal sealed partial class RigAnimatorViewModel
         get => (int)(Parameter?.Kind ?? 0);
         set
         {
-            if (CanRemoveParameter && Parameter is { } p && value != ParameterKind && (uint)value < ParameterKinds.Length)
+            if (CanRemoveParameter && Parameter is { } p && value != ParameterKind && Enum.IsDefined((RigParameterKind)value))
             {
                 SetParameter(p with { Kind = (RigParameterKind)value, DefaultValue = 0 });
             }

@@ -50,7 +50,8 @@ internal sealed partial class RigAnimatorViewModel
     public bool OneAxis => Blend?.Mode == RigBlendMode.Simple1D;
     public bool TwoAxes => HasBlend && !OneAxis && !IsDirect;
     public string[] AxisNames => Axes.Select(p => p.Name).ToArray();
-    public string[] BlendModes { get; } = Enum.GetNames<RigBlendMode>();
+    internal static string BlendLabel(RigBlendMode mode) => UiLanguage.Get("Animator.Blend." + mode);
+    public string[] BlendModes => Enum.GetValues<RigBlendMode>().Select(BlendLabel).ToArray();
     public string[] ChildMotions => available.Select(a => a.Path).ToArray();
 
     private void NormalizeBlend()
@@ -72,7 +73,7 @@ internal sealed partial class RigAnimatorViewModel
         {
             var weights = Weights;
             return Blend?.Children.Select((c, i) => $"{i + 1}  ·  {weights[i]:P0}  " +
-                (c.BlendTree?.Mode.ToString() ?? Path.GetFileNameWithoutExtension(available.FirstOrDefault(a => a.Id == c.AnimationId)?.Name)
+                (c.BlendTree is { } nested ? BlendLabel(nested.Mode) : Path.GetFileNameWithoutExtension(available.FirstOrDefault(a => a.Id == c.AnimationId)?.Name)
                 ?? UiLanguage.Get("Missing"))).ToArray() ?? [];
         }
     }
@@ -125,7 +126,7 @@ internal sealed partial class RigAnimatorViewModel
         get => (int)(Blend?.Mode ?? 0);
         set
         {
-            if (!refreshing && Blend is { } tree && (uint)value < BlendModes.Length && BlendMode != value)
+            if (!refreshing && Blend is { } tree && Enum.IsDefined((RigBlendMode)value) && BlendMode != value)
             {
                 SetBlend(tree with { Mode = (RigBlendMode)value });
             }
