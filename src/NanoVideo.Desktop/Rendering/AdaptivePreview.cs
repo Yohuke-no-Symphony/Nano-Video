@@ -7,9 +7,9 @@ internal sealed class AdaptivePreview
     private int over;
     private int under;
 
-    internal int Select(PreviewQuality quality, bool playing, bool scrubbing, bool scalable)
+    internal int Select(PreviewQuality quality, bool playing, bool scrubbing, bool scalable = true)
     {
-        if (!scalable || !playing && !scrubbing)
+        if (!scalable || quality == PreviewQuality.Auto && !playing && !scrubbing)
         {
             return 1;
         }

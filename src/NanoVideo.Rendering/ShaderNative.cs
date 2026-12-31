@@ -6,8 +6,12 @@ internal static partial class ShaderNative
 {
     private const string LIBRARY = "nanovideo_rendering";
     private const string INPUT_STAGING = "nv_hlsl_input_staging";
+    private const string TRANSFERS = "nv_hlsl_image_transfers";
+    private const string VERSIONED_IMAGE = "nv_hlsl_set_image_versioned";
     private static readonly Lazy<nint> rendering = new(() => Open(LIBRARY));
     private static readonly Lazy<bool> hasStaging = new(() => NativeLibrary.TryGetExport(rendering.Value, INPUT_STAGING, out _));
+    private static readonly Lazy<bool> hasTransfers = new(() => NativeLibrary.TryGetExport(rendering.Value, TRANSFERS, out _));
+    private static readonly Lazy<bool> hasImageVersions = new(() => NativeLibrary.TryGetExport(rendering.Value, VERSIONED_IMAGE, out _));
     private static readonly Lazy<nint> compiler = new(() => Load("dxcompiler", "DxcCreateInstance"));
     private static readonly Lazy<nint> cpu = new(() => Load("vk_swiftshader", "vkGetInstanceProcAddr"));
     private static readonly Lazy<nint> gpu = new(() => Load(OperatingSystem.IsMacOS() ? "MoltenVK" : "vulkan-1",
@@ -21,6 +25,8 @@ internal static partial class ShaderNative
 
     internal static nint Compiler => compiler.Value;
     internal static bool HasInputStaging => hasStaging.Value;
+    internal static bool HasTransfers => hasTransfers.Value;
+    internal static bool HasImageVersions => hasImageVersions.Value;
     internal static nint Driver(ShaderBackend backend) => backend == ShaderBackend.Cpu ? cpu.Value : gpu.Value;
 
     private static nint Load(string name, string entry, bool system = false)
@@ -116,6 +122,16 @@ internal static partial class ShaderNative
 
     [LibraryImport(LIBRARY, EntryPoint = "nv_hlsl_set_image", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial void SetImage(ShaderHandle handle, string name, nint pixels, int width, int height, int floating);
+
+    [LibraryImport(LIBRARY, EntryPoint = VERSIONED_IMAGE, StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial void SetImageVersioned(ShaderHandle handle, string name, nint pixels, int width, int height,
+        int floating, ulong version);
+
+    [LibraryImport(LIBRARY, EntryPoint = TRANSFERS)]
+    internal static partial void Transfers(ShaderImage image, out ShaderTransferSample transfers);
+
+    [LibraryImport(LIBRARY, EntryPoint = "nv_hlsl_batch_transfers")]
+    internal static partial void BatchTransfers(nint batch, out ShaderTransferSample transfers);
 
     [LibraryImport(LIBRARY, EntryPoint = INPUT_STAGING, StringMarshalling = StringMarshalling.Utf8)]
     internal static partial nint InputStaging(ShaderHandle handle, nint driver, string name, int width, int height,

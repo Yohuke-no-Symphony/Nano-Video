@@ -216,14 +216,15 @@ public sealed class MaterialProgram : IDisposable
     public void Draw(SKCanvas canvas, SKSizeI size, FrameContext frame, SKImage? input, SKImage? second,
         IReadOnlyDictionary<string, float[]> parameters, IReadOnlyDictionary<string, SKImage> images,
         float progress = 0, float energy = 1, float motion = 1, uint tint = 0xFFFFFFFF, float[]? bands = null,
-        SKSizeI? destination = null, MaterialInstance? instance = null, Guid owner = default, ShaderHistory? history = null)
+        SKSizeI? destination = null, MaterialInstance? instance = null, Guid owner = default, ShaderHistory? history = null,
+        ShaderTransfers? transfers = null)
     {
         lock (gate)
         {
             ObjectDisposedException.ThrowIf(disposed, this);
             ObjectDisposedException.ThrowIf(canvas.Handle == 0, canvas);
             DrawStages(canvas, size, frame, input, second, parameters, images, progress, energy, motion, tint, bands,
-                destination ?? size, instance, owner, history);
+                destination ?? size, instance, owner, history, transfers);
         }
     }
 
@@ -231,7 +232,7 @@ public sealed class MaterialProgram : IDisposable
     public void Advance(SKSizeI size, FrameContext frame, SKImage? input, SKImage? second,
         IReadOnlyDictionary<string, float[]> parameters, IReadOnlyDictionary<string, SKImage> images, ShaderHistory history,
         float progress = 0, float energy = 1, float motion = 1, uint tint = 0xFFFFFFFF, float[]? bands = null,
-        MaterialInstance? instance = null, Guid owner = default)
+        MaterialInstance? instance = null, Guid owner = default, ShaderTransfers? transfers = null)
     {
         ArgumentNullException.ThrowIfNull(history);
         lock (gate)
@@ -240,7 +241,7 @@ public sealed class MaterialProgram : IDisposable
             if (UsesHistory)
             {
                 DrawStages(null, size, frame, input, second, parameters, images, progress, energy, motion, tint, bands,
-                    size, instance, owner, history);
+                    size, instance, owner, history, transfers);
             }
             else
             {
@@ -252,7 +253,7 @@ public sealed class MaterialProgram : IDisposable
     private void DrawStages(SKCanvas? canvas, SKSizeI size, FrameContext frame, SKImage? input, SKImage? second,
         IReadOnlyDictionary<string, float[]> parameters, IReadOnlyDictionary<string, SKImage> images,
         float progress, float energy, float motion, uint tint, float[]? bands, SKSizeI destination, MaterialInstance? instance,
-        Guid owner, ShaderHistory? history)
+        Guid owner, ShaderHistory? history, ShaderTransfers? transfers)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(size.Width);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(size.Height);
@@ -292,11 +293,11 @@ public sealed class MaterialProgram : IDisposable
             {
                 return passes[0].Shader.RenderImage(Target(passes[0].Pass), frame, energy, input,
                     motion: motion, tint: tint, bands: bands, inputB: second, progress: progress, values: values,
-                    textures: textures, samplers: samplers);
+                    textures: textures, samplers: samplers, transfers: transfers);
             }
             var retained = UsesHistory && history is not null;
             var session = retained ? history! : scratch ??= new();
-            return session.Execute(frame.FrameIndex, retained, requested, Record);
+            return session.Execute(frame.FrameIndex, retained, requested, Record, transfers);
         }
 
         SKSizeI Target(MaterialPass pass) => new(Math.Max(1, checked((int)Math.Round(size.Width * pass.Scale))),

@@ -119,7 +119,7 @@ internal static partial class PlaybackProbe
             Console.WriteLine(JsonSerializer.Serialize(new
             {
                 passed, passes, canvas = $"{document.Width}x{document.Height}", backend = request.Backend?.ToString(),
-                requestedScale = .25, actualScale = 1d / request.Divisor,
+                requestedScale = .25, actualScale = 1d / request.Divisor, outputScale = 1d / request.OutputDivisor,
                 offscreenPreviewMs = Distribution(previewMs), shaderUploadRenderCopyMs = Distribution(shaderMs),
                 previewVsOriginalChangedPixels = previewDelta, originalAfterPreviewChangedPixels = originalDelta,
                 exportBeforeMs = beforeMs, exportAfterMs = afterMs, exportedFrames = CHECK_FRAMES,

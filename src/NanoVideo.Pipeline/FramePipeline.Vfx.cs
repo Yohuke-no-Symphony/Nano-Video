@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Frames;
 using NanoVideo.Core.Graph;
@@ -55,10 +56,16 @@ internal sealed partial class FramePipeline
             ? Math.Max(-effect.SimulationOffset, document.Range.Start - start) : -effect.SimulationOffset;
         var origin = start + offset;
         var key = (effect.Id, instancePath.Value);
-        var simplified = SimplifiedPreview;
+        var request = renderRequest.Value;
         var target = Math.Max(0, elapsed - offset);
         VfxFrame result;
-        await vfxGate.WaitAsync(token).ConfigureAwait(false);
+        // A superseded root seek can stop at a complete particle tick. Feedback replay owns its
+        // cancellation boundary, and component workers must finish their active calls.
+        using var superseded = shaderFrame.Value is null &&
+            previewRecording.Value is { Work: not null, Seek: { } seek } && seek.Token.CanBeCanceled
+                ? CancellationTokenSource.CreateLinkedTokenSource(token, seek.Token) : null;
+        var simulationToken = superseded?.Token ?? token;
+        await vfxGate.WaitAsync(simulationToken).ConfigureAwait(false);
         try
         {
             // Precompositions can share a pipeline. Keep history and edit snapshots separate for each instance path.
@@ -74,7 +81,7 @@ internal sealed partial class FramePipeline
                 vfxInstances[key] = state;
             }
             var history = effect.Drivers.Count == 0 && state.Source is null ? null :
-                await SampleComponentHistoryAsync(origin, target, VfxSimulation.STEPS_PER_SECOND, token,
+                await SampleComponentHistoryAsync(origin, target, VfxSimulation.STEPS_PER_SECOND, token, simulationToken,
                     state.Simulation.FirstSampleTick(target)).ConfigureAwait(false);
 
             var definitions = revision?.Properties ?? propertySet;
@@ -148,7 +155,13 @@ internal sealed partial class FramePipeline
                     return Properties(start + time)?.Read(effect.Id, name);
                 }
             };
-            result = state.Simulation.Seek(target, state.Program.Bind(inputs), token);
+            simulationToken.ThrowIfCancellationRequested();
+            var started = request is null ? 0 : Stopwatch.GetTimestamp();
+            result = state.Simulation.Seek(target, state.Program.Bind(inputs), simulationToken);
+            if (request is not null)
+            {
+                request.Simulation += Stopwatch.GetElapsedTime(started);
+            }
             if (result.Settings.Content is not null || result.Settings.Force is not null)
             {
                 // Queued draws must allow script replay history and local mask caches to expire.
@@ -161,7 +174,7 @@ internal sealed partial class FramePipeline
         }
 
         var texture = result.Settings.TextureId is { } textureId ? images.GetValueOrDefault(textureId) : null;
-        Action<SKCanvas> particles = canvas => DrawVfx(canvas, result, texture, simplified);
+        Action<SKCanvas> particles = canvas => DrawVfx(canvas, result, texture, request);
         if ((effect.Material ?? result.Settings.Material) is { } material)
         {
             particles = await MaterialLayer(material, frame, particles, null, token, effect: effect,
@@ -197,18 +210,19 @@ internal sealed partial class FramePipeline
         }
     }
 
-    private void DrawVfx(SKCanvas canvas, VfxFrame frame, SKImage? texture, bool simplified)
+    private void DrawVfx(SKCanvas canvas, VfxFrame frame, SKImage? texture, PreviewRender? request)
     {
         if (frame.Particles.Length == 0)
         {
             return;
         }
+        var simplified = request?.Simplified == true;
         if (!useSkiaParticles)
         {
             try
             {
                 vfxBatch ??= new(ShaderBackend.Gpu);
-                vfxBatch.Draw(canvas, Size, frame, texture, simplified);
+                vfxBatch.Draw(canvas, Size, request?.RasterSize(Size) ?? Size, frame, texture, simplified);
                 return;
             }
             catch (Exception error) when (error is DllNotFoundException or EntryPointNotFoundException or InvalidOperationException)

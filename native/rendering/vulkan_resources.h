@@ -182,6 +182,7 @@ namespace nv
             vk::Format format;
             size_t size;
             std::unique_ptr<Buffer> staging;
+            uint64_t version = 0;
 
             Texture(Device& gpu, uint32_t width, uint32_t height, vk::Format type, vk::ImageUsageFlags usage, bool input = false)
                 : image(gpu.device.createImage({{}, vk::ImageType::e2D, type, {width, height, 1}, 1, 1,

@@ -75,7 +75,7 @@ public sealed class AdaptivePreviewTests
     }
 
     [Fact]
-    public void SustainedWorkScalesOnlyAutomaticPreviewAndPausingAlwaysRestoresTheOriginal()
+    public void OnlyAutomaticPreviewAdaptsAndRestoresFullResolutionWhenPaused()
     {
         var quality = new AdaptivePreview();
         int Select(PreviewQuality level = PreviewQuality.Auto) => quality.Select(level, true, false, true);
@@ -91,7 +91,8 @@ public sealed class AdaptivePreviewTests
         Assert.Equal(1, Select(PreviewQuality.Full));
         Assert.Equal(2, Select(PreviewQuality.Half));
         Assert.Equal(1, quality.Select(PreviewQuality.Quarter, true, false, false));
-        Assert.Equal(1, quality.Select(PreviewQuality.Quarter, false, false, true));
+        Assert.Equal(4, quality.Select(PreviewQuality.Quarter, false, false));
+        Assert.Equal(1, quality.Select(PreviewQuality.Auto, false, false));
         for (var i = 0; i < 60; i++)
         {
             quality.Observe(Select(), .002, 1d / 60);

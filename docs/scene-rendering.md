@@ -9,15 +9,27 @@ Timeline sampling, assets and simulation determine the content of a frame. A vie
 | Operation | Clock and requests | Delivery |
 | --- | --- | --- |
 | Playback | The audio clock defines display intervals. `PreviewCadence` maps each absolute interval index to a source frame. | `FramePipeline` records commands. Metal composites on a separate queue. The window selects a due frame and replays its commands if the texture is still pending. |
-| Full-resolution scrub | The ruler supplies the target. Each drag keeps one request in progress and replaces the pending target on each move. | Present each completed picture at its own time. Bypass sequential precomposition and adjacent video prefetch. |
-| Release | The final source frame takes priority. Resume playback from this position if necessary. | Superseded recordings stop after a complete root feedback step. Closing or hard cancellation still discards partial live state. |
+| Scrub at any scale | The ruler supplies the target. Each drag keeps one request in progress and replaces the pending target on each move. | Present each completed picture at its own time. Bypass sequential precomposition and adjacent video prefetch. |
+| Release | The final source frame takes priority. Resume playback from this position if necessary. | Superseded recordings stop at a safe particle tick or completed root feedback step. An active script exchange finishes before a new target takes over. Closing or hard cancellation still discards partial live state. |
 | Export | The job enumerates every target at the requested rational rate. | An independent session outputs frames in order. Preview caps, input coalescing, view transforms and editor overlays have no effect. |
+
+The window and its mirror reuse the same recorded scene while paused. Full resolution retains vector commands when magnified. At 1/2 or 1/4, [PlaybackFrame](../src/NanoVideo.Desktop/Rendering/PlaybackFrame.cs) draws a single transparent image at the selected pixel size, rounding each dimension up. A 1920 × 1080 timeline at 1/4 produces 480 × 270 pixels. The view scales that image and draws editing controls independently. Auto returns to full resolution when stopped. Simplified playback can omit trails and glow while keeping all particle simulation steps.
 
 [Recording](../src/NanoVideo.Pipeline/FramePipeline.Composition.cs) passes the seek signal and source video cache to child compositions. Each instance restores its own clip time and state by path. Warmup can omit independent layers that cannot affect root feedback. All layers participate in the displayed frame. Cancelling in-flight work on every move can starve presentation for an entire drag.
 
 [Video caching](../src/NanoVideo.Pipeline/PreviewVideoFrames.cs) identifies a frame by source instance, decoder backend, resolution and a half-open interval between presentation timestamps. Each asset version loads a fresh source. Scrubbing uses a separate budget from scaled proxies. The full-resolution cache grows on demand up to 1/64 of the process memory allowance and 256 intervals across the composition tree. Larger frames still decode. Eviction releases only the cache reference. Recordings and Skia retain their own readers. A cache hit still evaluates scripts, cameras, materials and the final composition at the requested time.
 
+While media loads, the editor prepares fonts and weights referenced by timeline text. It uses the session font cache and leaves room for on-demand faces by skipping candidates that would require eviction. Active frames can keep using cached fonts while a variable font is prepared.
+
+A material input can reuse an immutable raster when the image, placement, transform, sampling mode and size match. The renderer associates each input binding with an immutable image version. Vulkan reuses an upload only after the matching batch has completed. The material still runs for each new frame. Transfer diagnostics count bytes and CPU time spent preparing uploads and waiting for fences.
+
 [Metal precomposition](../src/NanoVideo.Desktop/Rendering/MetalPlaybackCompositor.cs) publishes a full canvas. Check the audio clock at submission. For a due frame, let the window replay the commands without starting a second render. Main and mirror views borrow textures independently. Reuse waits for the last reader. Magnified vectors and transformed views retain the original commands. Intermediate HLSL results stay in Vulkan. The last pass still uses [copyImageToBuffer](../native/rendering/renderer.cpp) and [a fence wait](../native/rendering/history.h). Measure both transfer and synchronization on unified memory.
+
+## Measuring rapid scrubbing
+
+Follow the [native window setup](validation/gpu-playback.md#rerunning-the-checks) to build the probe. Point `NANOVIDEO_TRUSTED_CASE` at a local project copy with reviewed scripts. Use a 60 fps timeline at least 32 seconds long and run `"$probe" --trusted-case --scrub-range <sourceSeconds>`. The target is an absolute source time within the timeline range, at least one second after the in point.
+
+The [scrub probe](../Tests/NanoVideo.Desktop.Ui.Tests/PlaybackProbe.Range.cs) measures the first jump, then runs six round trips between the target and the in point at quarter resolution with simplified preview and a 24 fps playback cap. Each round issues 120 seeks on the UI thread with an 8 ms delay between requests and releases immediately after the last seek. The longest gap includes the intervals before the first draw and after the last draw up to release. The probe waits for the GPU after drawing by default. Append `--no-wait` to time normal window draw callbacks separately. Neither run measures physical mouse or display latency.
 
 ## Proposed migration
 

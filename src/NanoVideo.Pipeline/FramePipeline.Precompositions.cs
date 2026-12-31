@@ -73,6 +73,7 @@ internal sealed partial class FramePipeline
             instances is null ? null : result => instances[clip.Clip.Id] = result).ConfigureAwait(false);
         box ??= new(Size.Width, Size.Height);
         var placement = LayerLayout.Place(Size, box, child.Size);
+        var raster = renderRequest.Value?.RasterSize(child.Size) ?? child.Size;
         if (recording is not null)
         {
             // Blend each nested composition in isolation at its own resolution. Retain the complete drawing commands for rasterization by the destination backend.
@@ -82,7 +83,7 @@ internal sealed partial class FramePipeline
                 using var recorder = new SKPictureRecorder();
                 draw(recorder.BeginRecording(SKRect.Create(child.Size.Width, child.Size.Height)));
                 using var source = recorder.EndRecording();
-                using var image = SKImage.FromPicture(source, child.Size);
+                using var image = PreviewRender.SceneImage(source, child.Size, raster);
                 DrawPlacedImage(canvas, image, placement, box.Fit == ImageFit.Cover);
             };
         }
@@ -92,7 +93,7 @@ internal sealed partial class FramePipeline
             {
                 DrawPlacedImage(canvas, image, placement, box.Fit == ImageFit.Cover);
             }
-        });
+        }, raster);
     }
 
     private static FramePreview? ResolveChildPreview(FramePipeline child, FramePreview? snapshot,

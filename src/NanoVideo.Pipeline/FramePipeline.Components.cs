@@ -17,6 +17,7 @@ internal sealed partial class FramePipeline
     private IReadOnlyDictionary<Guid, ComponentSchema>? componentSchemas;
     private ConcurrentDictionary<(string? Path, Guid Component, Guid Target), byte>? ignoredAnimatorTargets;
     internal long ComponentRequestCount => componentWorker?.ComponentRequestCount ?? 0;
+    internal long ComponentWorkerStarts => componentWorker?.WorkerStartCount ?? 0;
 
     private FrameContext Describe(FrameContext frame, TimelineEngine current) => frame with
     {

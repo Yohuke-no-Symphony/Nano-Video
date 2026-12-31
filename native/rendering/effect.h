@@ -39,6 +39,7 @@ namespace nv
         std::vector<Parameter> parameters;
         std::vector<uint32_t> constants;
         const void* pixels = nullptr;
+        uint64_t version = 0;
         uint32_t width = 1;
         uint32_t height = 1;
         bool floating = false;

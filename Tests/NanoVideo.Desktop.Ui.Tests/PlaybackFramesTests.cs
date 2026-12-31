@@ -10,6 +10,66 @@ public sealed class PlaybackFramesTests : IDisposable
 {
     private readonly DirectoryInfo folder = Directory.CreateTempSubdirectory("nv-playback-");
 
+    [Theory]
+    [InlineData(4, false)]
+    [InlineData(4, true)]
+    [InlineData(2, false)]
+    public async Task ReducedSceneUsesOnePixelGridEvenWhenZoomedOrRequiringFullInputs(int divisor, bool original)
+    {
+        var token = TestContext.Current.CancellationToken;
+        var logical = new SKSizeI(65, 35);
+        var document = new ProjectDocument("Output", logical.Width, logical.Height, new(60));
+        using var pipeline = await FramePipeline.LoadAsync(ProjectCreationService.Create(folder.FullName, document), token);
+        var profile = new PreviewRender(divisor) { Exact = true };
+        if (original)
+        {
+            profile.UseOriginal();
+        }
+        var size = new SKSizeI((logical.Width + divisor - 1) / divisor, (logical.Height + divisor - 1) / divisor);
+        Assert.Equal(size, profile.OutputSize(logical));
+        Assert.Equal(original ? logical : size, profile.RasterSize(logical));
+        var request = new PreviewRequest(pipeline, new(0, document.FrameRate), token, 1, profile, null, 0, false);
+        using var recorder = new SKPictureRecorder();
+        using var ink = new SKPaint { Color = SKColors.Cyan, IsAntialias = true };
+        using var text = new SKFont(SKTypeface.Default, 15);
+        using var tile = new SKBitmap(4, 4);
+        tile.Erase(new SKColor(80, 10, 30, 128));
+        void Draw(SKCanvas target)
+        {
+            target.DrawBitmap(tile, SKRect.Create(0, 0, 49, 28));
+            target.DrawText("Aa", 3, 18, SKTextAlign.Left, text, ink);
+            target.DrawLine(1, 28, 64, 3, ink);
+            target.DrawRect(41, 26, 3, 3, ink);
+        }
+        Draw(recorder.BeginRecording(SKRect.Create(logical.Width, logical.Height)));
+        var frame = new PlaybackFrame(request, recorder.EndRecording());
+        try
+        {
+            Assert.False(frame.CanPrecompose);
+            using var raster = SKSurface.Create(new SKImageInfo(size.Width, size.Height));
+            raster.Canvas.Clear();
+            raster.Canvas.Scale((float)size.Width / logical.Width, (float)size.Height / logical.Height);
+            Draw(raster.Canvas);
+            using var image = raster.Snapshot();
+            using var expected = new SKBitmap(130, 70);
+            using var actual = new SKBitmap(130, 70);
+            using var reference = new SKCanvas(expected);
+            reference.DrawImage(image, SKRect.Create(130, 70), new SKSamplingOptions(SKFilterMode.Linear));
+            using var window = new SKCanvas(actual);
+            window.Scale(2);
+            for (var i = 0; i < 2; ++i)
+            {
+                window.Clear();
+                frame.Draw(window, null);
+                Assert.Equal(expected.Bytes, actual.Bytes);
+            }
+        }
+        finally
+        {
+            frame.Release();
+        }
+    }
+
     [Fact]
     public async Task GapHoldsLastDueFrameAndOldGenerationsCannotPresent()
     {
@@ -88,8 +148,11 @@ public sealed class PlaybackFramesTests : IDisposable
     }
 
     [Fact]
-    public void CompositorSkipsExpiredOrAlreadyDisplayedFramesAndReducedQuality()
+    public async Task CompositorSkipsExpiredOrAlreadyDisplayedFramesAndReducedQuality()
     {
+        var token = TestContext.Current.CancellationToken;
+        var document = new ProjectDocument("Playback", 8, 8, new(60));
+        using var pipeline = await FramePipeline.LoadAsync(ProjectCreationService.Create(folder.FullName, document), token);
         using var bitmap = new SKBitmap(8, 8);
         using var canvas = new SKCanvas(bitmap);
         (PreviewRender? Profile, bool Scrubbing, bool Expected)[] profiles =
@@ -100,8 +163,8 @@ public sealed class PlaybackFramesTests : IDisposable
             using var recorder = new SKPictureRecorder();
             recorder.BeginRecording(SKRect.Create(8, 8)).Clear(SKColors.Blue);
             var slot = new PreviewSlot(2, new(60));
-            var frame = new PlaybackFrame(default(PreviewRequest) with
-                { Profile = profile, InteractiveSeek = scrubbing, Slot = slot },
+            var frame = new PlaybackFrame(new PreviewRequest(pipeline, new(2, document.FrameRate), token, 0, profile, null, 1, false)
+                { InteractiveSeek = scrubbing, Slot = slot },
                 recorder.EndRecording());
             try
             {

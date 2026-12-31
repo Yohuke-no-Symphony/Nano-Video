@@ -12,6 +12,103 @@ public sealed class PreviewQualityTests : IDisposable
 {
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("nv-preview-quality-");
 
+    [Fact]
+    public async Task RecordedImageInputsReuseOnlyMatchingPixelsAndStillEvaluateTheShader()
+    {
+        var path = Path.Combine(root.FullName, "red.png");
+        using var pixels = new SKBitmap(256, 128);
+        pixels.Erase(SKColors.Red);
+        using var encoded = pixels.Encode(SKEncodedImageFormat.Png, 100);
+        await File.WriteAllBytesAsync(path, encoded.ToArray());
+        var asset = FixtureMedia.Import(root.FullName, path);
+        var shader = Guid.NewGuid();
+        var material = new MaterialAsset(Guid.NewGuid(), shader);
+        var clip = new Clip(Guid.NewGuid(), "Image", ClipKind.Image, 0, 1)
+        {
+            AssetId = asset.Id,
+            Effects = [new(Guid.NewGuid(), Guid.Empty) { Material = new(material.Id) }]
+        };
+        var file = Create(Document(clip) with
+        {
+            Assets = [asset],
+            Scripts = [new(shader, "Shader", "Clock", """
+                    float time;
+                    Texture2D<float4> inputLayer;
+                    float4 PSMain(float4 pos : SV_Position) : SV_Target
+                    {
+                        return float4(inputLayer.Load(int3(pos.xy, 0)).r, time, 0, 1);
+                    }
+                    """, []) { Path = "Assets/Clock.hlsl" }],
+            Resources = [new(material.Id, "Assets/Clock.nvmat", JsonSerializer.Serialize(material))]
+        });
+        using var pipeline = await FramePipeline.LoadAsync(file, default, true);
+        async Task CheckAsync(int index, int divisor, bool exact, int hits, int red)
+        {
+            var profile = new PreviewRender(divisor) { Exact = exact };
+            using var picture = await pipeline.RecordPreviewAsync(new(index, new(10)), default, profile);
+            var pixel = Draw(canvas => canvas.DrawPicture(picture));
+            Assert.Equal(red, pixel.Red);
+            Assert.InRange(Math.Abs(pixel.Green - index * 25.5), 0, 1);
+            Assert.Equal(hits, profile.ImageInputHits);
+            var size = profile.RasterSize(pipeline.Size);
+            var bytes = size.Width * size.Height * 4;
+            Assert.Equal(hits * bytes, profile.Transfers.ReusedBytes);
+            Assert.Equal((1 - hits) * bytes, profile.Transfers.UploadedBytes);
+            Assert.Equal(bytes, profile.Transfers.ReadbackBytes);
+        }
+        await CheckAsync(0, 1, false, 0, 255);
+        await CheckAsync(1, 1, false, 1, 255);
+        await CheckAsync(2, 4, false, 0, 255);
+        await CheckAsync(3, 4, false, 1, 255);
+        await CheckAsync(4, 4, true, 0, 255);
+        await CheckAsync(5, 4, true, 1, 255);
+        var sequence = file.Document.Sequence;
+        var moved = clip with { Transform = new() { Position = new(-90, 0) } };
+        var update = file.Document with
+        {
+            Sequence = sequence with { Tracks = [sequence.Tracks[0] with { Clips = [moved] }] }
+        };
+        Assert.True(pipeline.TryUpdateVisuals(update));
+        await CheckAsync(6, 4, true, 0, 0);
+        await CheckAsync(7, 4, true, 1, 0);
+    }
+
+    [Fact]
+    public async Task MaterialRasterAndRecordedImageSelectTheSameMipAtQuarterScale()
+    {
+        var path = Path.Combine(root.FullName, "mips.png");
+        using var pixels = new SKBitmap(256, 128);
+        for (var y = 0; y < pixels.Height; ++y)
+        {
+            for (var x = 0; x < pixels.Width; ++x)
+            {
+                pixels.SetPixel(x, y, x % 8 < 4 ? SKColors.Red : SKColors.Blue);
+            }
+        }
+        using var encoded = pixels.Encode(SKEncodedImageFormat.Png, 100);
+        await File.WriteAllBytesAsync(path, encoded.ToArray());
+        using var image = await ImportedImage.OpenAsync(root.FullName, path, new(), default);
+        var bounds = SKRect.Create(256, 128);
+        using var recorder = new SKPictureRecorder();
+        image.Draw(recorder.BeginRecording(bounds), bounds, 4, false);
+        using var recorded = recorder.EndRecording();
+        using var pool = new LayerSurfacePool(new(256, 128));
+        byte[] Raster(Action<SKCanvas> draw)
+        {
+            byte[] bytes = [];
+            pool.WithInput(draw, result =>
+            {
+                using var data = result!.PeekPixels();
+                bytes = data.GetPixelSpan().ToArray();
+            }, new(64, 32));
+            return bytes;
+        }
+        var reference = Raster(canvas => image.Draw(canvas, bounds, 1, false));
+        Assert.NotEqual(reference[0], reference[4]);
+        Assert.Equal(reference, Raster(canvas => image.Draw(canvas, bounds, 4, false)));
+        Assert.Equal(reference, Raster(canvas => canvas.DrawPicture(recorded)));
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(16.375)]

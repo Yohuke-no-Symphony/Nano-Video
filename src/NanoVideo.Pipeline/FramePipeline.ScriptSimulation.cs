@@ -51,7 +51,7 @@ internal sealed partial class FramePipeline
 
     // Prepare script inputs before entering synchronous particle simulation callbacks. Keep historical samples out of the inspector.
     private async ValueTask<Func<double, PropertyFrame?>?> SampleComponentHistoryAsync(double origin, double target,
-        int stepsPerSecond, CancellationToken token, long firstSampleTick = 0)
+        int stepsPerSecond, CancellationToken token, CancellationToken simulationToken, long firstSampleTick)
     {
         if (componentWorker is null)
         {
@@ -67,7 +67,6 @@ internal sealed partial class FramePipeline
         var history = new Dictionary<long, PropertyFrame>();
         for (var tick = firstSampleTick; tick <= lastTick; tick++)
         {
-            token.ThrowIfCancellationRequested();
             history.Add(tick, await Sample(origin + tick / (double)stepsPerSecond,
                 tick == 0 ? 0 : 1d / stepsPerSecond).ConfigureAwait(false));
         }
@@ -79,6 +78,8 @@ internal sealed partial class FramePipeline
 
         ValueTask<PropertyFrame> Sample(double source, double window)
         {
+            // Supersession stops between complete script samples. Only the lifetime token may interrupt the worker.
+            simulationToken.ThrowIfCancellationRequested();
             if ((previewRecording.Value?.WarmupComponents ?? inputs.Latest) is { } current &&
                 Math.Abs(source - current.Time) < 1e-10)
             {

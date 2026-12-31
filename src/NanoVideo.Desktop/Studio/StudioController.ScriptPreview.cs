@@ -53,17 +53,16 @@ internal sealed partial class StudioController
         return true;
     }
 
-    private Task<Action<SKCanvas>> EvaluatePreviewAsync(PreviewRequest request, CancellationToken token)
+    private Action<SKCanvas>? TakePreparedPreview(PreviewRequest request)
     {
         var ready = preparedPreview;
         preparedPreview = null;
         if (ready is { } first && first.Pipeline == request.Pipeline && first.Frame == request.Frame &&
-            (request.Profile is null || request.Profile is { Divisor: 1, Simplified: false }))
+            (request.Profile is null || request.Profile is { Exact: true, Simplified: false }))
         {
             // The candidate was already evaluated. Repeating it could duplicate logs, events or state changes on the first frame.
-            token.ThrowIfCancellationRequested();
-            return Task.FromResult(first.Render);
+            return first.Render;
         }
-        return request.Pipeline.EvaluatePreviewAsync(request.Frame, token, request.Profile, transparent: true);
+        return null;
     }
 }

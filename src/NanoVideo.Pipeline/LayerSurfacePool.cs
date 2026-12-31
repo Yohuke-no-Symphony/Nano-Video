@@ -7,7 +7,8 @@ namespace NanoVideo.Pipeline;
 internal sealed class LayerSurfacePool(SKSizeI logical) : IDisposable
 {
     private const long CACHE_BYTES = 96L * 1024 * 1024;
-    private readonly List<(SKSizeI Size, SKSurface Surface)> available = [];
+    private const int MAX_SURFACES = 4;
+    private readonly List<(SKSizeI Size, SKSurface Surface, ImageRasterKey? Key, SKImage? Snapshot)> available = [];
     private long cachedBytes;
 
     private static long Bytes(SKSizeI size) => size.Width * (long)size.Height * 4;
@@ -32,18 +33,41 @@ internal sealed class LayerSurfacePool(SKSizeI logical) : IDisposable
         }
         var started = profile is null ? 0 : Stopwatch.GetTimestamp();
         var nested = profile?.RasterInput ?? default;
+        var image = layer.Target as ImageLayer;
+        var key = image?.Key;
         SKSurface? surface = null;
+        SKImage? snapshot = null;
         lock (available)
         {
+            var reuse = -1;
             for (var i = available.Count - 1; i >= 0; i--)
             {
-                if (available[i].Size == size)
+                var candidate = available[i];
+                if (candidate.Size != size)
                 {
-                    surface = available[i].Surface;
-                    available.RemoveAt(i);
-                    cachedBytes -= Bytes(size);
+                    continue;
+                }
+                if (key == candidate.Key)
+                {
+                    reuse = i;
+                    snapshot = candidate.Snapshot;
                     break;
                 }
+                if (candidate.Key is null || candidate.Key?.Source == key?.Source ||
+                    available.Count >= MAX_SURFACES || cachedBytes + Bytes(size) > CACHE_BYTES)
+                {
+                    reuse = i;
+                }
+            }
+            if (reuse >= 0)
+            {
+                surface = available[reuse].Surface;
+                if (snapshot is null)
+                {
+                    available[reuse].Snapshot?.Dispose();
+                }
+                available.RemoveAt(reuse);
+                cachedBytes -= Bytes(size);
             }
         }
         // Match the material sampler's upload format to avoid allocating a temporary bitmap to swap red and blue each frame.
@@ -51,19 +75,26 @@ internal sealed class LayerSurfacePool(SKSizeI logical) : IDisposable
             ?? throw new InvalidOperationException(LanguageCatalog.Get("PipelineShaderInput"));
         try
         {
-            using (var restore = new SKAutoCanvasRestore(surface.Canvas))
+            if (snapshot is null)
             {
-                surface.Canvas.Clear(SKColors.Transparent);
-                if (size != logical)
+                using (var restore = new SKAutoCanvasRestore(surface.Canvas))
                 {
-                    surface.Canvas.Scale(size.Width / (float)logical.Width, size.Height / (float)logical.Height);
+                    surface.Canvas.Clear(SKColors.Transparent);
+                    if (size != logical)
+                    {
+                        surface.Canvas.Scale(size.Width / (float)logical.Width, size.Height / (float)logical.Height);
+                    }
+                    if (size != logical || image is null || !image.TryRasterize(surface, size))
+                    {
+                        layer(surface.Canvas);
+                    }
                 }
-                if (size != logical || layer.Target is not ImageLayer image || !image.TryRasterize(surface, size))
-                {
-                    layer(surface.Canvas);
-                }
+                snapshot = surface.Snapshot();
             }
-            using var snapshot = surface.Snapshot();
+            else if (profile is not null)
+            {
+                profile.ImageInputHits++;
+            }
             if (profile is not null)
             {
                 profile.RasterInput = nested + Stopwatch.GetElapsedTime(started);
@@ -77,17 +108,25 @@ internal sealed class LayerSurfacePool(SKSizeI logical) : IDisposable
                 if (Bytes(size) <= CACHE_BYTES)
                 {
                     // All quality levels share a budget. Buffers for the current size gradually replace older sizes.
-                    while (available.Count >= 4 || cachedBytes + Bytes(size) > CACHE_BYTES)
+                    while (available.Count >= MAX_SURFACES || cachedBytes + Bytes(size) > CACHE_BYTES)
                     {
                         cachedBytes -= Bytes(available[0].Size);
+                        available[0].Snapshot?.Dispose();
                         available[0].Surface.Dispose();
                         available.RemoveAt(0);
                     }
-                    available.Add((size, surface));
+                    // The surface and its snapshot share pixels. Drop the snapshot before writing to the surface again.
+                    if (key is null)
+                    {
+                        snapshot?.Dispose();
+                        snapshot = null;
+                    }
+                    available.Add((size, surface, key, snapshot));
                     cachedBytes += Bytes(size);
                 }
                 else
                 {
+                    snapshot?.Dispose();
                     surface.Dispose();
                 }
             }
@@ -98,8 +137,9 @@ internal sealed class LayerSurfacePool(SKSizeI logical) : IDisposable
     {
         lock (available)
         {
-            foreach (var (_, surface) in available)
+            foreach (var (_, surface, _, snapshot) in available)
             {
+                snapshot?.Dispose();
                 surface.Dispose();
             }
             available.Clear();

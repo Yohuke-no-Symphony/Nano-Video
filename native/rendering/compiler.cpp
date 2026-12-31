@@ -352,19 +352,26 @@ NV_API int nv_hlsl_set_buffer(Effect* effect, const char* name, const float* dat
     });
 }
 
-NV_API void nv_hlsl_set_image(Effect* effect, const char* name, const void* data, uint32_t width, uint32_t height, int floating)
+NV_API void nv_hlsl_set_image_versioned(Effect* effect, const char* name, const void* data, uint32_t width,
+    uint32_t height, int floating, uint64_t version)
 {
     for (auto& binding : effect->bindings)
     {
         if (binding.name == name)
         {
             binding.pixels = data;
+            binding.version = version;
             binding.source = -1;
             binding.width = width;
             binding.height = height;
             binding.floating = floating != 0;
         }
     }
+}
+
+NV_API void nv_hlsl_set_image(Effect* effect, const char* name, const void* data, uint32_t width, uint32_t height, int floating)
+{
+    nv_hlsl_set_image_versioned(effect, name, data, width, height, floating, 0);
 }
 
 NV_API void nv_hlsl_bind_resource(Effect* effect, const char* name, int source)

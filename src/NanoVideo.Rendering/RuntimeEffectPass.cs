@@ -15,6 +15,7 @@ public sealed class RuntimeEffectPass : IDisposable
     private const long INPUT_CACHE_BYTES = 32L * 1024 * 1024;
     private SKImageInfo? lastConversion;
     private SKBitmap? inputStaging;
+    private readonly Dictionary<string, (WeakReference<SKImage> Image, ulong Version)> inputs = [];
     private readonly int elementCount;
     private int instances = 1;
     private readonly Lock gate = new();
@@ -124,7 +125,7 @@ public sealed class RuntimeEffectPass : IDisposable
         SKImage? inputB = null, float progress = 0, IReadOnlyDictionary<string, Vector2>? vectors = null,
         IReadOnlyDictionary<string, float[]>? values = null, IReadOnlyDictionary<string, SKImage>? textures = null,
         IReadOnlyDictionary<string, string>? samplers = null, SKSizeI? destination = null, int instanceCount = 1,
-        ShaderHistory? history = null)
+        ShaderHistory? history = null, ShaderTransfers? transfers = null)
     {
         ObjectDisposedException.ThrowIf(canvas.Handle == 0, canvas);
         using var output = Run();
@@ -147,7 +148,7 @@ public sealed class RuntimeEffectPass : IDisposable
             if (!UsesHistory)
             {
                 return RenderImage(size, frame, energy, input, score, motion, tint, bands, inputB, progress,
-                    vectors, values, textures, samplers, instanceCount);
+                    vectors, values, textures, samplers, instanceCount, transfers: transfers);
             }
             lock (gate)
             {
@@ -159,7 +160,7 @@ public sealed class RuntimeEffectPass : IDisposable
                         RenderImage(size, frame, energy, input, score, motion, tint, bands, inputB, progress,
                             vectors, values, textures, samplers, instanceCount, new(batch, backend, 0, ProducesImage, resources));
                         return ProducesImage ? CreateTarget(size) : null;
-                    });
+                    }, transfers);
                 FallbackReason = storage.FallbackReason;
                 return output;
             }
@@ -173,7 +174,7 @@ public sealed class RuntimeEffectPass : IDisposable
         SKImage? input = null, SKImage? score = null, float motion = 1, uint tint = 0xFFFFFFFF, float[]? bands = null,
         SKImage? inputB = null, float progress = 0, IReadOnlyDictionary<string, Vector2>? vectors = null,
         IReadOnlyDictionary<string, float[]>? values = null, IReadOnlyDictionary<string, SKImage>? textures = null,
-        IReadOnlyDictionary<string, string>? samplers = null)
+        IReadOnlyDictionary<string, string>? samplers = null, ShaderTransfers? transfers = null)
     {
         ArgumentNullException.ThrowIfNull(history);
         lock (gate)
@@ -188,7 +189,7 @@ public sealed class RuntimeEffectPass : IDisposable
                 RenderImage(size, frame, energy, input, score, motion, tint, bands, inputB, progress, vectors, values,
                     textures, samplers, recording: new(batch, backend, 0, false, resources));
                 return null;
-            });
+            }, transfers);
             FallbackReason = history.FallbackReason;
         }
     }
@@ -197,7 +198,8 @@ public sealed class RuntimeEffectPass : IDisposable
         SKImage? score = null, float motion = 1, uint tint = 0xFFFFFFFF, float[]? bands = null,
         SKImage? inputB = null, float progress = 0, IReadOnlyDictionary<string, Vector2>? vectors = null,
         IReadOnlyDictionary<string, float[]>? values = null, IReadOnlyDictionary<string, SKImage>? textures = null,
-        IReadOnlyDictionary<string, string>? samplers = null, int instanceCount = 1, ShaderRecording? recording = null)
+        IReadOnlyDictionary<string, string>? samplers = null, int instanceCount = 1, ShaderRecording? recording = null,
+        ShaderTransfers? transfers = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(size.Width);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(size.Height);
@@ -322,7 +324,7 @@ public sealed class RuntimeEffectPass : IDisposable
                     Backend = recording.Backend;
                     return null;
                 }
-                return Render(CreateTarget(size));
+                return Render(CreateTarget(size), transfers);
             }
             catch
             {
@@ -358,13 +360,13 @@ public sealed class RuntimeEffectPass : IDisposable
         ShaderNative.SetValue(effect, name, values, values.Length);
     }
 
-    private SKImage Render(SKImageInfo output)
+    private SKImage Render(SKImageInfo output, ShaderTransfers? transfers)
     {
         if (automatic && Backend != ShaderBackend.Cpu)
         {
             try
             {
-                var image = RenderOn(ShaderBackend.Gpu, output);
+                var image = RenderOn(ShaderBackend.Gpu, output, transfers);
                 Backend = ShaderBackend.Gpu;
                 return image;
             }
@@ -375,17 +377,37 @@ public sealed class RuntimeEffectPass : IDisposable
                 Backend = ShaderBackend.Cpu;
             }
         }
-        return RenderOn(Backend, output);
+        return RenderOn(Backend, output, transfers);
     }
 
-    private SKImage RenderOn(ShaderBackend backend, SKImageInfo output)
+    private SKImage RenderOn(ShaderBackend backend, SKImageInfo output, ShaderTransfers? transfers)
     {
         if (ShaderNative.Draw(effect, ShaderNative.Driver(backend), output.Width, output.Height, out var image) == 0)
         {
             image.Dispose();
             throw new InvalidOperationException($"{backend} HLSL: {ShaderNative.Error(effect)}");
         }
-        return image.Take(output);
+        return image.Take(output, transfers);
+    }
+
+    private ulong InputVersion(string name, SKImage image)
+    {
+        // SKImage snapshots are immutable. Neither their native handles nor their pixel addresses are stable identifiers.
+        if (!inputs.TryGetValue(name, out var current))
+        {
+            current = (new(image), 1);
+        }
+        else if (current.Image.TryGetTarget(out var previous) && ReferenceEquals(previous, image))
+        {
+            return current.Version;
+        }
+        else
+        {
+            current.Image.SetTarget(image);
+            current.Version++;
+        }
+        inputs[name] = current;
+        return current.Version;
     }
 
     private void BindTexture(string name, SKImage? image, List<(SKImage? Source, IDisposable Storage)> images,
@@ -406,7 +428,15 @@ public sealed class RuntimeEffectPass : IDisposable
             if (pixels.RowBytes == pixels.Info.RowBytes && pixels.GetPixels() != 0)
             {
                 images.Add((image, pixels));
-                ShaderNative.SetImage(effect, name, pixels.GetPixels(), image.Width, image.Height, floating ? 1 : 0);
+                if (ShaderNative.HasImageVersions)
+                {
+                    ShaderNative.SetImageVersioned(effect, name, pixels.GetPixels(), image.Width, image.Height,
+                        floating ? 1 : 0, InputVersion(name, image));
+                }
+                else
+                {
+                    ShaderNative.SetImage(effect, name, pixels.GetPixels(), image.Width, image.Height, floating ? 1 : 0);
+                }
                 return;
             }
             pixels.Dispose();

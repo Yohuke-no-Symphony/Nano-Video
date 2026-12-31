@@ -48,14 +48,14 @@ internal sealed partial class FramePipeline
     }
 
     private static void DrawPlacedImage(SKCanvas canvas, ImportedImage image, LayerLayout placement, bool crop,
-        int divisor = 1)
+        int divisor = 1, bool? allowLossy = null)
     {
         using var save = new SKAutoCanvasRestore(canvas);
         if (crop)
         {
             canvas.ClipRect(placement.Bounds);
         }
-        image.Draw(canvas, placement.Image, divisor);
+        image.Draw(canvas, placement.Image, divisor, allowLossy);
     }
 
     private static void DrawPlacedImage(SKCanvas canvas, SKImage image, LayerLayout placement, bool crop)

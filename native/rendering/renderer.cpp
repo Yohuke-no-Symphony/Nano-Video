@@ -225,7 +225,22 @@ namespace nv
                     texture = std::make_unique<Texture>(*gpu, binding.width, binding.height, format,
                         vk::ImageUsageFlagBits::eTransferDst | vk::ImageUsageFlagBits::eSampled, true);
                 }
-                texture->upload(cmd, binding.pixels);
+                if (binding.version && texture->version == binding.version)
+                {
+                    batch.transfers.reused += texture->size;
+                }
+                else
+                {
+                    texture->version = 0;
+                    const auto start = Clock::now();
+                    texture->upload(cmd, binding.pixels);
+                    batch.transfers.uploadNanoseconds += elapsed(start);
+                    batch.transfers.uploaded += texture->size;
+                    if (binding.version)
+                    {
+                        batch.uploaded.emplace_back(texture.get(), binding.version);
+                    }
+                }
                 image = vk::DescriptorImageInfo({}, *texture->view, vk::ImageLayout::eShaderReadOnlyOptimal);
                 write.setImageInfo(image);
             }
@@ -472,6 +487,16 @@ NV_API void* nv_hlsl_image_pixels(const nv::ImageLease* lease, size_t bytes)
 NV_API void nv_hlsl_image_release(nv::ImageLease* lease)
 {
     delete lease;
+}
+
+NV_API void nv_hlsl_image_transfers(const nv::ImageLease* lease, nv::Transfers* transfers)
+{
+    *transfers = (*lease)->transfers;
+}
+
+NV_API void nv_hlsl_batch_transfers(const nv::Batch* batch, nv::Transfers* transfers)
+{
+    *transfers = batch->transfers;
 }
 
 NV_API nv::History* nv_hlsl_history_clone(const nv::History* source)

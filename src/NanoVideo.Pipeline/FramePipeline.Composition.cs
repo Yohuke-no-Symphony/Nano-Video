@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using SkiaSharp;
 using NanoVideo.Core.Frames;
 using NanoVideo.Core.Projects;
@@ -89,8 +90,9 @@ internal sealed partial class FramePipeline
                 }
                 return draw;
             }
-            request?.UseOriginal();
         }
+        // Keep feedback pixels independent of the presentation scale, including dynamically bound passes.
+        request?.UseOriginal();
         var picture = await ReplayShadersAsync(frame, lease.Token, transparent, snapshot, request, capture, recording)
             .ConfigureAwait(false);
         lease.Token.ThrowIfCancellationRequested();
@@ -299,7 +301,13 @@ internal sealed partial class FramePipeline
             frame = frame with { Text = TextTimingSnapshot.At(layer, clip.LocalSeconds) };
             var timing = ComponentMotion.Timing(layer, clip.LocalSeconds);
             var motion = ComponentMotion.Text(layer, clip.LocalSeconds, sample.Properties);
-            draw = canvas => TextPass.Draw(canvas, bounds, text, frameSize: new(Size.Width, Size.Height), motion: motion, fonts: fonts, timing: timing);
+            var profile = renderRequest.Value;
+            draw = canvas =>
+            {
+                var start = profile is null ? 0 : Stopwatch.GetTimestamp();
+                TextPass.Draw(canvas, bounds, text, frameSize: new(Size.Width, Size.Height), motion: motion, fonts: fonts, timing: timing);
+                profile?.IncludeText(start);
+            };
         }
         else if (layer.Shape is { } shape)
         {
@@ -315,10 +323,12 @@ internal sealed partial class FramePipeline
             {
                 var placement = Placement(layer, image);
                 var divisor = renderRequest.Value?.Divisor ?? 1;
-                draw = canvas => DrawPlacedImage(canvas, image, placement, layer.Box?.Fit == ImageFit.Cover, divisor);
+                var allowLossy = divisor > 1 && renderRequest.Value?.Exact != true;
+                var crop = layer.Box?.Fit == ImageFit.Cover;
+                draw = canvas => DrawPlacedImage(canvas, image, placement, crop, divisor, allowLossy);
                 if (RecordingPreview)
                 {
-                    draw = new ImageLayer(draw).Draw;
+                    draw = new ImageLayer(draw, new(image, placement, crop, divisor, allowLossy)).Draw;
                 }
             }
             else if (videos.TryGetValue(id, out var video))

@@ -39,9 +39,11 @@ public sealed partial class ScriptWorkerClient : IAsyncDisposable
     private long revision;
     private long sentRevision = -1;
     private long componentRequestCount;
+    private long workerStartCount;
 
     public event Action<ScriptLog>? ScriptLogged;
     public long ComponentRequestCount => Interlocked.Read(ref componentRequestCount);
+    public long WorkerStartCount => Interlocked.Read(ref workerStartCount);
 
     public void SetProject(IEnumerable<ScriptAsset> scripts) => SetProject(ProjectScripts.Compile(scripts));
 
@@ -318,6 +320,7 @@ public sealed partial class ScriptWorkerClient : IAsyncDisposable
             worker?.Dispose();
             worker = null;
             worker = StartWorker();
+            Interlocked.Increment(ref workerStartCount);
             sentRevision = -1;
             sentAssets = null;
             sentWindowSnapshot = null;

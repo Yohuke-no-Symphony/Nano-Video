@@ -179,7 +179,11 @@ public sealed class ShaderGraphPipelineTests
 
             using var recording = await pipeline.RecordPreviewAsync(new(4, doc.FrameRate), default, new());
             var cached = await pipeline.EvaluateAsync(new(4, doc.FrameRate), default);
-            using var repeatedRecording = await pipeline.RecordPreviewAsync(new(4, doc.FrameRate), default, new());
+            var reduced = new PreviewRender(4) { Exact = true };
+            using var repeatedRecording = await pipeline.RecordPreviewAsync(new(4, doc.FrameRate), default, reduced);
+            Assert.Equal(4, reduced.OutputDivisor);
+            Assert.Equal(1, reduced.Divisor);
+            Assert.Equal(0, reduced.ReplayedFrames);
             using var after = await pipeline.RecordPreviewAsync(new(5, doc.FrameRate), default, new());
             Assert.Equal(four, Pixel(canvas => canvas.DrawPicture(recording)));
             Assert.Equal(four, Pixel(canvas => canvas.DrawPicture(repeatedRecording)));

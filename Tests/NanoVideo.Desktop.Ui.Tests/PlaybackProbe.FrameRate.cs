@@ -64,6 +64,7 @@ internal static partial class PlaybackProbe
         PreviewQuality quality, Func<long, Action, Task<PreviewSample>> waitForFrame, CancellationToken token)
     {
         var model = (PlaybackViewModel)panel.DataContext!;
+        var divisor = PausedDivisor(quality);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromSeconds(90));
         var pausedFrame = await VerifyPauseAsync(playbackRequests, stopped);
@@ -72,9 +73,10 @@ internal static partial class PlaybackProbe
         const long EXACT_FRAME = FPS - 1;
         const double EXACT_TIME = (EXACT_FRAME + .25) / FPS;
         var exact = await waitForFrame(EXACT_FRAME, () => model.Seek(EXACT_TIME));
-        if (model.Playing || model.Position != EXACT_TIME || exact.Render.Simplified || exact.Render.Divisor != 1)
+        if (model.Playing || model.Position != EXACT_TIME || exact.Render.Simplified || !exact.Render.Exact ||
+            exact.Render.OutputDivisor != divisor)
         {
-            throw new InvalidOperationException("Paused seek did not show the exact full-resolution timeline frame.");
+            throw new InvalidOperationException("Paused seek did not show the exact timeline frame at the chosen resolution.");
         }
         VerifyTimeline(studio, model, file, duration, fps, quality);
         var resumedAt = frames.Count;
@@ -141,7 +143,7 @@ internal static partial class PlaybackProbe
         {
             var expected = file.Document.FrameRate.FrameAt(seconds, file.Document.Range.Start, duration);
             while (!frames.Skip(from).Any(frame => frame.Completed > 0 && frame.Index == expected &&
-                frame.Render.Divisor == 1 && !frame.Render.Simplified))
+                frame.Render.Exact && frame.Render.OutputDivisor == divisor && !frame.Render.Simplified))
             {
                 if (model.Playing || model.Position != seconds || !model.CanPlay)
                 {
@@ -152,10 +154,11 @@ internal static partial class PlaybackProbe
             await Task.Delay(80, deadline.Token);
             VerifyTimeline(studio, model, file, duration, fps, quality);
             var last = frames.Skip(from).MaxBy(frame => frame.Completed);
-            if (model.Playing || model.Position != seconds || model.PreviewDivisor != 1 || model.ShowingSimplified ||
-                last is null || last.Index != expected || last.Render.Divisor != 1 || last.Render.Simplified)
+            if (model.Playing || model.Position != seconds || model.PreviewDivisor != divisor || model.ShowingSimplified ||
+                last is null || last.Index != expected || !last.Render.Exact ||
+                last.Render.OutputDivisor != divisor || last.Render.Simplified)
             {
-                throw new InvalidOperationException($"Playback moved or remained scaled after pause at {seconds:R}.");
+                throw new InvalidOperationException($"Playback moved or failed to restore the requested quality after pause at {seconds:R}.");
             }
             return expected;
         }

@@ -14,7 +14,7 @@ internal sealed partial class FramePipeline
         var profile = renderRequest.Value;
         var started = profile is null ? 0 : Stopwatch.GetTimestamp();
         VideoFrameStorage frame;
-        if (allowScale && profile is { Divisor: > 1 } request)
+        if (allowScale && profile is { Divisor: > 1, Exact: false } request)
         {
             frame = new(await proxies.ReadAsync(video, seconds, request, token).ConfigureAwait(false));
         }

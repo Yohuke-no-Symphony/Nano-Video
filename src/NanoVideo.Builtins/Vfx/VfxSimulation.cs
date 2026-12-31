@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using NanoVideo.Core.Frames;
 using NanoVideo.Core.Projects;
 
@@ -57,8 +58,7 @@ public sealed class VfxSimulation : IComponentState<VfxSnapshot>
     }
 
     private static long Bytes(int count, int segments) =>
-        128L + (long)count * System.Runtime.CompilerServices.Unsafe.SizeOf<VfxParticle>() +
-        (long)segments * System.Runtime.CompilerServices.Unsafe.SizeOf<VfxTrail>();
+        128L + (long)count * Unsafe.SizeOf<VfxParticle>() + (long)segments * Unsafe.SizeOf<VfxTrail>();
 
     private void Save()
     {
@@ -133,6 +133,8 @@ public sealed class VfxSimulation : IComponentState<VfxSnapshot>
         return new(seconds, settings, [.. particles], [.. trails]);
     }
 
+    // A single cold seek may run millions of particle updates before the JIT promotes this loop.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private (long Emitted, double RateRemainder) Advance(double time, double dt, VfxSettings settings, CancellationToken token)
     {
         settings.Validate();
@@ -168,11 +170,16 @@ public sealed class VfxSimulation : IComponentState<VfxSnapshot>
             }
             var velocity = (particle.Velocity + force * dt) * damping;
             var position = particle.Position;
-            if (!velocity.IsFinite || !(position + velocity * dt).IsFinite)
+            var end = position + velocity * dt;
+            if (!velocity.IsFinite || !end.IsFinite)
             {
                 throw new ArithmeticException(nameof(VfxSettings.Force));
             }
-            if (!Move(settings, dt, ref position, ref velocity, token))
+            if (!settings.Bounds && settings.Collider is null)
+            {
+                position = end;
+            }
+            else if (!Move(settings, dt, ref position, ref velocity, token))
             {
                 continue;
             }

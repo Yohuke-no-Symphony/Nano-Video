@@ -105,12 +105,12 @@ internal sealed partial class StudioController
                 // Prioritize the release target and preserve completed simulation steps.
                 seeking?.Cancel();
             }
-            // After scrubbing, fetch original media and clear in-flight proxies even when the frame number stays the same.
+            // The scheduler also compares fidelity, so releasing on the same frame can retire a proxy.
             if (resume)
             {
                 _ = RunAsync(TogglePlayback);
             }
-            else if (frameLifetime is not null && scheduler.NeedsFullFrame)
+            else if (frameLifetime is not null)
             {
                 UpdatePosition(position);
             }
@@ -322,7 +322,7 @@ internal sealed partial class StudioController
                         consolePending.Writer.TryWrite((session, new("Warning", "Preview", issue.Message,
                             TimelineId: playback.Document.TimelineId, Time: DateTime.Now)));
                     }
-                }, scriptBuild: scriptBuild), token);
+                }, scriptBuild: scriptBuild, preparePreviewFonts: true), token);
             lifetime.ThrowIfCancellationRequested();
             loaded.ScriptLogged += LogSink("Preview");
             activatePings = ObserveAssetPings(loaded, lifetime);

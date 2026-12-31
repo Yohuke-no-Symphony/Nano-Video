@@ -44,7 +44,7 @@ internal sealed partial class FramePipeline
                 program = new(asset, ShaderSource);
             }
             materialPasses[asset.Id] = program;
-            if (!program.CanScalePreview)
+            if (!program.CanScalePreview || program.UsesHistory)
             {
                 requiresOriginal = true;
                 CanScalePreview = false;
@@ -252,12 +252,12 @@ internal sealed partial class FramePipeline
                     if (canvas is null)
                     {
                         program.Advance(raster, frame, layer, other, values, bindings, history!, progress, energy, motion,
-                            tint, bands, instance, owner);
+                            tint, bands, instance, owner, profile?.Transfers);
                     }
                     else
                     {
                         program.Draw(canvas, raster, frame, layer, other, values, bindings, progress, energy, motion, tint,
-                            bands, Size, instance, owner, history);
+                            bands, Size, instance, owner, history, profile?.Transfers);
                     }
                     profile?.EndShader(program.Backend);
                     return;

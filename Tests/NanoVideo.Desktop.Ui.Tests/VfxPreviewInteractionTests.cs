@@ -19,13 +19,15 @@ namespace NanoVideo.Desktop.Ui.Tests;
 
 public sealed class VfxPreviewInteractionTests
 {
-    [AvaloniaFact]
-    public async Task MouseScrubReleaseAndPlaybackPauseReplaceSimplifiedParticlesWithExactFrames()
+    [AvaloniaTheory]
+    [InlineData(nameof(PreviewQuality.Full), 1)]
+    [InlineData(nameof(PreviewQuality.Quarter), 4)]
+    public async Task MouseScrubReleaseAndPlaybackPauseReplaceSimplifiedParticlesWithExactFrames(string quality, int divisor)
     {
         var root = Directory.CreateTempSubdirectory("nv-vfx-interaction-");
         var window = App.CreateMainWindow();
         var host = new StudioHost(root.FullName);
-        host.Configure(host.Settings with { AutoRefreshAssets = false, PreviewQuality = nameof(PreviewQuality.Full) });
+        host.Configure(host.Settings with { AutoRefreshAssets = false, PreviewQuality = quality });
         var studio = new StudioController(window, host);
         var token = TestContext.Current.CancellationToken;
         try
@@ -81,7 +83,7 @@ public sealed class VfxPreviewInteractionTests
                         await Task.Delay(10, timeout.Token);
                     }
                     Assert.Equal(simplified, model.ShowingSimplified);
-                    Assert.Equal(1, model.PreviewDivisor);
+                    Assert.Equal(divisor, model.PreviewDivisor);
                     return await result.Task;
                 }
                 finally

@@ -220,7 +220,7 @@ internal sealed partial class SourcePreviewViewModel
                 number = requested;
                 var start = Stopwatch.GetTimestamp();
                 // Keep source pixels for zooming and frame stepping. Fit mode may reuse reduced frames from the same PTS interval.
-                var divisor = adaptive.Select(quality, Playing, scrubbing, Scale == 0 && IsVideo);
+                var divisor = adaptive.Select(quality, Playing, scrubbing, (Playing || scrubbing) && Scale == 0 && IsVideo);
                 var frame = await source.GetFrameAsync(Position, token, divisor > 1 ? new PreviewRender(divisor) : null);
                 if (token.IsCancellationRequested)
                 {

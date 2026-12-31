@@ -8,6 +8,7 @@ internal sealed class PreviewRender
 {
     private long scriptStart;
     private long shaderStart;
+    private long textTicks;
 
     internal PreviewRender(int divisor = 1)
     {
@@ -15,10 +16,12 @@ internal sealed class PreviewRender
         {
             throw new ArgumentOutOfRangeException(nameof(divisor));
         }
-        Divisor = divisor;
+        OutputDivisor = Divisor = divisor;
     }
 
     internal bool Simplified { get; init; }
+    internal bool Exact { get; init; }
+    internal int OutputDivisor { get; }
     internal int Divisor { get; private set; }
     internal int ProxyHits { get; set; }
     internal int ProxyMisses { get; set; }
@@ -27,7 +30,12 @@ internal sealed class PreviewRender
     internal long OmittedHistoryLayers { get; set; }
     internal long CheckpointBytes { get; set; }
     internal TimeSpan Video { get; set; }
+    internal TimeSpan Simulation { get; set; }
+    internal TimeSpan Text => TimeSpan.FromTicks(Interlocked.Read(ref textTicks));
+    internal void IncludeText(long start) => Interlocked.Add(ref textTicks, Stopwatch.GetElapsedTime(start).Ticks);
     internal TimeSpan RasterInput { get; set; }
+    internal ShaderTransfers Transfers { get; } = new();
+    internal int ImageInputHits { get; set; }
     internal int DirectVideoInputs { get; set; }
     internal string? Decoder { get; set; }
     internal TimeSpan Script { get; private set; }
@@ -41,11 +49,34 @@ internal sealed class PreviewRender
         Shader += other.Shader;
         Backend ??= other.Backend;
         RasterInput += other.RasterInput;
+        Transfers.Include(other.Transfers);
+        ImageInputHits += other.ImageInputHits;
         DirectVideoInputs += other.DirectVideoInputs;
     }
 
-    internal SKSizeI RasterSize(SKSizeI size) =>
-        new((size.Width - 1) / Divisor + 1, (size.Height - 1) / Divisor + 1);
+    internal SKSizeI RasterSize(SKSizeI size) => Scale(size, Divisor);
+
+    internal SKSizeI OutputSize(SKSizeI size) => Scale(size, OutputDivisor);
+
+    private static SKSizeI Scale(SKSizeI size, int divisor) =>
+        new((size.Width - 1) / divisor + 1, (size.Height - 1) / divisor + 1);
+
+    // Keep vectors in logical coordinates until Skia realizes the image on the destination device.
+    internal static SKImage SceneImage(SKPicture picture, SKSizeI logical, SKSizeI pixels)
+    {
+        var matrix = SKMatrix.CreateScale(pixels.Width / (float)logical.Width, pixels.Height / (float)logical.Height);
+        var image = SKImage.FromPicture(picture, pixels, matrix);
+        if (image is not null)
+        {
+            return image;
+        }
+        using var surface = SKSurface.Create(new SKImageInfo(pixels.Width, pixels.Height))
+            ?? throw new InvalidOperationException(NanoVideo.Localization.LanguageCatalog.Get("PipelineShaderInput"));
+        surface.Canvas.Clear();
+        surface.Canvas.SetMatrix(matrix);
+        surface.Canvas.DrawPicture(picture);
+        return surface.Snapshot();
+    }
 
     internal void BeginScript() => scriptStart = Stopwatch.GetTimestamp();
     internal void EndScript() => Script += Stopwatch.GetElapsedTime(scriptStart);

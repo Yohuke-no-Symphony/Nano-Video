@@ -7,7 +7,7 @@ namespace NanoVideo.Rendering;
 internal sealed class ShaderImage() : SafeHandleZeroOrMinusOneIsInvalid(true)
 {
     // Skia can defer reads or retain frames. Reuse this native readback buffer only after the last image reference is released.
-    internal SKImage Take(SKImageInfo info)
+    internal SKImage Take(SKImageInfo info, ShaderTransfers? transfers = null)
     {
         try
         {
@@ -16,6 +16,7 @@ internal sealed class ShaderImage() : SafeHandleZeroOrMinusOneIsInvalid(true)
             {
                 throw new InvalidOperationException(LanguageCatalog.Get("RenderShaderFailed"));
             }
+            transfers?.Include(this);
             using var map = new SKPixmap(info, pixels, info.RowBytes);
             return SKImage.FromPixels(map, static (_, owner) => ((ShaderImage)owner).Dispose(), this)
                 ?? throw new InvalidOperationException(LanguageCatalog.Get("RenderShaderFailed"));

@@ -10,6 +10,7 @@ internal sealed class PlaybackFrames
     private readonly Queue<PlaybackFrame> pending = [];
     private PlaybackFrame? active;
     private MetalPlaybackCompositor? compositor;
+    private (int Divisor, bool Simplified)? reported;
     private double drawSeconds;
     private double drawDeviation;
     private long generation;
@@ -72,7 +73,8 @@ internal sealed class PlaybackFrames
         return retired;
     }
 
-    internal void Draw(SKCanvas canvas, GRContext? context, long current, Func<double> clock)
+    internal void Draw(SKCanvas canvas, GRContext? context, long current, Func<double> clock,
+        Action<PreviewRequest>? report = null)
     {
         var position = clock();
         PlaybackFrame? retired = null;
@@ -94,7 +96,8 @@ internal sealed class PlaybackFrames
                 borrowed = active;
                 borrowed.Retain();
                 var device = PreviewGpuCache.GetDevice(context);
-                if (device != 0 && context is not null && borrowed.CanPrecompose && PlaybackFrame.FitsCanvas(canvas.TotalMatrix))
+                if (device != 0 && context is not null && borrowed.Request.Requested != 0 &&
+                    borrowed.CanPrecompose && PlaybackFrame.FitsCanvas(canvas.TotalMatrix))
                 {
                     var budget = context.GetResourceCacheLimit();
                     if (compositor is null)
@@ -129,6 +132,16 @@ internal sealed class PlaybackFrames
                 if (generation == current && !borrowed.Drawn)
                 {
                     borrowed.Drawn = true;
+                    if (request.Requested == 0)
+                    {
+                        return;
+                    }
+                    var quality = (request.Profile?.OutputDivisor ?? 1, request.Profile?.Simplified == true);
+                    if (quality != reported)
+                    {
+                        reported = quality;
+                        report?.Invoke(request);
+                    }
                     // Composition is complete. Exclude diagnostic GPU waits from the lead time for the next frame.
                     if (prepared)
                     {
@@ -162,6 +175,7 @@ internal sealed class PlaybackFrames
             {
                 entry.Release();
             }
+            reported = null;
             drawSeconds = 0;
             drawDeviation = 0;
         }

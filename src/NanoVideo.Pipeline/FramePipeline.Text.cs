@@ -12,6 +12,41 @@ namespace NanoVideo.Pipeline;
 
 internal sealed partial class FramePipeline
 {
+    // Overlap cold font instantiation with media loading. This task holds the session until its last native call exits.
+    private async Task PreparePreviewFontsAsync(CancellationToken token)
+    {
+        using var lease = lifetime.Enter(token);
+        try
+        {
+            await Task.Run(() => fonts.Prepare(PreviewStyles(lease.Token), lease.Token), lease.Token).ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is OperationCanceledException or IOException or ArgumentException or InvalidOperationException)
+        {
+            // Preparation is optional. The regular draw path handles missing fonts and reports issues in context.
+        }
+    }
+
+    private IEnumerable<TextStyle> PreviewStyles(CancellationToken token)
+    {
+        foreach (var clip in file.Document.Sequence.Tracks.SelectMany(track => track.Clips))
+        {
+            token.ThrowIfCancellationRequested();
+            if (clip.ContentDisabled || clip.Text is not { Content.Length: > 0 } text)
+            {
+                continue;
+            }
+            var layer = TextStyles.Resolve(text, file.Document.Resources);
+            yield return TextStyles.At(layer, 0);
+            foreach (var offset in layer.Runs.SelectMany(run => new[] { run.Start, run.End }).Distinct())
+            {
+                if (offset > 0 && offset < layer.Content.Length)
+                {
+                    yield return TextStyles.At(layer, offset);
+                }
+            }
+        }
+    }
+
     private readonly ConcurrentDictionary<(Guid Id, string Port, Guid Target), byte> sourceWarnings = new();
 
     private void SourceWarning(Guid id, string key, Guid target, string label, Guid? script = null, Guid? owner = null,

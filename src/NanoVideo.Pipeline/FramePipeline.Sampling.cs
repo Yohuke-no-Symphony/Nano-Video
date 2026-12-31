@@ -24,7 +24,8 @@ internal sealed partial class FramePipeline
         if (importedImages.TryGetValue(ids[0], out var image))
         {
             var divisor = renderRequest.Value?.Divisor ?? 1;
-            return canvas => image.Draw(canvas, LayerPass.Cover(image.LogicalSize, Size), divisor);
+            var allowLossy = divisor > 1 && renderRequest.Value?.Exact != true;
+            return canvas => image.Draw(canvas, LayerPass.Cover(image.LogicalSize, Size), divisor, allowLossy);
         }
         if (videos.TryGetValue(ids[0], out var video))
         {

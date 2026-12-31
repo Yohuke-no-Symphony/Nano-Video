@@ -209,12 +209,17 @@ internal sealed class ImportedImage : IDisposable
         return bitmap.Bytes;
     }
 
-    internal void Draw(SKCanvas canvas, SKRect destination, int divisor = 1)
+    internal void Draw(SKCanvas canvas, SKRect destination, int divisor = 1, bool? allowLossy = null)
     {
         var matrix = canvas.TotalMatrix;
         var width = destination.Width * float.Hypot(matrix.ScaleX, matrix.SkewY);
         var height = destination.Height * float.Hypot(matrix.ScaleY, matrix.SkewX);
-        var level = Select(Math.Abs(width) / divisor, Math.Abs(height) / divisor, divisor > 1);
+        // A material input surface has already applied the raster scale to its matrix.
+        // A picture recorder still uses logical coordinates and needs the pending scale.
+        var pending = divisor > 1 && canvas.Surface is null ? divisor : 1;
+        width = Math.Abs(width) / pending;
+        height = Math.Abs(height) / pending;
+        var level = Select(width, height, allowLossy ?? divisor > 1);
         var sampling = settings.Filter switch
         {
             ImageFilter.Nearest => new SKSamplingOptions(SKFilterMode.Nearest),

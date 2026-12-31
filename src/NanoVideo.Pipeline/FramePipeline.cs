@@ -124,7 +124,7 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
         ComponentHistory<ShaderPlayback, ShaderCheckpoint>? shaderCache = null,
         Lazy<AssetReader>? scriptAssets = null, EngineModules? modules = null,
         Action<FontIssue>? fontIssue = null, FontResolver? sharedFonts = null, ProjectScripts? scriptBuild = null,
-        FrameRate? animatorRate = null)
+        FrameRate? animatorRate = null, bool preparePreviewFonts = false)
     {
         var authored = file.Document;
         if (scriptAssets is null)
@@ -160,6 +160,10 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
                 .FirstOrDefault() is { } missing)
             {
                 throw new InvalidDataException(missing);
+            }
+            if (preparePreviewFonts)
+            {
+                _ = pipeline.PreparePreviewFontsAsync(token);
             }
             var referenced = ProjectReferences.PlaybackMedia(document, CompiledNodes);
             Dictionary<Guid, RigBinding> bindings = [];
@@ -292,13 +296,10 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
             }
             _ = pipeline.Duration;
             // Multiple passes, high-precision intermediates and compute shaders may depend on integer pixel positions and adjacent texels, including in nested compositions.
-            pipeline.requiresOriginal = pipeline.passes.Values.Any(shader => shader.HighPrecision) ||
-                pipeline.materialPasses.Values.Any(material => !material.CanScalePreview) ||
+            pipeline.requiresOriginal = pipeline.passes.Values.Any(shader => shader.HighPrecision || shader.UsesHistory) ||
+                pipeline.materialPasses.Values.Any(material => !material.CanScalePreview || material.UsesHistory) ||
                 pipeline.compositions.Values.Any(child => child.requiresOriginal);
-            pipeline.CanScalePreview = !pipeline.requiresOriginal &&
-                (pipeline.videos.Count + pipeline.passes.Count + pipeline.materialPasses.Count > 0 ||
-                    pipeline.importedImages.Values.Any(image => image.HasMipmaps) ||
-                    pipeline.compositions.Values.Any(child => child.CanScalePreview));
+            pipeline.CanScalePreview = !pipeline.requiresOriginal;
             return pipeline;
         }
         catch
@@ -601,13 +602,13 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
                             {
                                 pass.Advance(raster, frame, energy * gain, history!, layer, motion: motion, tint: node.Color,
                                     bands: frequencies, inputB: layerB, progress: phase, vectors: vectors, values: parameters.Values,
-                                    textures: textures);
+                                    textures: textures, transfers: request?.Transfers);
                             }
                             else
                             {
                                 pass.Draw(canvas, raster, frame, energy * gain, layer, motion: motion, tint: node.Color,
                                     bands: frequencies, inputB: layerB, progress: phase, vectors: vectors, values: parameters.Values,
-                                    destination: Size, history: history, textures: textures);
+                                    destination: Size, history: history, textures: textures, transfers: request?.Transfers);
                             }
                             request?.EndShader(pass.Backend);
                         }, raster), raster)));

@@ -56,7 +56,8 @@ public sealed class ShaderHistory : IComponentState<ShaderSnapshot>, IDisposable
         }
     }
 
-    internal SKImage? Execute(long index, bool retain, ShaderBackend backend, Func<nint, ShaderBackend, SKImageInfo?> record)
+    internal SKImage? Execute(long index, bool retain, ShaderBackend backend, Func<nint, ShaderBackend, SKImageInfo?> record,
+        ShaderTransfers? transfers = null)
     {
         lock (gate)
         {
@@ -99,9 +100,10 @@ public sealed class ShaderHistory : IComponentState<ShaderSnapshot>, IDisposable
                 if (target is not { } info)
                 {
                     image.Dispose();
+                    transfers?.Include(batch);
                     return null;
                 }
-                return image.Take(info);
+                return image.Take(info, transfers);
             }
             finally
             {

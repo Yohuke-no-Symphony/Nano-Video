@@ -25,13 +25,16 @@ internal static partial class PlaybackProbe
     private static int Main(string[] args)
     {
         var previewFps = 0;
-        if (args is not (["--quality-check"] or ["--quality-menu", _] or ["--trusted-case", "--profile" or "--compare-cache" or "--scrub"]) &&
+        var sourceEnd = 0d;
+        var rangeProbe = args is ["--trusted-case", "--scrub-range", _] or ["--trusted-case", "--scrub-range", _, "--no-wait"] &&
+            double.TryParse(args[2], NumberStyles.Float, CultureInfo.InvariantCulture, out sourceEnd) && double.IsFinite(sourceEnd);
+        if (!rangeProbe && args is not (["--quality-check"] or ["--quality-menu", _] or ["--trusted-case", "--profile" or "--compare-cache" or "--scrub"]) &&
             (!TryReadFrameRate(args, out previewFps) ||
                 args.Any(arg => !arg.StartsWith("--fps=", StringComparison.Ordinal) && arg is not ("--quick" or
                     "--export" or "--half" or "--quarter" or "--full" or "--auto" or "--uhd" or "--long" or
                     "--no-wait" or "--trusted-case" or "--sequential"))))
         {
-            Console.Error.WriteLine("PlaybackProbe [--quick|--long] [--export] [--uhd|--trusted-case] [--sequential] [--no-wait] [--full|--half|--quarter|--auto] [--fps=0|15|24|25|30|50|60] | --trusted-case [--profile|--compare-cache|--scrub] | --quality-check | --quality-menu <directory>");
+            Console.Error.WriteLine("PlaybackProbe [--quick|--long] [--export] [--uhd|--trusted-case] [--sequential] [--no-wait] [--full|--half|--quarter|--auto] [--fps=0|15|24|25|30|50|60] | --trusted-case [--profile|--compare-cache|--scrub|--scrub-range <sourceSeconds> [--no-wait]] | --quality-check | --quality-menu <directory>");
             return 2;
         }
         var root = Directory.CreateTempSubdirectory("nv-playback-");
@@ -69,7 +72,7 @@ internal static partial class PlaybackProbe
             var window = App.CreateMainWindow();
             window.Width = 1512;
             window.Height = 920;
-            if (args.Contains("--sequential") || args.Contains("--scrub"))
+            if (rangeProbe || args.Contains("--sequential") || args.Contains("--scrub"))
             {
                 // Keep focus with the active app so shortcuts cannot pause a long run.
                 window.ShowActivated = false;
@@ -90,6 +93,10 @@ internal static partial class PlaybackProbe
                     else if (args is ["--trusted-case", "--compare-cache"])
                     {
                         await CompareCacheAsync(window, project, timeout.Token);
+                    }
+                    else if (rangeProbe)
+                    {
+                        await MeasureScrubRangeAsync(window, studio, project, sourceEnd, !args.Contains("--no-wait"), timeout.Token);
                     }
                     else if (args is ["--trusted-case", "--scrub"])
                     {
@@ -175,7 +182,8 @@ internal static partial class PlaybackProbe
                     }
                 };
             }
-            if (sample.Index == target && sample.Render.Divisor == 1 && completion is { } next)
+            if (sample.Index == target && sample.Render.Exact && sample.Render.OutputDivisor == PausedDivisor(quality) &&
+                completion is { } next)
             {
                 if (inspect)
                 {
@@ -371,8 +379,9 @@ internal static partial class PlaybackProbe
                     Math.Round(viewport.Height * window.RenderScaling) },
                 quality = quality.ToString(),
                 simplifiedFrames = measured.Count(frame => frame.Render.Simplified),
-                previewScale = rendered.GroupBy(frame => 1d / frame.Render.Divisor)
+                previewScale = rendered.GroupBy(frame => 1d / frame.Render.OutputDivisor)
                     .ToDictionary(group => group.Key, group => group.Count()),
+                transfers = SummarizeTransfers(rendered),
                 proxyHits = rendered.Sum(frame => frame.Render.ProxyHits),
                 proxyMisses = rendered.Sum(frame => frame.Render.ProxyMisses),
                 pausedScale = 1d / transport.PreviewDivisor,
@@ -480,7 +489,7 @@ internal static partial class PlaybackProbe
             double? SelectionOffset(double? position) => (position - slot / (double)cadence) * 1000;
             double? delta = sample.Completed == 0 ? null : offset;
             file.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                $"{i},{status},{render.Divisor},{At(sample.Requested)},{At(sample.Submitted)}," +
+                $"{i},{status},{render.OutputDivisor},{At(sample.Requested)},{At(sample.Submitted)}," +
                 $"{At(sample.DrawStarted)},{At(sample.Completed)},{delta:F4},{sample.Draws}," +
                 $"{render.Video.TotalMilliseconds:F4},{render.Script.TotalMilliseconds:F4}," +
                 $"{render.Shader.TotalMilliseconds:F4},{render.ReplayedFrames},{At(sample.CompositeReady)}," +

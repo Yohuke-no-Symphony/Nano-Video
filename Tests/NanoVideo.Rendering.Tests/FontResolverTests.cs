@@ -29,6 +29,28 @@ public sealed class FontResolverTests
     }
 
     [Fact]
+    public void PreparingFacesDeduplicatesWeightsAndPreservesTheRequestedFont()
+    {
+        var id = Guid.NewGuid();
+        var lookups = 0;
+        using var fonts = new FontResolver(asset =>
+        {
+            Assert.Equal(id, asset);
+            lookups++;
+            return DefaultFonts.PathFor(DefaultFonts.SansId);
+        });
+        var style = new TextStyle { FontAssetId = id, Weight = 700 };
+        fonts.Prepare([style, style with { FontSize = 92 }, style with { Weight = 400, Bold = true }], default);
+        Assert.Equal(1, lookups);
+        using var first = fonts.Open(style, id, 0, false)!;
+        using var second = fonts.Open(style with { FontSize = 12 }, id, 0, false)!;
+        Assert.Same(first.Shaper, second.Shaper);
+        Assert.Equal(700, first.Font.Typeface.FontWeight);
+        Assert.Throws<OperationCanceledException>(() => fonts.Prepare([style], new(true)));
+        Assert.Equal(3, lookups);
+    }
+
+    [Fact]
     public void InvalidFacesAndMissingGlyphsKeepTheOriginalReferenceAndReportOnce()
     {
         var id = Guid.NewGuid();

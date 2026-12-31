@@ -5,9 +5,11 @@ using SkiaSharp;
 namespace NanoVideo.Pipeline;
 
 // Handles only immutable bitmap sampling and geometric transforms. Masks, materials and nonstandard blending use the ordinary composition path.
-internal sealed class ImageLayer(Action<SKCanvas> source)
+internal sealed class ImageLayer(Action<SKCanvas> source, ImageRasterKey? key = null)
 {
     private const int PIXELS_PER_STRIP = 512 * 1024;
+
+    internal ImageRasterKey? Key { get; } = key;
 
     internal void Draw(SKCanvas canvas) => source(canvas);
 
@@ -19,7 +21,13 @@ internal sealed class ImageLayer(Action<SKCanvas> source)
         }
         Action<SKCanvas> transformed = canvas => LayerPass.Apply(canvas, size, geometry, source);
         // Clipping can change pixel coverage along rotated edges. Rasterize the entire image.
-        return geometry.Rotation == 0 ? new ImageLayer(transformed).Draw : transformed;
+        if (geometry.Rotation != 0)
+        {
+            return transformed;
+        }
+        // A second non-identity transform would require preserving both operations and their rounding.
+        ImageRasterKey? next = Key is { Transform: null } current ? current with { Transform = geometry } : null;
+        return new ImageLayer(transformed, next).Draw;
     }
 
     internal bool TryRasterize(SKSurface surface, SKSizeI size)

@@ -12,6 +12,7 @@ public sealed class VfxProgram
     private readonly FlowProgram<VfxSettings> main;
     private readonly Dictionary<Guid, FlowProgram<VfxSettings>> fields;
     private readonly bool timeDependent;
+    private readonly VisualNode? eventSource;
 
     internal VfxProgram(NodeGraph graph, FlowProgram<VfxSettings> flow)
     {
@@ -27,17 +28,43 @@ public sealed class VfxProgram
             throw new InvalidDataException(LanguageCatalog.Get("VfxInvalidField"));
         }
         UsesContentMask = Nodes.Any(n => n.Kind is "VfxImageMask" or "VfxTextOutline" && flow.InputNode(n, "mask") is null);
-        timeDependent = Nodes.Any(n => n.Kind is "Time" or "Beat" or "Oscillator" or "Pulse" or
-            "VfxField" or "VfxBeat" or "VfxMarker" or "VfxNote");
+        var clocks = Nodes.Where(n => n.Kind is "Time" or "Beat" or "Oscillator" or "Pulse" or
+            "VfxField" or "VfxBeat" or "VfxMarker" or "VfxNote").ToArray();
+        timeDependent = clocks.Length != 0;
+        // Branch inputs may be inactive. Only read an unconditional, single event stream ahead of the graph.
+        if (!Nodes.Any(n => n.Kind == "Branch"))
+        {
+            eventSource = clocks switch
+            {
+                [{ Kind: "VfxMarker" } marker] => marker,
+                [{ Kind: "VfxNote" } note] when main.InputNode(note, "notes") is { Kind: "Midi" or "EffectInput" } midi => midi,
+                _ => null
+            };
+        }
     }
 
     public VisualNode[] Nodes { get; }
     public bool UsesContentMask { get; }
 
-    /// <summary>Binds the current snapshot. Reuses parameters only when both the graph and all instance inputs are time-invariant.</summary>
+    /// <summary>Binds the current snapshot. Reuses invariant parameters, including silent steps between isolated event triggers.</summary>
     public Func<double, VfxSettings> Bind(VfxInputs inputs)
     {
-        if (timeDependent || inputs.Value is not null || inputs.Instance?.Curves.Length > 0)
+        if (inputs.Value is not null || inputs.Instance?.Curves.Length > 0)
+        {
+            return time => Evaluate(time, inputs);
+        }
+        if (eventSource is { } source)
+        {
+            var count = source.Kind == "VfxMarker" ? inputs.Markers : inputs.Notes;
+            VfxSettings? silent = null;
+            return time =>
+            {
+                var events = count?.Invoke(source, Window(time).Previous, time) ?? 0;
+                // Sample every interval exactly once, including initial, fractional and replayed steps.
+                return events == 0 ? silent ??= Evaluate(time, inputs, 0) : Evaluate(time, inputs, events);
+            };
+        }
+        if (timeDependent)
         {
             return time => Evaluate(time, inputs);
         }
@@ -45,13 +72,20 @@ public sealed class VfxProgram
         return _ => settings;
     }
 
-    public VfxSettings Evaluate(VideoTime seconds, VfxInputs? inputs = null)
+    private static (long Index, double Previous) Window(VideoTime seconds)
     {
-        inputs ??= new();
         var scaled = Math.BitIncrement(seconds * VfxSimulation.STEPS_PER_SECOND);
         var index = checked((long)Math.Floor(scaled));
         var previous = seconds == 0 ? double.NegativeInfinity :
             (seconds > index / (double)VfxSimulation.STEPS_PER_SECOND ? index : index - 1) / (double)VfxSimulation.STEPS_PER_SECOND;
+        return (index, previous);
+    }
+
+    public VfxSettings Evaluate(VideoTime seconds, VfxInputs? inputs = null) => Evaluate(seconds, inputs ?? new(), null);
+
+    private VfxSettings Evaluate(VideoTime seconds, VfxInputs inputs, int? eventCount)
+    {
+        var (index, previous) = Window(seconds);
         var frame = new FrameContext(index, new(VfxSimulation.STEPS_PER_SECOND))
         {
             AnimationSeconds = seconds, ClipSeconds = seconds, ClipSourceSeconds = seconds,
@@ -109,12 +143,12 @@ public sealed class VfxProgram
                     step.Set("events", Beats(seconds) - Beats(previous));
                     break;
                 case "VfxMarker":
-                    step.Set("events", (double)(inputs.Markers?.Invoke(node, previous, seconds) ?? 0));
+                    step.Set("events", (double)(eventCount ?? inputs.Markers?.Invoke(node, previous, seconds) ?? 0));
                     break;
                 case "VfxNote":
                     var midi = step.Input<VisualNode?>("notes", null)
                         ?? throw new InvalidDataException(LanguageCatalog.Get("GraphInvalidInterface"));
-                    step.Set("events", (double)(inputs.Notes?.Invoke(midi, previous, seconds) ?? 0));
+                    step.Set("events", (double)(eventCount ?? inputs.Notes?.Invoke(midi, previous, seconds) ?? 0));
                     break;
                 case "VfxPoint" or "VfxRectangle" or "VfxCircle" or "VfxTextOutline" or "VfxImageMask":
                     var shape = node.Kind switch

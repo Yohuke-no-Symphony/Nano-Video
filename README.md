@@ -53,7 +53,7 @@ You can preview and export the whole sequence without sound. To add sound, drag 
 
 ### Preview and inspect a shot
 
-Drag the time ruler to scrub. Click empty space between clips to clear the selection or drag a rectangle to select clips. Neither action changes the playhead. Playback starts at full resolution on a new installation. Choose Full, 1/2, 1/4 or Auto. The preview menu remembers the last choice across projects and restarts. Choose Auto explicitly to let playback reduce the resolution under load. Pausing and stepping through frames use the original resolution. Export uses the output dimensions you select.
+Drag the time ruler to scrub. Click empty space between clips to clear the selection or drag a rectangle to select clips. Neither action changes the playhead. Playback starts at full resolution on a new installation. Choose Full, 1/2, 1/4 or Auto. The preview menu remembers the last choice across projects and restarts. Full, 1/2 and 1/4 apply to the whole timeline image, including text, lines and particles. Pausing, releasing the ruler and stepping keep the selected scale and restore precise source frames and effect detail. Only Auto adapts to load and returns to full resolution when stopped. Export uses the output dimensions you select.
 
 Click the **fps** button in the output preview to follow the timeline or cap playback at 15, 24, 25, 30, 50 or 60 fps. A 60 fps timeline capped at 30 fps shows every other frame at the selected resolution. Audio plays at normal speed. You can still pause on any source frame and export at the original frame rate. The cap is remembered across projects and restarts independently of resolution.
 

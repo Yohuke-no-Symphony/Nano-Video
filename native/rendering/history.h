@@ -1,6 +1,7 @@
 #pragma once
 #include "vulkan_resources.h"
 #include <array>
+#include <chrono>
 
 namespace nv
 {
@@ -16,7 +17,23 @@ namespace nv
                 {}, barrier, {}, {});
         }
 
-        void submit(Device& gpu, const std::vector<vk::CommandBuffer>& commands)
+        using Clock = std::chrono::steady_clock;
+
+        int64_t elapsed(Clock::time_point start)
+        {
+            return std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - start).count();
+        }
+
+        struct Transfers
+        {
+            int64_t uploaded = 0;
+            int64_t reused = 0;
+            int64_t readback = 0;
+            int64_t uploadNanoseconds = 0;
+            int64_t waitNanoseconds = 0;
+        };
+
+        int64_t submit(Device& gpu, const std::vector<vk::CommandBuffer>& commands)
         {
             auto fence = gpu.device.createFence({});
             vk::SubmitInfo info({}, {}, commands);
@@ -24,10 +41,12 @@ namespace nv
                 std::lock_guard guard(gpu.submit);
                 gpu.queue.submit(info, *fence);
             }
+            const auto start = Clock::now();
             if (gpu.device.waitForFences(*fence, true, UINT64_MAX) != vk::Result::eSuccess)
             {
                 throw std::runtime_error("Vulkan offscreen render did not complete.");
             }
+            return elapsed(start);
         }
 
         struct Shape
@@ -192,6 +211,7 @@ namespace nv
         {
             std::shared_ptr<Device> device;
             Buffer pixels;
+            Transfers transfers;
 
             Readback(const std::shared_ptr<Device>& gpu, size_t bytes)
                 : device(gpu), pixels(*gpu, bytes, vk::BufferUsageFlagBits::eTransferDst)
@@ -246,6 +266,8 @@ namespace nv
             std::vector<vk::CommandBuffer> commands;
             std::map<int, Texture*> outputs;
             ImageLease readback;
+            Transfers transfers;
+            std::vector<std::pair<Texture*, uint64_t>> uploaded;
 
             Batch(History& owner, int mode) : history(owner), retain(mode != 0),
                 prior(mode == 0 ? Resources{} : mode == 1 ? owner.current : owner.previous),
@@ -319,7 +341,17 @@ namespace nv
                     throw std::invalid_argument("Incomplete Vulkan frame.");
                 }
                 auto owner = lease && readback ? std::make_unique<ImageLease>(readback) : nullptr;
-                submit(*device, commands);
+                transfers.waitNanoseconds = submit(*device, commands);
+                // A later pass may fail during recording. Only publish versions after the entire batch completes.
+                for (const auto& [texture, version] : uploaded)
+                {
+                    texture->version = version;
+                }
+                if (readback)
+                {
+                    transfers.readback = readback->pixels.capacity;
+                    readback->transfers = transfers;
+                }
                 if (lease)
                 {
                     *lease = owner.release();

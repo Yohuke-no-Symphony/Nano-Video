@@ -22,13 +22,13 @@ public sealed class PreviewSchedulerTests
         for (var tick = 0; tick < 240; tick++)
         {
             var time = tick / 240d;
-            var plan = scheduler.Select(time, PreviewQuality.Full, false, false, true, 0, out _);
+            var plan = scheduler.Select(time, PreviewQuality.Full, false, false, 0, out _);
             if (plan is not { } request)
             {
                 continue;
             }
             Assert.Equal(frames.Count / (double)expected, request.Slot.Seconds, 10);
-            Assert.Equal(1, request.Divisor);
+            Assert.Equal(1, request.OutputDivisor);
             Assert.False(request.Simplified);
             frames.Add(request.SourceFrame);
         }
@@ -63,7 +63,7 @@ public sealed class PreviewSchedulerTests
         scheduler.Configure(PreviewCadence.Create(new(60), 0, 0, 1), true);
         for (var index = 0; index <= 6; index++)
         {
-            var plan = scheduler.Select(0, PreviewQuality.Full, false, false, true, 0, out _, priming: index <= 3);
+            var plan = scheduler.Select(0, PreviewQuality.Full, false, false, 0, out _, priming: index <= 3);
             Assert.Equal(index, plan?.SourceFrame);
             if (index == 3)
             {
@@ -71,13 +71,13 @@ public sealed class PreviewSchedulerTests
             }
         }
         Assert.False(scheduler.NeedsRefill(0));
-        Assert.Null(scheduler.Select(0, PreviewQuality.Full, false, false, true, 0, out _));
+        Assert.Null(scheduler.Select(0, PreviewQuality.Full, false, false, 0, out _));
         // A 65 ms stall fits within the lead. Continue without skipping any history.
         Assert.True(scheduler.NeedsRefill(.065));
-        Assert.Equal(7, scheduler.Select(.065, PreviewQuality.Full, false, false, true, 0, out _)?.SourceFrame);
+        Assert.Equal(7, scheduler.Select(.065, PreviewQuality.Full, false, false, 0, out _)?.SourceFrame);
         scheduler.Invalidate();
-        Assert.Equal(58, scheduler.Select(.97, PreviewQuality.Full, false, false, true, 0, out _)?.SourceFrame);
-        Assert.Equal(59, scheduler.Select(.97, PreviewQuality.Full, false, false, true, 0, out _)?.SourceFrame);
+        Assert.Equal(58, scheduler.Select(.97, PreviewQuality.Full, false, false, 0, out _)?.SourceFrame);
+        Assert.Equal(59, scheduler.Select(.97, PreviewQuality.Full, false, false, 0, out _)?.SourceFrame);
         Assert.False(scheduler.NeedsRefill(.97));
     }
 
@@ -93,11 +93,11 @@ public sealed class PreviewSchedulerTests
         var quality = full ? PreviewQuality.Full : PreviewQuality.Half;
         for (var index = 0; index <= 3; index++)
         {
-            var plan = scheduler.Select(0, quality, scrub, simplified, true, 0, out _);
+            var plan = scheduler.Select(0, quality, scrub, simplified, 0, out _);
             Assert.Equal(index, plan?.Slot.Index);
         }
         Assert.False(scheduler.NeedsRefill(0));
-        Assert.Null(scheduler.Select(0, quality, scrub, simplified, true, 0, out _));
+        Assert.Null(scheduler.Select(0, quality, scrub, simplified, 0, out _));
     }
 
     [Fact]
@@ -107,17 +107,36 @@ public sealed class PreviewSchedulerTests
         var timeline = new FrameRate(60);
         var capped = PreviewCadence.Create(timeline, 30, .7, 1 - .7);
         scheduler.Configure(capped, true);
-        var last = scheduler.Select(.299, PreviewQuality.Half, false, false, true, 0, out _);
+        var last = scheduler.Select(.299, PreviewQuality.Half, false, false, 0, out _);
         Assert.Equal(16, last!.Value.SourceFrame);
-        Assert.Equal(2, last.Value.Divisor);
+        Assert.Equal(2, last.Value.OutputDivisor);
         Assert.False(scheduler.NeedsRefill(.299));
         Assert.True(scheduler.Configure(PreviewCadence.Create(timeline, 24, .7, 1 - .7), true));
-        Assert.Equal(17, scheduler.Select(.299, PreviewQuality.Half, false, false, true, 0, out _)!.Value.SourceFrame);
+        Assert.Equal(17, scheduler.Select(.299, PreviewQuality.Half, false, false, 0, out _)!.Value.SourceFrame);
         Assert.True(scheduler.Configure(PreviewCadence.Create(timeline, 0, .7, 1 - .7), false));
-        var paused = scheduler.Select(.299, PreviewQuality.Half, false, false, true, 0, out _);
+        var paused = scheduler.Select(.299, PreviewQuality.Half, false, false, 0, out _);
         Assert.Equal(17, paused!.Value.SourceFrame);
-        Assert.Equal(1, paused.Value.Divisor);
+        Assert.Equal(2, paused.Value.OutputDivisor);
         Assert.False(scheduler.Limited);
+    }
+
+    [Theory]
+    [InlineData((int)PreviewQuality.Quarter, 4)]
+    [InlineData((int)PreviewQuality.Half, 2)]
+    [InlineData((int)PreviewQuality.Auto, 1)]
+    public void ReleasingTheSameFrameRestoresDetailAtTheSelectedScale(int option, int expected)
+    {
+        var quality = (PreviewQuality)option;
+        var scheduler = new PreviewScheduler();
+        scheduler.Configure(PreviewCadence.Create(new(60), 0, 0, 1), false);
+        var move = scheduler.Select(.25, quality, true, true, 0, out _)!.Value;
+        Assert.False(move.Adaptive);
+        var stop = scheduler.Select(.25, quality, false, false, 0, out _)!.Value;
+        Assert.Equal(move.SourceFrame, stop.SourceFrame);
+        Assert.False(stop.Simplified);
+        Assert.True(stop.Exact);
+        Assert.Equal(expected, stop.OutputDivisor);
+        Assert.Null(scheduler.Select(.25, quality, false, false, 0, out _));
     }
 
     [Fact]

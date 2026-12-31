@@ -29,7 +29,29 @@ public sealed class FontResolver(Func<Guid, string?>? fontPath = null, Action<Fo
     public TextLayer Resolve(TextLayer text, ProjectResource[] resources) =>
         TextStyles.Resolve(text, resources, id => Report(new(id, 0, null, text.Content) { IsStyle = true }));
 
-    internal TextFont? Open(TextStyle style, Guid id, int index, bool inspect, bool packaged = false)
+    /// <summary>Prepare referenced faces without evicting fonts in use by a live preview.</summary>
+    public void Prepare(IEnumerable<TextStyle> styles, CancellationToken token)
+    {
+        HashSet<(Guid? Asset, int Index, int Weight)> prepared = [];
+        foreach (var style in styles)
+        {
+            token.ThrowIfCancellationRequested();
+            if (!prepared.Add((style.FontAssetId, style.FaceIndex, Weight(style))))
+            {
+                continue;
+            }
+            using var font = Open(style, style.FontAssetId ?? DefaultFonts.SansId, style.FaceIndex,
+                inspect: false, packaged: !style.FontAssetId.HasValue, preload: true);
+            if (font is not null)
+            {
+                _ = font.Shaper;
+            }
+        }
+    }
+
+    private static int Weight(TextStyle style) => Math.Clamp(style.Bold ? Math.Max(700, style.Weight) : style.Weight, 1, 1000);
+
+    internal TextFont? Open(TextStyle style, Guid id, int index, bool inspect, bool packaged = false, bool preload = false)
     {
         if (index < 0)
         {
@@ -42,17 +64,37 @@ public sealed class FontResolver(Func<Guid, string?>? fontPath = null, Action<Fo
             {
                 return null;
             }
-            var weight = inspect ? 0 : Math.Clamp(style.Bold ? Math.Max(700, style.Weight) : style.Weight, 1, 1000);
+            var weight = inspect ? 0 : Weight(style);
             var key = (path, file.LastWriteTimeUtc.Ticks, file.Length, index, weight);
+            lock (faces)
+            {
+                ObjectDisposedException.ThrowIf(disposed, this);
+                if (faces.TryGetValue(key, out var existing))
+                {
+                    existing.LastUse = ++clock;
+                    return new(style, existing);
+                }
+                if (preload && usage + file.Length > budget)
+                {
+                    return null;
+                }
+            }
+
+            // Pinning a variable font can take longer than a frame. Keep unrelated cached faces available.
+            var typeface = FontVariation.Open(path, index, weight);
+            if (typeface is null || typeface.GlyphCount == 0)
+            {
+                typeface?.Dispose();
+                return null;
+            }
+            using var candidate = new FontFace(typeface);
             lock (faces)
             {
                 ObjectDisposedException.ThrowIf(disposed, this);
                 if (!faces.TryGetValue(key, out var face))
                 {
-                    var typeface = FontVariation.Open(path, index, weight);
-                    if (typeface is null || typeface.GlyphCount == 0)
+                    if (preload && usage + file.Length > budget)
                     {
-                        typeface?.Dispose();
                         return null;
                     }
                     // Estimate the native footprint from the source file. Keep at least the current face.
@@ -63,7 +105,7 @@ public sealed class FontResolver(Func<Guid, string?>? fontPath = null, Action<Fo
                         usage -= oldest.Key.Size;
                         oldest.Value.Dispose();
                     }
-                    face = new(typeface);
+                    face = candidate.Retain();
                     faces.Add(key, face);
                     usage += file.Length;
                 }
