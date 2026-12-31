@@ -23,6 +23,7 @@ internal static class VariantIntegrity
                 {
                     var clip = track.Clips[i];
                     if (clip.Start < 0 || clip.Duration <= 0 || clip.Speed <= 0 ||
+                        clip.Rig is { } rig && AssetCatalog.InvalidRigSources(sequence, rig).Any() ||
                         clip.QueueSourceId is { } queue && !clip.Effects
                             .Any(e => e.Material?.MaterialId == queue))
                     {

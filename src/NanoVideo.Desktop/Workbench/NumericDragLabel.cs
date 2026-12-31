@@ -55,6 +55,7 @@ internal sealed class NumericDragLabel : TextBlock
     public Action<double>? Completed { get; set; }
     public Action? Canceled { get; set; }
     public Func<double?>? Fallback { get; set; }
+    internal Func<double?>? ExactValue { get; set; }
     public double Minimum { get; set; } = double.MinValue;
     public double Maximum { get; set; } = double.MaxValue;
     public bool SnapToStep { get; set; }
@@ -69,7 +70,11 @@ internal sealed class NumericDragLabel : TextBlock
             return;
         }
         original = Input.Text;
-        if (string.IsNullOrWhiteSpace(original) && Fallback?.Invoke() is { } fallback)
+        if (ExactValue?.Invoke() is { } exact)
+        {
+            initial = exact;
+        }
+        else if (string.IsNullOrWhiteSpace(original) && Fallback?.Invoke() is { } fallback)
         {
             initial = fallback;
         }

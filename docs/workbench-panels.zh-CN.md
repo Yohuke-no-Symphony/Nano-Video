@@ -22,6 +22,23 @@
 
 沿用宿主的紧凑尺寸与 `tool`、`flat`、`primary` 样式类。检查悬停、选中、焦点和禁用状态。纯图标控件提供本地化提示和自动化名称。用户命名保持原样。用三种语言验证窄窗口布局。
 
+### 编辑器控件标准
+
+骨骼、动作、状态机、时序以及工程扩展窗口共用这套规范。新增面板先选现有控件。确实缺少一种交互时，在工作台实现并用独立测试覆盖，再开放给工程 AXAML。内置控件放在 [Workbench](../src/NanoVideo.Desktop/Workbench/)，工程扩展可用的标签见[编辑器窗口](editor-windows.zh-CN.md)。
+
+| 场景 | 标准用法 |
+| --- | --- |
+| 视图与工具栏 | 视图根节点采用 `Classes="editorPanel"`。工具按钮用 `Button.tool`、16 DIP 的 `WorkbenchIcon`、本地化提示与自动化名称。按钮尺寸 `EditorToolSize` 为 28 DIP。长期操作和危险操作分别用明确文字和菜单。 |
+| 字段与分组 | 用 `InspectorRow` 对齐标签与内容，保持标题间距 `EditorCaptionGap` 6 DIP。用 `InspectorSection` 收纳次要属性。控件间距 `EditorGap` 4 DIP，列表行高下限 `EditorRowHeight` 26 DIP，标签 12 DIP。狭窄时字段换行或分栏改为上下布局。 |
+| 数字与向量 | 单值用 `ScalarEditor`，向量用 `VectorEditor`。指定合法范围、拖动步长和整数约束。静态显示可缩短，编辑、拖动和保存保留原始精度。输入回车或失焦提交。拖动在 `DragStarted` 建立快照，预览期间不刷撤销栈，`DragFinished` 提交一次或还原。 |
+| 列表行 | 与工程资产树共用透明底、`WorkbenchListHover` 悬停和 `WorkbenchListSelection` 选中背景。图标、名称、辅助数值分列。名称超长时省略并显示完整提示。键盘焦点用强调色边框，同一父项下叶节点预留展开箭头位置。 |
+| 用户可以决定顺序的列表 | 首选 `EditableList`，统一行首手柄、插入线和列表底部的加减操作。需要自定义层级、多选或独立工具栏时，组合 `ReorderList` 和 `ListActions`。禁止用成对的上移、下移按钮排序。列表顺序由时间、名称等数据决定时隐藏手柄，编辑对应数据。 |
+| 画布与反馈 | AXAML 绑定动态资源，自绘控件用 `WorkbenchPalette` 获取背景、表面、边框、选区、强调色与文字色。手柄、命中区和插入反馈保持同步，避免占用行内复选框或展开按钮。 |
+
+选中行使用 5 DIP 圆角和 1 DIP 主题描边，背景与描边独立于内容布局，切换选择不能挤动字段。复杂行用编译绑定的 `ItemTemplate` 组合图标、开关、数值或按钮，排序仅从手柄开始。内置列表用 `EditorListDrop.Attach` 校验工程引用。先预览可接受的目标，释放时按稳定 ID 一次提交。目标索引 -1 表示列表空白处。行替换、空白新增和排序分别处理。工程脚本可用 [`dropExtensions`](editor-windows.zh-CN.md) 限定资产扩展名。
+
+排序只在释放时触发 `Reordered(from, to)`。两个参数分别是源行索引和移动后的最终索引。ViewModel 按拖动前的稳定 ID 处理筛选、层级、多选和锁定，保留选中项及相对顺序。越界、无变化、Esc 和丢失捕获都不落盘。聚焦列表行时可用 Alt/Option + ↑ 或 ↓。测试应包含首尾移动、跨组限制、撤销、主题和窄面板。
+
 ### 编译型桌面视图中的向量字段
 
 下例采用 [RigTarget](../src/NanoVideo.Desktop/Rigs/RigTarget.axaml) 的写法，不可变坐标和编辑事务由 ViewModel 管理。
@@ -87,6 +104,7 @@ dotnet "$probe" "$(mktemp -d)" --headless-stack
 dotnet "$probe" "$(mktemp -d)" --headless-imports
 dotnet "$probe" "$(mktemp -d)" --native-imports
 dotnet "$probe" "$(mktemp -d)" --native-output
+dotnet "$probe" "$(mktemp -d)" --native-text-timing
 ```
 
 比较两个版本时保持构建模式、运行时、探针模式、测试数据与显示缩放一致，记录每版耗时、峰值驻留内存和截图。重复测量后再判断性能变化。默认原生探针抽查三种语言，stack 模式检查组件面板。跨显示器移动、物理键盘快捷键、输入法和其他操作系统需单独验收。

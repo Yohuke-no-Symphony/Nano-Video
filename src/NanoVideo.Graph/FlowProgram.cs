@@ -107,6 +107,9 @@ public sealed class FlowProgram<TLayer> where TLayer : class
 
             switch (node.Kind)
             {
+                case "TextTiming" or "TextCue" or "TextCueProgress" or "TextCueEvent" or "TextCueRange":
+                    TextNodes.Evaluate(step, frame);
+                    break;
                 case "Chapter":
                     step.Set("index", (double)frame.Chapter.Index);
                     step.Set("elapsed", frame.Chapter.ElapsedSeconds);

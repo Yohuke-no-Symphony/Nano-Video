@@ -82,7 +82,7 @@ public sealed class RuntimeEffectPass : IDisposable
                         "clipTime" or "sourceTime" => type == "float",
                     "chapter" or "bandCount" or "elementCount" => type is "float" or "int" or "uint",
                     "input" or "inputB" or "series" or "layer" => false,
-                    _ => true
+                    _ => TextTimingShader.FieldType(name) is not { } expected || expected == type
                 };
                 if (!valid || fields.TryGetValue(name, out var previous) && previous != type)
                 {
@@ -96,7 +96,7 @@ public sealed class RuntimeEffectPass : IDisposable
             {
                 _ = resources.Source(name, type);
             }
-            VectorUniforms = fields.Where(p => p.Value == "float2" && p.Key is not ("resolution" or "anchor"))
+            VectorUniforms = fields.Where(p => p.Value == "float2" && p.Key is not ("resolution" or "anchor" or "nv_cueMapSize"))
                 .Select(p => p.Key).ToArray();
         }
         catch
@@ -107,6 +107,7 @@ public sealed class RuntimeEffectPass : IDisposable
     }
 
     public bool UsesInput => Uniforms.ContainsKey("inputLayer");
+    public bool UsesTextMap => Uniforms.ContainsKey("nv_cueMap");
     public bool UsesInputB => Uniforms.ContainsKey("inputLayerB");
     public bool IsCompute { get; }
     public bool UsesHistory => resources.Any;
@@ -251,7 +252,7 @@ public sealed class RuntimeEffectPass : IDisposable
                     }
                     else if (type.StartsWith("StructuredBuffer<", StringComparison.Ordinal))
                     {
-                        var data = values?.GetValueOrDefault(name) ?? [];
+                        var data = name == "nv_cueData" ? TextTimingShader.CueData(frame.Text) : values?.GetValueOrDefault(name) ?? [];
                         if (ShaderNative.SetBuffer(effect, name, data, data.Length) == 0)
                         {
                             throw new ArgumentException(ShaderNative.Error(effect), nameof(values));
@@ -272,6 +273,22 @@ public sealed class RuntimeEffectPass : IDisposable
                             case "chapterProgress": Set(name, [(float)frame.Chapter.Progress]); break;
                             case "clipTime": Set(name, [(float)frame.ClipSeconds]); break;
                             case "sourceTime": Set(name, [(float)frame.ClipSourceSeconds]); break;
+                            case "nv_textTime": Set(name, [(float)(frame.Text?.Time ?? 0)]); break;
+                            case "nv_textStep": Set(name, [(float)((frame.EndSeconds - frame.TimeSeconds) * (frame.Text?.Speed ?? 0))]); break;
+                            case "nv_cueCount": Set(name, [frame.Text?.Cues.Length ?? 0]); break;
+                            case "nv_cueIndex": Set(name, [frame.Text?.ActiveIndex ?? -1]); break;
+                            case "nv_cueProgress": Set(name, [(float)(frame.Text?.Progress ?? 0)]); break;
+                            case "nv_cueStart": Set(name, [(float)(frame.Text?.Current?.StartSeconds ?? 0)]); break;
+                            case "nv_cueEnd": Set(name, [(float)(frame.Text?.Current?.EndSeconds ?? 0)]); break;
+                            case "nv_cueActive": Set(name, [frame.Text?.Current is null ? 0 : 1]); break;
+                            case "nv_cueGap": Set(name, [frame.Text is { Current: null, Cues.IsEmpty: false } ? 1 : 0]); break;
+                            case "nv_cueStarted": case "nv_cueEnded":
+                                Set(name, [frame.Text?.Crossed(frame.EndSeconds - frame.TimeSeconds, name == "nv_cueEnded") == true ? 1 : 0]);
+                                break;
+                            case "nv_cueMapSize":
+                                var map = textures?.GetValueOrDefault("nv_cueMap");
+                                Set(name, [map?.Width ?? 1, map?.Height ?? 1]);
+                                break;
                             case "anchor": Set(name, [frame.Anchor.X, frame.Anchor.Y]); break;
                             case "resolution": Set(name, [size.Width, size.Height]); break;
                             case "energy": Set(name, [energy]); break;

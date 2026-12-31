@@ -40,7 +40,7 @@ public sealed class RigEditorTests : IDisposable
         Dispatcher.UIThread.RunJobs();
         studio.Window.UpdateLayout();
         var list = view.FindControl<ListBox>("RigBones")!;
-        view.FindControl<Button>("RigAddBone")!.Command!.Execute(null);
+        view.FindControl<ListActions>("BoneActions")!.AddCommand!.Execute(null);
         Assert.Equal(2, vm.Bones.Length);
         Assert.Equal(1, vm.BoneIndex);
         Dispatcher.UIThread.RunJobs();
@@ -60,13 +60,13 @@ public sealed class RigEditorTests : IDisposable
         Assert.Equal(0, vm.ParentIndex);
         vm.Mode = 1;
         vm.GenerateCommand.Execute(null);
-        var opacity = view.FindControl<NumericUpDown>("RigVertexOpacity")!;
-        opacity.Value = .35m;
+        var opacity = view.FindControl<ScalarEditor>("RigVertexOpacity")!;
+        opacity.SetCurrentValue(ScalarEditor.ValueProperty, .35);
         Assert.Equal(.35, vm.VertexOpacity);
         vm.VertexIndex = 1;
-        Assert.Equal(1m, opacity.Value);
+        Assert.Equal(1, opacity.Value);
         vm.VertexIndex = 0;
-        Assert.Equal(.35m, opacity.Value);
+        Assert.Equal(.35, opacity.Value);
         vm.Mode = 2;
         vm.AutoWeightCommand.Execute(null);
         var before = vm.Draft;

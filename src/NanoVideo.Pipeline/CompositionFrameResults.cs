@@ -6,4 +6,5 @@ namespace NanoVideo.Pipeline;
 // A nested pipeline can appear several times in one frame at different source times. The inspector retrieves each result by clip path.
 internal sealed record CompositionFrameResults(FramePreview? Preview, double Seconds,
     IReadOnlyDictionary<PropertyReference, PropertyResult>? Drivers,
-    IReadOnlyDictionary<Guid, CompositionFrameResults>? Children);
+    IReadOnlyDictionary<Guid, CompositionFrameResults>? Children,
+    IReadOnlyDictionary<Guid, RigFrame>? Rigs = null);

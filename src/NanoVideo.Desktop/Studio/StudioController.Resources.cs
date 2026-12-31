@@ -41,13 +41,16 @@ internal sealed partial class StudioController
         });
     }
 
-    private void SaveResource(ProjectResource item)
+    private void SaveResource(ProjectResource item) => SaveResources([item]);
+
+    private void SaveResources(ProjectResource[] changes)
     {
-        if (item.Missing)
+        if (changes.FirstOrDefault(r => r.Missing) is { } missing)
         {
-            throw new IOException(UiLanguage.Format("ScriptRestoreMissing", item.Name));
+            throw new IOException(UiLanguage.Format("ScriptRestoreMissing", missing.Name));
         }
-        var resources = Document.Resources.Where(r => r.Id != item.Id).Append(item).ToArray();
+        var ids = changes.Select(r => r.Id).ToHashSet();
+        var resources = Document.Resources.Where(r => !ids.Contains(r.Id)).Concat(changes).ToArray();
         var next = Document with { Resources = resources };
         if (File is { } file)
         {

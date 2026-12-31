@@ -238,7 +238,8 @@ public static class NodeInputs
         _ when node.Kind.StartsWith("Shader", StringComparison.Ordinal) && node.Kind != "Shader" =>
             Endpoints(node).FirstOrDefault(port => !port.IsOutput && port.Id == id)?.DefaultValue ?? 0,
         _ when node.Kind.StartsWith("Vfx", StringComparison.Ordinal) => Endpoints(node).FirstOrDefault(port => !port.IsOutput && port.Id == id)?.DefaultValue ?? 0,
-        ("Subgraph" or "CombineColor", _) => Endpoints(node).FirstOrDefault(port => !port.IsOutput && port.Id == id)?.DefaultValue ?? 0,
+        ("Subgraph" or "CombineColor" or "TextCue" or "TextCueMap" or "TextCueProgress" or "TextCueEvent" or "TextCueRange", _)
+            => Endpoints(node).FirstOrDefault(port => !port.IsOutput && port.Id == id)?.DefaultValue ?? 0,
         ("SpectrumBand", "end") or ("Pulse", "width") => .25,
         (_, "arc") when MusicVisual.Catalog.TryGet(node.Kind, out var visual) && visual.Arc => 83,
         ("Beat" or "OnBeat", "bpm") => 120,

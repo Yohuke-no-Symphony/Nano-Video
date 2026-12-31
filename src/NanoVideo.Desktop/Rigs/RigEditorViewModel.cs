@@ -27,7 +27,7 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IDisposable
     private double previewTime;
     private int boneIndex;
     private int slotIndex;
-    private int imageIndex;
+    private (Guid? SlotId, Guid Id)? imageCandidate;
     private int mode;
     private int vertex;
     private bool refreshing;
@@ -139,15 +139,13 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IDisposable
     public bool HasIk => Constraint is not null;
     public bool HasImages => Images.Length > 0;
     public bool HasVertex => Vertex is not null;
-    public bool CanAddIk => !TestMode && Bone.ParentId.HasValue && !HasIk;
+    public bool CanAddIk => BoneEditable && !TestMode && Bone.ParentId.HasValue && !HasIk;
     public bool IsDisposed { get; private set; }
     public RigBone Bone => Draft.Bones[boneIndex];
     public RigSlot? Slot => Draft.Slots.ElementAtOrDefault(slotIndex);
     public RigVertex? Vertex => Slot?.Mesh.Vertices.ElementAtOrDefault(vertex);
     public RigIk? Constraint => Draft.Constraints.FirstOrDefault(ik => ik.BoneId == Bone.Id);
-    public RigChoice[] Bones { get; private set; } = [];
     public RigChoice[] Parents { get; private set; } = [];
-    public RigChoice[] Slots { get; private set; } = [];
     public ProjectAsset[] Images { get; private set; } = [];
     public string[] ImageNames { get; private set; } = [];
     public string[] Alternatives { get; private set; } = [];
@@ -264,6 +262,7 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IDisposable
             if (!refreshing && value >= 0 && value < Draft.Bones.Length && value != boneIndex)
             {
                 boneIndex = value;
+                collapsed.ExceptWith(Ancestors(Bone));
                 Update();
             }
         }
@@ -278,7 +277,6 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IDisposable
             {
                 triangle.Clear();
                 slotIndex = value;
-                imageIndex = Math.Max(0, Array.FindIndex(Images, i => i.Id == Slot?.ImageId));
                 AlternativeIndex = -1;
                 vertex = 0;
                 Update();
@@ -288,12 +286,16 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IDisposable
 
     public int ImageIndex
     {
-        get => Images.Length > 0 ? imageIndex : -1;
+        get => (imageCandidate?.Id ?? Slot?.ImageId) is { } id
+            ? Array.FindIndex(Images, image => image.Id == id)
+            : HasImages ? 0 : -1;
         set
         {
-            if (!refreshing && value >= 0 && value < Images.Length)
+            if (!refreshing && (uint)value < Images.Length && value != ImageIndex)
             {
-                SetProperty(ref imageIndex, value);
+                var id = Images[value].Id;
+                imageCandidate = id == Slot?.ImageId ? null : (Slot?.Id, id);
+                OnPropertyChanged();
             }
         }
     }
@@ -307,23 +309,12 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IDisposable
             {
                 vertex = value;
                 OnPropertyChanged();
+                OnPropertyChanged(nameof(VertexNumber));
                 OnPropertyChanged(nameof(Weight));
                 OnPropertyChanged(nameof(VertexOpacity));
                 Redraw?.Invoke();
             }
         }
-    }
-
-    public RigChoice? SelectedBone
-    {
-        get => Bones.FirstOrDefault(item => item.Id == Bone.Id);
-        set => BoneIndex = Array.FindIndex(Draft.Bones, bone => bone.Id == value?.Id);
-    }
-
-    public RigChoice? SelectedSlot
-    {
-        get => Slots.ElementAtOrDefault(SlotIndex);
-        set => SlotIndex = Array.IndexOf(Slots, value);
     }
 
     public RigChoice? SelectedParent
@@ -423,6 +414,7 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IDisposable
                     locked.Remove(Bone.Id);
                 }
                 OnPropertyChanged();
+                OnPropertyChanged(nameof(CanEditWeights));
             }
         }
     }
@@ -446,10 +438,10 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IDisposable
         get => Vertex?.Weights.FirstOrDefault(w => w.BoneId == Bone.Id).Weight ?? 0;
         set
         {
-            if (!refreshing && Vertex is { } selected && double.IsFinite(value) && Math.Abs(Weight - value) > 1e-9)
+            if (!refreshing && CanEditWeights && Vertex is { } selected && double.IsFinite(value) && Math.Abs(Weight - value) > 1e-9)
             {
                 var vertices = Slot!.Mesh.Vertices.ToArray();
-                vertices[vertex] = RigMeshTools.Paint(selected, Bone.Id, value, Draft.Bones, locked);
+                vertices[vertex] = RigMeshTools.Paint(selected, Bone.Id, value, Draft.Bones, LockedInfluences);
                 SetMesh(Slot.Mesh with { Vertices = vertices });
             }
         }
@@ -535,30 +527,11 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IDisposable
         }
     }
 
-    private IEnumerable<RigChoice> BoneHierarchy()
-    {
-        // Keep the asset's bone order intact, including the ordering of siblings.
-        var children = Draft.Bones.ToLookup(b => b.ParentId);
-        Stack<(RigBone Bone, int Depth)> pending = [];
-        void PushChildren(Guid? parent, int depth)
-        {
-            foreach (var bone in children[parent].Reverse())
-            {
-                pending.Push((bone, depth));
-            }
-        }
-        PushChildren(null, 0);
-        while (pending.TryPop(out var item))
-        {
-            yield return new(item.Bone.Id, new string(' ', 3 * item.Depth) + item.Bone.Name);
-            PushChildren(item.Bone.Id, item.Depth + 1);
-        }
-    }
-
     protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
-        if (e.PropertyName is nameof(Zoom) or nameof(Wireframe) or nameof(Isolate) or nameof(DrawArtwork))
+        if (e.PropertyName is nameof(Zoom) or nameof(Wireframe) or nameof(Isolate) or nameof(DrawArtwork) or
+            nameof(ShowInfluence) or nameof(ShowDiagnostics) or nameof(StretchLimit) or nameof(Heatmap) or nameof(BrushRadius))
         {
             Redraw?.Invoke();
         }
@@ -572,7 +545,10 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IDisposable
             boneIndex = Math.Clamp(boneIndex, 0, Draft.Bones.Length - 1);
             slotIndex = Math.Clamp(slotIndex, 0, Math.Max(0, Draft.Slots.Length - 1));
             vertex = Math.Clamp(vertex, 0, Math.Max(0, (Slot?.Mesh.Vertices.Length ?? 0) - 1));
-            imageIndex = Math.Clamp(imageIndex, 0, Math.Max(0, Images.Length - 1));
+            if (imageCandidate is { } candidate && (candidate.SlotId != Slot?.Id || candidate.Id == Slot?.ImageId))
+            {
+                imageCandidate = null;
+            }
             Status = "";
             Binding = null;
             Frame = null;
@@ -606,21 +582,16 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IDisposable
                     var next = values.ToArray();
                     return current.SequenceEqual(next) ? current : next;
                 }
-                Bones = Refresh(Bones, BoneHierarchy());
                 Parents = Refresh(Parents, Draft.Bones.Select(b => new RigChoice(b.Id, b.Name)).Prepend(new(Guid.Empty, "—")));
-                Slots = Refresh(Slots, Draft.Slots.Select(s => new RigChoice(s.Id, (s.Hidden ? "○ " : "● ") + s.Name)));
                 ImageNames = Refresh(ImageNames, Images.Select(a => a.Name));
                 Alternatives = Refresh(Alternatives, Slot?.Alternatives.Select((id, i) =>
                     $"{i + 1} · {Images.FirstOrDefault(a => a.Id == id)?.Name ?? "?"}") ?? []);
-                OnPropertyChanged(nameof(Bones));
+                RefreshTree();
                 OnPropertyChanged(nameof(Parents));
-                OnPropertyChanged(nameof(Slots));
                 OnPropertyChanged(nameof(ImageNames));
                 OnPropertyChanged(nameof(Alternatives));
                 OnPropertyChanged(string.Empty);
                 OnPropertyChanged(nameof(SelectedParent));
-                OnPropertyChanged(nameof(SelectedBone));
-                OnPropertyChanged(nameof(SelectedSlot));
             }
             refreshing = false;
             Redraw?.Invoke();
@@ -631,6 +602,7 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IDisposable
     {
         _ = new RigBinding(asset);
         Draft = baseline = asset;
+        imageCandidate = null;
         dragging = null;
         previousTest = null;
         ClearTest();
@@ -646,6 +618,10 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IDisposable
     {
         ClearTextures();
         Images = images();
+        if (imageCandidate is { } candidate && !Images.Any(image => image.Id == candidate.Id))
+        {
+            imageCandidate = null;
+        }
         Update();
     }
 
@@ -696,7 +672,12 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IDisposable
         if (undo.TryPop(out var item))
         {
             redo.Push(Draft);
+            var previousBone = Bone.Id;
+            var previousLayer = Slot?.Id;
             Draft = item;
+            imageCandidate = null;
+            boneIndex = Math.Max(0, Array.FindIndex(item.Bones, b => b.Id == previousBone));
+            slotIndex = Math.Max(0, Array.FindIndex(item.Slots, s => s.Id == previousLayer));
             ClearTest();
             Update();
         }
@@ -708,7 +689,12 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IDisposable
         if (redo.TryPop(out var item))
         {
             undo.Push(Draft);
+            var previousBone = Bone.Id;
+            var previousLayer = Slot?.Id;
             Draft = item;
+            imageCandidate = null;
+            boneIndex = Math.Max(0, Array.FindIndex(item.Bones, b => b.Id == previousBone));
+            slotIndex = Math.Max(0, Array.FindIndex(item.Slots, s => s.Id == previousLayer));
             Update();
         }
     }
@@ -734,6 +720,7 @@ internal sealed partial class RigEditorViewModel : ObservableObject, IDisposable
     [RelayCommand]
     public void Discard()
     {
+        imageCandidate = null;
         Edit(baseline);
         ResetTest();
     }

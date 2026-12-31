@@ -42,6 +42,7 @@ internal static class NativeWorkbenchProbe
     {
         var importsOnly = args is [_, "--native-imports" or "--headless-imports"];
         var rigOnly = args is [_, "--native-rig" or "--headless-rig"];
+        var textOnly = args is [_, "--native-text-timing" or "--headless-text-timing"];
         var nestingOnly = args is [_, "--native-nesting" or "--headless-nesting"];
         var blackboardOnly = args is [_, "--native-blackboard" or "--headless-blackboard"];
         var outputOnly = args is [_, "--native-output" or "--headless-output"];
@@ -53,7 +54,8 @@ internal static class NativeWorkbenchProbe
         var projectOnly = args is [_, "--headless-project" or "--native-project"];
         var sourceOnly = args is [_, "--native-source" or "--headless-source"];
         var inspectorOnly = args is [_, "--native-inspector" or "--headless-inspector"];
-        if (args.Length != 1 && !importsOnly && !rigOnly && !blackboardOnly && !nestingOnly && !outputOnly && !projectOnly && !sourceOnly && !inspectorOnly && !componentOnly && !exampleOnly && !stackOnly && !cardsOnly)
+        headless |= args is [_, "--headless-text-timing"];
+        if (args.Length != 1 && !textOnly && !importsOnly && !rigOnly && !blackboardOnly && !nestingOnly && !outputOnly && !projectOnly && !sourceOnly && !inspectorOnly && !componentOnly && !exampleOnly && !stackOnly && !cardsOnly)
         {
             Console.Error.WriteLine("请指定空的截图目录，可指定 --native-imports、--native-rig、--native-nesting、--native-blackboard、--native-output、--native-project、--native-source、--native-inspector、--native-components、--native-stack、--native-cards、--native-example 或相应的 --headless-… 模式。");
             return 2;
@@ -67,7 +69,7 @@ internal static class NativeWorkbenchProbe
         using var timeout = new CancellationTokenSource(budget);
         try
         {
-            var project = rigOnly ? RigEditorFixture.Create(folder.FullName) :
+            var project = textOnly ? PrepareTextTiming(folder.FullName) : rigOnly ? RigEditorFixture.Create(folder.FullName) :
                 blackboardOnly ? PrepareBlackboard(folder.FullName) :
                 nestingOnly ? PrepareNesting(folder.FullName) : cardsOnly ? PrepareCards(folder.FullName) :
                 outputOnly ? PrepareOutput(folder.FullName) : stackOnly ? PrepareStack(folder.FullName) :
@@ -101,6 +103,14 @@ internal static class NativeWorkbenchProbe
                         project = AssetDatabase.Refresh(project);
                         studio.Attach(project);
                         await CaptureImports(studio, output, timeout.Token);
+                        result = 0;
+                        return;
+                    }
+                    if (textOnly)
+                    {
+                        studio.Attach(project);
+                        await host.Tasks.DrainAsync(timeout.Token);
+                        await CaptureTextTiming(studio, output, timeout.Token);
                         result = 0;
                         return;
                     }
@@ -263,6 +273,56 @@ internal static class NativeWorkbenchProbe
             await Task.Delay(250, token);
             Save(window, output, "compiling.png");
         }, restrictEditing: false);
+    }
+
+    private static ProjectFile PrepareTextTiming(string folder)
+    {
+        var path = Path.Combine(folder, "Waveform.wav");
+        WriteSignal(path);
+        var title = new Clip(Guid.NewGuid(), "Cue", ClipKind.Text, 0, 4)
+        {
+            Text = new("春风 拂过 湖面")
+            {
+                Timing = [new(0, 2, 0, 1), new(3, 2, 1, 2), new(6, 2, 2.5, 4)]
+            }
+        };
+        return SourceTestAudio.CreateProject(folder, new ProjectDocument("Text timing", 640, 360, new(24))
+        {
+            Sequence = new() { Tracks = [new(Guid.NewGuid(), "Text", TrackKind.Standard) { Clips = [title] }] }
+        }, path, 4);
+    }
+
+    private static async Task CaptureTextTiming(StudioController studio, string output, CancellationToken token)
+    {
+        var timeline = (TimelinePanel)studio.Window.Workbench.Tools.Single(t => t.Panel == WorkbenchPanel.Timeline).Body.Content!;
+        var playback = (PlaybackViewModel)timeline.DataContext!;
+        var clip = playback.Editor.Sequence.Tracks.SelectMany(t => t.Clips).Single(c => c.Text is not null);
+        var source = new TextTimingViewModel(clip, _ => { }, playback, new() { ShowWaveform = true });
+        source.Select(3, 5);
+        var window = new TextTimingEditorWindow(source);
+        try
+        {
+            window.Show(studio.Window);
+            playback.Seek(1.5);
+            foreach (var locale in new[] { "zh-CN", "en-US", "ja-JP" })
+            {
+                UiLanguage.Use(locale);
+                await Task.Delay(550, token);
+                if (window.Editor.CueLane.Bounds.Width < 250 || window.Editor.CueStart.Value != 1)
+                {
+                    throw new InvalidOperationException("Text timing editor failed to lay out or preserve its selection.");
+                }
+                Save(window, output, $"text-timing-{locale}.png");
+            }
+            window.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Light;
+            window.Width = 690;
+            await Task.Delay(350, token);
+            Save(window, output, "text-timing-light.png");
+        }
+        finally
+        {
+            window.Close();
+        }
     }
 
     private static async Task CaptureRig(StudioController studio, string output, CancellationToken token)

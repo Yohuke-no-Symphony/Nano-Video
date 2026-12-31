@@ -463,6 +463,7 @@ internal sealed partial class StudioController
         panel.DataContext = vm;
         panel.IsEnabled = !locked;
         properties.Children.Add(panel);
+        InspectRigParameters(clip, instance, locked);
         foreach (var ik in asset.Constraints)
         {
             var key = RigChannels.Target(ik.Id);
@@ -510,7 +511,11 @@ internal sealed partial class StudioController
         var source = Document;
         var clip = source.Sequence.Tracks.SelectMany(t => t.Clips).Single(c => c.Id == clipId);
         var instance = clip.Rig ?? throw ReferenceChanged();
-        var next = pose ? instance with { PoseId = resourceId } : instance with { AnimationId = resourceId };
+        var next = pose ? instance with { PoseId = resourceId } : instance with
+        {
+            AnimationId = resourceId,
+            Parameters = resourceId == instance.AnimationId ? instance.Parameters : []
+        };
         if (resourceId is { } id)
         {
             var snapshot = pose ? RigResources.Get<RigPose>(source, id) : null;

@@ -59,6 +59,8 @@ internal sealed partial class StudioController
         {
             ComponentObjectKind.Any => ["Track", "Clip", "Image", "Video", "Audio", "Midi", "Material", "TextStyle", "Font", "Include", "File"],
             ComponentObjectKind.Texture => InputTypes(AssetKind.Image),
+            ComponentObjectKind.TextTrack => ["Track"],
+            ComponentObjectKind.TextClip => ["Clip"],
             ComponentObjectKind.Audio => InputTypes(AssetKind.Audio),
             _ => [port.ObjectKind.ToString()]
         };

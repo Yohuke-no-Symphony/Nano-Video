@@ -11,6 +11,7 @@ internal sealed class TextSelectionModel(TimelineEditorViewModel editor, Guid? f
         .Select(c => (t, c))).ToArray();
 
     public int Start { get; set; }
+    public TextTimingViewport Timing { get; } = new();
     public int End { get; set; }
     public bool Local => Start != End && Clips.Length == 1;
 

@@ -165,7 +165,8 @@ internal sealed partial class FramePipeline
         if ((effect.Material ?? result.Settings.Material) is { } material)
         {
             particles = await MaterialLayer(material, frame, particles, null, token, effect: effect,
-                seconds: elapsed, properties: sample.Properties).ConfigureAwait(false);
+                seconds: elapsed, properties: sample.Properties, cueMap: raster => TextMap(frame, sample, effect, raster))
+                .ConfigureAwait(false);
         }
         return Compose([first, particles]);
     }

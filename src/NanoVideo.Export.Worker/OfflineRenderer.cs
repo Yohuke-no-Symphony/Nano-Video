@@ -14,6 +14,7 @@ internal static class OfflineRenderer
         WorkerProgress progress, bool trusted, long? frameIndex, VideoExportSettings? optionsOverride = null)
     {
         var settings = optionsOverride ?? VideoExportSettings.From(snapshot.Document);
+        var animatorRate = snapshot.Document.FrameRate;
         if (!frameIndex.HasValue)
         {
             settings.Validate(output);
@@ -25,7 +26,7 @@ internal static class OfflineRenderer
         }
         using IExportSession pipeline = await FramePipeline.LoadAsync(snapshot, token, trusted, progress,
             settings.DecodeMode, progress.Decoder,
-            fontIssue: issue => throw new InvalidDataException(issue.Message)).ConfigureAwait(false);
+            fontIssue: issue => throw new InvalidDataException(issue.Message), animatorRate: animatorRate).ConfigureAwait(false);
         pipeline.ScriptLogged += progress.ScriptLogged;
         var size = pipeline.Size;
         var range = snapshot.Document.Range;

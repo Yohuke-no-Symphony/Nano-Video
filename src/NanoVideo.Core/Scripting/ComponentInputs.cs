@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using NanoVideo.Core.Frames;
 using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Core.Scripting;
@@ -6,6 +7,11 @@ namespace NanoVideo.Core.Scripting;
 /// <summary>Input snapshot resolved by the host before each frame. Components receive only their own parameters, bound values and object IDs.</summary>
 public sealed record ComponentInputs(Guid InstanceId, Guid ObjectId)
 {
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal RigParameterWriter? Commands { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public RigParameterWriter Animator => Commands ?? throw new InvalidOperationException(nameof(Animator));
+
     public string? InstancePath { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public ComponentFields? Fields { get; init; }
@@ -16,4 +22,12 @@ public sealed record ComponentInputs(Guid InstanceId, Guid ObjectId)
     public IReadOnlyDictionary<string, double> Music { get; init; } = ImmutableDictionary<string, double>.Empty;
     public IReadOnlyDictionary<string, Guid> Objects { get; init; } = ImmutableDictionary<string, Guid>.Empty;
     public IReadOnlyDictionary<string, float[]> Series { get; init; } = ImmutableDictionary<string, float[]>.Empty;
+
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ImmutableDictionary<string, ImmutableArray<TextTimingSnapshot>>? TextSources { get; init; }
+
+    public TextTimingSnapshot? GetTextTiming(string key) => GetTextTimings(key).FirstOrDefault();
+
+    public ImmutableArray<TextTimingSnapshot> GetTextTimings(string key) =>
+        TextSources?.TryGetValue(key, out var snapshots) == true ? snapshots : [];
 }

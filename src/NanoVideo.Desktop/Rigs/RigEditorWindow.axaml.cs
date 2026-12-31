@@ -1,28 +1,102 @@
 using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Rigs;
 
 internal sealed partial class RigEditorWindow : UserControl
 {
+    private RigEditorViewModel? model;
+    private bool selecting;
+
     public RigEditorWindow()
     {
         InitializeComponent();
-    }
-
-    // Replacing the choices raises transient selection events. Keep the model authoritative during a refresh.
-    private void SelectBone(object? sender, SelectionChangedEventArgs args)
-    {
-        if (sender is ListBox { DataContext: RigEditorViewModel vm, SelectedItem: RigChoice item })
+        RigEditorLayout.Connect(Split, Tree, Preview, Details, TreeDivider, DetailDivider);
+        RigEditorLayout.FitRows(BonePort, RigBones);
+        RigEditorLayout.FitRows(LayerPort, RigLayers);
+        DataContextChanged += (_, _) =>
         {
-            vm.SelectedBone = item;
+            if (model is not null)
+            {
+                model.Redraw -= SyncSelection;
+            }
+            model = DataContext as RigEditorViewModel;
+            if (model is not null)
+            {
+                model.Redraw += SyncSelection;
+                SyncSelection();
+            }
+        };
+        RigBones.Reordered += (from, to) => model?.ReorderNodes(false, from, to);
+        RigLayers.Reordered += (from, to) => model?.ReorderNodes(true, from, to);
+        foreach (var editor in Details.GetLogicalDescendants().OfType<ScalarEditor>())
+        {
+            editor.DragStarted += () => model?.StartDrag();
+            editor.DragFinished += commit => model?.EndDrag(!commit);
         }
     }
 
-    private void SelectSlot(object? sender, SelectionChangedEventArgs args)
+    private void SyncSelection()
     {
-        if (sender is ListBox { DataContext: RigEditorViewModel vm, SelectedItem: RigChoice item })
+        if (model is null || selecting)
         {
-            vm.SelectedSlot = item;
+            return;
+        }
+        selecting = true;
+        try
+        {
+            UpdateList(RigBones, model.SelectedBones);
+            UpdateList(RigLayers, model.SelectedLayers);
+        }
+        finally
+        {
+            selecting = false;
+        }
+    }
+
+    private static void UpdateList(ListBox list, IReadOnlySet<Guid> ids)
+    {
+        if (list.SelectedItems is not { } items ||
+            items.Count == ids.Count && items.OfType<RigEditorNode>().All(node => ids.Contains(node.Id)))
+        {
+            return;
+        }
+        items.Clear();
+        foreach (var item in list.Items.OfType<RigEditorNode>().Where(item => ids.Contains(item.Id)))
+        {
+            items.Add(item);
+            if (items.Count == 1)
+            {
+                list.ScrollIntoView(item);
+            }
+        }
+    }
+
+    private void SelectNode(object? sender, SelectionChangedEventArgs args)
+    {
+        if (selecting || model is not { RefreshingTree: false } vm || sender is not ListBox { SelectedItems: { } items } list)
+        {
+            return;
+        }
+        selecting = true;
+        try
+        {
+            vm.SelectNodes(list == RigLayers, items.OfType<RigEditorNode>().Select(n => n.Id).ToArray());
+        }
+        finally
+        {
+            selecting = false;
+        }
+    }
+
+    private void ToggleNode(object? sender, RoutedEventArgs args)
+    {
+        if (sender is Button { DataContext: RigEditorNode node, Tag: string action })
+        {
+            model?.ToggleNode(node, action);
+            args.Handled = true;
         }
     }
 

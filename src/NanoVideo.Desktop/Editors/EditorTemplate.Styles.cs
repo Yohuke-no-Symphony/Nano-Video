@@ -8,6 +8,7 @@ using Avalonia.Layout;
 using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using Avalonia.Styling;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Editors;
 
@@ -140,6 +141,12 @@ internal sealed partial class EditorTemplate
             (_, "IsEnabled") => (Avalonia.Input.InputElement.IsEnabledProperty, bool.Parse(value)),
             (_, "HorizontalAlignment") => (Layoutable.HorizontalAlignmentProperty, Enum.Parse<HorizontalAlignment>(value)),
             (_, "VerticalAlignment") => (Layoutable.VerticalAlignmentProperty, Enum.Parse<VerticalAlignment>(value)),
+            (ScalarEditor, "Step") when Number() > 0 && double.IsFinite(Number()) => (ScalarEditor.StepProperty, Number()),
+            (ScalarEditor, "Minimum") when double.IsFinite(Number()) => (ScalarEditor.MinimumProperty, Number()),
+            (ScalarEditor, "Maximum") when double.IsFinite(Number()) => (ScalarEditor.MaximumProperty, Number()),
+            (ScalarEditor, "Integer") => (ScalarEditor.IntegerProperty, bool.Parse(value)),
+            (WrapPanel, "Spacing" or "ItemSpacing") => (WrapPanel.ItemSpacingProperty, Number()),
+            (WrapPanel, "LineSpacing") => (WrapPanel.LineSpacingProperty, Number()),
             (StackPanel, "Spacing") => (StackPanel.SpacingProperty, Number()),
             (Border, "CornerRadius") => (Border.CornerRadiusProperty, CornerRadius.Parse(value)),
             (Border, "BorderThickness") => (Border.BorderThicknessProperty, Thickness.Parse(value)),

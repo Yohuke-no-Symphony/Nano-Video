@@ -18,6 +18,7 @@ internal static class ShaderNodes
             (new(id, LanguageCatalog.DefaultText(label), "Number", false) { DefaultValue = value }, label);
 
         var uv = In("uv", "ShaderPortUV", "Vector2");
+        TextNodes.Register(catalog, true);
         var color = In("color", "SequenceColor", "Vector4");
         var value = Out("value", "PortResult", "Vector4");
         var texture = Out("texture", "ShaderPortTexture", "Texture2D");

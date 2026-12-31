@@ -6,6 +6,7 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using NanoVideo.Core.Assets;
 using NanoVideo.Desktop.Assets;
+using NanoVideo.Desktop.Workbench;
 using NanoVideo.Scripting;
 
 namespace NanoVideo.Desktop.Editors;
@@ -21,6 +22,8 @@ internal sealed class EditorDrawingSurface : Control, IDisposable
     public EditorDrawingSurface()
     {
         ClipToBounds = Focusable = true;
+        ResourcesChanged += (_, _) => InvalidateVisual();
+        ActualThemeVariantChanged += (_, _) => InvalidateVisual();
         DragDrop.SetAllowDrop(this, true);
         AddHandler(DragDrop.DragOverEvent, (_, e) =>
         {
@@ -144,11 +147,14 @@ internal sealed class EditorDrawingSurface : Control, IDisposable
     public override void Render(DrawingContext context)
     {
         var scale = Bounds.Width / 1000;
+        var palette = new WorkbenchPalette(this);
         context.FillRectangle(Brushes.Transparent, new Rect(Bounds.Size));
         foreach (var command in drawing)
         {
             var start = new Point(command.X * scale, command.Y);
-            var brush = new SolidColorBrush(Color.FromUInt32(command.Color));
+            var brush = command.ColorResource is { } key && key.StartsWith("Workbench", StringComparison.Ordinal)
+                ? palette.Brush(key["Workbench".Length..], Brushes.Gray)
+                : new SolidColorBrush(Color.FromUInt32(command.Color));
             switch (command.Kind)
             {
                 case "line":
@@ -175,7 +181,7 @@ internal sealed class EditorDrawingSurface : Control, IDisposable
         }
         if (pointer is not null)
         {
-            context.DrawLine(new Pen(Brushes.White, .5), new(last.X, 0), new(last.X, Bounds.Height));
+            context.DrawLine(new Pen(palette.Text, .5), new(last.X, 0), new(last.X, Bounds.Height));
         }
     }
 

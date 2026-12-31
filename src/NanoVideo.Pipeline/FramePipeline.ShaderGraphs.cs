@@ -68,5 +68,6 @@ internal sealed partial class FramePipeline
     private ValueTask<Action<SKCanvas>> RunShaderGraphAsync(EffectInstance effect, FrameContext frame, TimelineSample sample,
         double local, Action<SKCanvas> input, Action<SKCanvas>? second, CancellationToken token, float progress) =>
         MaterialLayer(ShaderInstance(effect), frame, input, second, token, progress, effect: effect,
-            seconds: local - effect.Start, properties: sample.Properties);
+            seconds: local - effect.Start, properties: sample.Properties,
+            cueMap: raster => TextMap(frame, sample, effect, raster));
 }

@@ -1,16 +1,19 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
 using Avalonia.VisualTree;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Assets;
 using NanoVideo.Desktop.Extensions;
 using NanoVideo.Desktop.Playback;
 using NanoVideo.Desktop.Startup;
 using NanoVideo.Desktop.Studio;
 using NanoVideo.Desktop.Timeline;
 using NanoVideo.Desktop.Workbench;
+using NanoVideo.Scripting;
 using Dock.Model.Core;
 
 namespace NanoVideo.Desktop.Ui.Tests;
@@ -24,12 +27,23 @@ internal static class NativeEditorWindowProbe
         {
             private double x = 500;
             private double y = 100;
+            private string reference = "脚本引用";
+            private bool enabled = true;
             public override void CreateGUI(EditorWindowContext ui)
             {
                 if (ui.Button("align", "三分构图"))
                 {
                     x = 1000d / 3;
                     y = 80;
+                }
+                if (ui.Event is { Kind: "rowToggle", Target: "scripts", RowKey: "guide" })
+                {
+                    enabled = ui.Event.Number == 1;
+                }
+                if (ui.Event is { Kind: "rowAction", Target: "scripts", RowKey: "guide" })
+                {
+                    x = 500;
+                    y = 120;
                 }
                 (x, y) = ui.Vector("offset", x, y);
                 var canvas = ui.Canvas("view", 240);
@@ -38,9 +52,19 @@ internal static class NativeEditorWindowProbe
                 {
                     canvas.Line(i * 100, 0, i * 100, 240, 0xff283038);
                 }
-                canvas.Line(x, 0, x, 240, 0xff73d8c1);
-                canvas.Line(0, y, 1000, y, 0xff73d8c1);
-                canvas.Text("X " + x.ToString("0.0") + "    Y " + y.ToString("0.0"), x + 18, y + 8, 13, 0xffe1e5e7);
+                if (enabled)
+                {
+                    canvas.Line(x, 0, x, 240, 0xff73d8c1);
+                    canvas.Line(0, y, 1000, y, 0xff73d8c1);
+                    canvas.Text("X " + x.ToString("0.0") + "    Y " + y.ToString("0.0"), x + 18, y + 8, 13, 0xffe1e5e7);
+                }
+                if (ui.Event is { Kind: "drop", Target: "scripts", AssetId: { } id, ToIndex: 0, RowKey: "guide" } &&
+                    ui.Snapshot.AssetDatabase.GetAssetInfo(id) is { } asset)
+                {
+                    reference = asset.Name;
+                }
+                ui.ListRows("scripts", [new EditorListRow("guide", reference, "定位参考线", "Script", enabled, "居中")],
+                    0, dropExtensions: [".cs"]);
             }
         }
         """;
@@ -54,6 +78,7 @@ internal static class NativeEditorWindowProbe
             <Button Grid.Column="2" x:Name="align" Classes="local"/>
           </Grid>
           <nv:Canvas x:Name="view"/>
+          <ListBox ItemsSource="{Binding scripts}" Height="52"/>
         </StackPanel>
         """;
 
@@ -110,6 +135,39 @@ internal static class NativeEditorWindowProbe
             {
                 throw new InvalidOperationException(session.Error ?? "Expected floating editor.");
             }
+            var list = session.Content!.GetVisualDescendants().OfType<ListBox>().Single();
+            var assets = (AssetTreeView)window.Workbench.Tools.Single(tool => tool.Panel == WorkbenchPanel.Assets).Body.Content!;
+            var script = studio.Document.Scripts.Single();
+            using var data = new DataTransfer();
+            data.Add(DataTransferItem.Create(AssetTreeView.RowFormat, assets.Model.Find(script.Id)!));
+            var point = list.ContainerFromIndex(0)!.TranslatePoint(new(10, 8), list)!.Value;
+            var drop = new DragEventArgs(DragDrop.DropEvent, data, list, point, KeyModifiers.None);
+            list.RaiseEvent(drop);
+            if (drop.DragEffects != DragDropEffects.Copy)
+            {
+                throw new InvalidOperationException("Expected the script list to accept a project reference.");
+            }
+            while (list.Items[0] is not EditorListRow row || row.Title != script.Label)
+            {
+                if (session.HasError)
+                {
+                    throw new InvalidDataException(session.Error);
+                }
+                await Task.Delay(25, token);
+            }
+            floating.UpdateLayout();
+            var vector = session.Content!.GetVisualDescendants().OfType<VectorEditor>().Single();
+            var center = list.GetVisualDescendants().OfType<Button>().Single(control => control.Name == "RowAction");
+            center.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            while (vector.X != 500 || vector.Y != 120)
+            {
+                if (session.HasError)
+                {
+                    throw new InvalidDataException(session.Error);
+                }
+                await Task.Delay(25, token);
+            }
+            floating.UpdateLayout();
             using var bitmap = new RenderTargetBitmap(PixelSize.FromSize(floating.Bounds.Size, 1));
             bitmap.Render(floating);
             using var destination = File.Create(Path.Combine(output, "editor-window.png"));

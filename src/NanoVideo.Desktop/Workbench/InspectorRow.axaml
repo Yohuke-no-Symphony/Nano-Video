@@ -4,7 +4,7 @@
              x:Class="NanoVideo.Desktop.Workbench.InspectorRow" x:Name="RowRoot"
              x:DataType="w:InspectorRow">
   <UserControl.Content>
-    <Grid x:Name="Fields" ColumnDefinitions="30*,70*" RowDefinitions="Auto,Auto" ColumnSpacing="6" MinHeight="20">
+    <Grid x:Name="Fields" ColumnDefinitions="30*,70*" RowDefinitions="Auto,Auto" ColumnSpacing="{DynamicResource EditorCaptionGap}" MinHeight="20">
       <TextBlock x:Name="Caption" Classes="fieldCaption" Text="{Binding #RowRoot.Title}"
                  ToolTip.Tip="{Binding #RowRoot.Title}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
     </Grid>

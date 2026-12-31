@@ -1,0 +1,12 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:w="using:NanoVideo.Desktop.Workbench" x:Class="NanoVideo.Desktop.Workbench.EditableList"
+             x:Name="Editor" x:DataType="w:EditableList">
+  <Grid RowDefinitions="*,Auto">
+    <w:ReorderList x:Name="Rows" ItemsSource="{Binding #Editor.ItemsSource}" ItemTemplate="{Binding #Editor.ItemTemplate}"
+                   SelectedIndex="{Binding #Editor.SelectedIndex, Mode=OneWay}"/>
+    <Border Grid.Row="1" BorderBrush="{DynamicResource WorkbenchBorder}" BorderThickness="0,1,0,0">
+      <w:ListActions x:Name="Actions" AddCommand="{Binding #Editor.AddCommand}" RemoveCommand="{Binding #Editor.RemoveCommand}"
+                     CanAdd="{Binding #Editor.CanAdd}" CanRemove="{Binding #Editor.CanRemove}"/>
+    </Border>
+  </Grid>
+</UserControl>

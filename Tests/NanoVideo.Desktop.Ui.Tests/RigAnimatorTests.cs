@@ -64,7 +64,7 @@ public sealed class RigAnimatorTests : IDisposable
         Assert.True(animation.IsVector);
         animation.KeyX = ik.Target.X - 40;
         animation.KeyY = ik.Target.Y;
-        actionView.FindControl<Button>("MotionSetKey")!.Command!.Execute(null);
+        actionView.FindControl<RigActionView>("ActionPanel")!.FindControl<Button>("MotionSetKey")!.Command!.Execute(null);
         Assert.Equal(ik.Target.X - 40, animation.Frame!.Values[channel].X, 6);
         animation.PreviewTime = 1;
         animation.KeyX = ik.Target.X;
@@ -106,7 +106,7 @@ public sealed class RigAnimatorTests : IDisposable
         Assert.Equal(1, controller.FromIndex);
         Assert.Equal(1, window.FindControl<ComboBox>("MotionTo")!.SelectedIndex);
         controller.Fade = .5;
-        window.FindControl<Slider>("MotionTime")!.Value = .5;
+        window.FindControl<ScalarEditor>("MotionTime")!.Value = .5;
         Assert.Equal(.5, controller.PreviewTime);
         Assert.Contains("Reach", controller.ActiveStates);
         Assert.Equal(ik.Target.X - 15, controller.Frame!.Values[channel].X, 6);
@@ -115,10 +115,10 @@ public sealed class RigAnimatorTests : IDisposable
         controller.Muted = true;
         Assert.Equal(ik.Target, controller.Frame!.Values[channel].Vector);
         controller.Muted = false;
-        window.FindControl<Button>("AddMotionLayer")!.Command!.Execute(null);
+        window.FindControl<EditableList>("MotionLayers")!.AddCommand!.Execute(null);
         var upper = controller.Layer!.Id;
         controller.Additive = true;
-        window.FindControl<NumericUpDown>("MotionWeight")!.Value = .25m;
+        window.FindControl<ScalarEditor>("MotionWeight")!.Value = .25;
         Assert.Equal(.25, controller.Weight);
         Assert.Equal(ik.Target.X - 12.5, controller.Frame!.Values[channel].X, 6);
         controller.MoveUp();
@@ -271,7 +271,7 @@ public sealed class RigAnimatorTests : IDisposable
         Assert.False(vm.Muted);
         Assert.False(vm.Dirty);
         Assert.False(vm.CanUndo);
-        view.FindControl<NumericUpDown>("MotionWeight")!.Value = .7m;
+        view.FindControl<ScalarEditor>("MotionWeight")!.Value = .7;
         Assert.Equal(.7, vm.Weight);
         vm.Undo();
         Assert.Equal(layer.Weight, vm.Weight);

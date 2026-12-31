@@ -123,7 +123,8 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
         Action<string, string, string?>? decoderSelected = null,
         ComponentHistory<ShaderPlayback, ShaderCheckpoint>? shaderCache = null,
         Lazy<AssetReader>? scriptAssets = null, EngineModules? modules = null,
-        Action<FontIssue>? fontIssue = null, FontResolver? sharedFonts = null, ProjectScripts? scriptBuild = null)
+        Action<FontIssue>? fontIssue = null, FontResolver? sharedFonts = null, ProjectScripts? scriptBuild = null,
+        FrameRate? animatorRate = null)
     {
         var authored = file.Document;
         if (scriptAssets is null)
@@ -143,7 +144,8 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
         shaderCache ??= new(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 64);
         var pipeline = new FramePipeline(file, authored, shaderCache, modules ?? EngineModules.LoadDefaults(), sharedFonts, fontIssue)
         {
-            decoderSelected = decoderSelected
+            decoderSelected = decoderSelected,
+            animatorRate = animatorRate ?? document.FrameRate
         };
         var cache = new AudioSourceCache(Path.Combine(file.CacheProjectDirectory, "caches", "audio"));
         try
@@ -168,7 +170,7 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
                 var key = (rig.RigId, rig.PoseId, rig.AnimationId);
                 if (rig.Mapping is not { Count: 0 } || !playbacks.TryGetValue(key, out var playback))
                 {
-                    playback = new RigPlayback(document, rig, bindings.GetValueOrDefault(rig.RigId));
+                    playback = new RigPlayback(document, rig, bindings.GetValueOrDefault(rig.RigId), pipeline.animatorRate);
                     if (rig.Mapping is { Count: 0 })
                     {
                         playbacks.Add(key, playback);
@@ -216,6 +218,7 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
                 throw new InvalidDataException(compiled.Message);
             }
             pipeline.BindComponents(compiled, trusted, scriptAssets);
+            pipeline.ValidateAnimatorOutputs();
             var projectWorker = pipeline.componentWorker;
             foreach (var (graph, node) in nodes.Where(n => n.Node.Kind is "Code" or "Draw"))
             {
@@ -311,6 +314,8 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
         {
             return first;
         }
+        frame = EffectText(effect, frame, sample);
+        SKImage? CueMap(SKSizeI raster) => TextMap(frame, sample, effect, raster);
         if (effect.Role == EffectRole.VisualEffect)
         {
             return await RunVfxAsync(effect, frame, sample, local, first, token).ConfigureAwait(false);
@@ -323,7 +328,8 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
         if (effect.Material is { } instance)
         {
             return await MaterialLayer(instance, frame, first, second, token, (float)progress,
-                effect: effect, seconds: local - effect.Start, properties: sample.Properties).ConfigureAwait(false);
+                effect: effect, seconds: local - effect.Start, properties: sample.Properties,
+                cueMap: CueMap).ConfigureAwait(false);
         }
         var program = (evaluating.Value?.Programs ?? programs)[effect.GraphId];
         sample = pictureRequest.Value?.Sample ?? sample;
@@ -438,7 +444,7 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
                     }
                     foreach (var pair in result.Layers)
                     {
-                        step.Set(pair.Key, await DrawCommands(pair.Value, frame, token, effect.Id, node.Id).ConfigureAwait(false));
+                        step.Set(pair.Key, await DrawCommands(pair.Value, frame, token, effect.Id, node.Id, CueMap).ConfigureAwait(false));
                     }
                     break;
                 case "Midi":
@@ -505,6 +511,18 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
                     Layer(canvas =>
                         ParticlePass.Draw(canvas, frame, Size, node.Color, energy * gain, node.Id.GetHashCode()));
                     break;
+                case "TextCueMap":
+                    var selectedCue = (int)Math.Floor(step.Number("cue"));
+                    var maskSize = renderRequest.Value?.RasterSize(Size) ?? Size;
+                    Layer(canvas =>
+                    {
+                        using var image = TextMap(frame, sample, effect, maskSize, selectedCue);
+                        if (image is not null)
+                        {
+                            canvas.DrawImage(image, SKRect.Create(Size.Width, Size.Height));
+                        }
+                    });
+                    break;
                 case "Mask":
                     var sourceLayer = step.Input("input", empty);
                     var mask = step.Input("mask", empty);
@@ -533,7 +551,7 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
                         }
                     }
                     Layer(await MaterialLayer(applied, frame, step.Input("input", empty), null, token, (float)progress,
-                        owner: effect.Id, nodeId: node.Id)
+                        owner: effect.Id, nodeId: node.Id, cueMap: CueMap)
                         .ConfigureAwait(false));
                     break;
                 case "Shader":
@@ -562,7 +580,7 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
                     if (node.MaterialId.HasValue)
                     {
                         Layer(await MaterialLayer(parameters, frame, child, childB, token, phase, energy * gain,
-                            motion, node.Color, frequencies, owner: effect.Id, nodeId: node.Id).ConfigureAwait(false));
+                            motion, node.Color, frequencies, owner: effect.Id, nodeId: node.Id, cueMap: CueMap).ConfigureAwait(false));
                         break;
                     }
                     var pass = passes[(effect.GraphId, node.Id)];
@@ -576,16 +594,19 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
                         surfaces.WithInput(pass.UsesInputB ? childB : null, layerB =>
                         {
                             request?.BeginShader();
+                            using var map = pass.UsesTextMap ? CueMap(raster) : null;
+                            Dictionary<string, SKImage>? textures = map is null ? null : new() { ["nv_cueMap"] = map };
                             if (canvas is null)
                             {
                                 pass.Advance(raster, frame, energy * gain, history!, layer, motion: motion, tint: node.Color,
-                                    bands: frequencies, inputB: layerB, progress: phase, vectors: vectors, values: parameters.Values);
+                                    bands: frequencies, inputB: layerB, progress: phase, vectors: vectors, values: parameters.Values,
+                                    textures: textures);
                             }
                             else
                             {
                                 pass.Draw(canvas, raster, frame, energy * gain, layer, motion: motion, tint: node.Color,
                                     bands: frequencies, inputB: layerB, progress: phase, vectors: vectors, values: parameters.Values,
-                                    destination: Size, history: history);
+                                    destination: Size, history: history, textures: textures);
                             }
                             request?.EndShader(pass.Backend);
                         }, raster), raster)));
@@ -654,6 +675,7 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
         try
         {
             DisposeShaderPlayback();
+            DisposeAnimatorHistory();
             DisposeVfx();
             music?.Dispose();
             foreach (var worker in workers.Values.Append(componentWorker).OfType<ScriptWorkerClient>().Distinct())

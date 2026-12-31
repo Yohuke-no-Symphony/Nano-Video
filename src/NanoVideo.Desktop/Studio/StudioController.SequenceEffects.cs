@@ -6,6 +6,7 @@ using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Timeline;
 using NanoVideo.Desktop.Workbench;
 using NanoVideo.Graph;
+using NanoVideo.Scripting;
 using NanoVideo.Timeline;
 using static NanoVideo.Desktop.Studio.StudioUi;
 
@@ -138,6 +139,17 @@ internal sealed partial class StudioController
             SequenceNumber(UiLanguage.Resource("SequenceDuration"), duration, value => Update(current => current with { Duration = value }), panel: effects);
         }
         InspectDeclaredFields();
+        var supportsTiming = effect.Material is not null || effect.Role == EffectRole.ShaderGraph ||
+            graph?.Graph.Nodes.Any(n => n.Kind.StartsWith("TextCue", StringComparison.Ordinal) ||
+                n.Kind is "TextTiming" or "Shader" or "ApplyMaterial" or "Code" or "Draw" or "Subgraph") == true;
+        if (effect.Bindings.ContainsKey("TextTiming") || supportsTiming && Document.Sequence.Tracks.Any(ComponentObjects.IsTextTrack))
+        {
+            var tracks = Document.Sequence.Tracks.Where(ComponentObjects.IsTextTrack);
+            var sources = tracks.Select(t => (t.Id, $"{UiLanguage.Get("SequenceTrack")} · {t.Name}"))
+                .Concat(tracks.SelectMany(t => t.Clips.Where(ComponentObjects.IsTextClip)
+                    .Select(c => (c.Id, $"{UiLanguage.Get("SequenceClip")} · {t.Name} / {c.Name} ({c.Start:0.###}s)"))));
+            InspectBinding(effect, UiLanguage.Resource("TextTimingSource"), "TextTiming", sources);
+        }
 
         void InspectDeclaredFields()
         {

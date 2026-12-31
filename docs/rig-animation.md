@@ -4,11 +4,13 @@ English · [简体中文](rig-animation.zh-CN.md)
 
 A character asset holds the shared bind pose, bones, image slots, weighted triangle meshes and two-bone IK constraints. Every character clip has its own transform, source time, animation, pose and local edits. The built-in editor works with project scripts disabled.
 
+For detailed editor controls see [Rig editing](rig-editing.md) and the [Animator editor](animator-editor.md).
+
 ## Bind artwork
 
 1. Import the layers into **Assets**. For automatic alignment, export each layer from the same canvas with transparent margins. In the project panel choose **Create → 2D character**. A new rig adopts the composition dimensions. Double-click the rig or choose **Edit binding** on a clip to open the dockable **2D Rig Editor**. Reopening an asset focuses the existing draft.
-2. In **Bone**, drag a joint to position it and its tip to set length and angle. **Add child** places a new joint at the selected bone's tip. Reparenting preserves the bind transform and rejects cycles. Position is measured from the parent's origin in its local axes. Canvas coordinates start at the upper left, with positive Y down. Positive rotation is clockwise in degrees. Min and max angles limit deviations from the bind pose.
-3. Select a bone, pick an image and choose **Add layer**. The initial quad spans the character canvas. Later slots draw over earlier ones. Bring a layer forward or send it backward to change overlap. Name slots and bones so that another rig can match them. Attach alternative images for expressions and hand shapes. All alternatives share the slot's mesh and UVs.
+2. In **Bone**, drag a joint to position it and its tip to set length and angle. Use **+** to add a child at the selected bone's tip and **−** to remove a bone. Drag the handle to reorder bones. Reparenting preserves the bind transform and rejects cycles. Position is measured from the parent's origin in its local axes. Canvas coordinates start at the upper left, with positive Y down. Positive rotation is clockwise in degrees. Min and max angles limit deviations from the bind pose.
+3. Select a bone and an image, then use **+** in the layer list. The initial quad spans the character canvas. Later slots draw over earlier ones. Drag the handle to reorder layers. Use **−** to remove the selected layer. Name slots and bones so that another rig can match them. Attach alternative images for expressions and hand shapes. All alternatives share the slot's mesh and UVs.
 4. In **Mesh**, choose grid columns and rows and generate a mesh. This replaces the selected mesh and binds it to the selected bone. Move vertices to fit the outline. **Opacity** for the selected vertex ranges from zero to one and defaults to one. To feather a cut edge, set the outer vertices to zero and leave an adjacent row at one. Opacity interpolates over each face and multiplies the texture and layer alpha. Inserting inside a face splits it, while inserting on a shared edge splits both adjacent faces. Deleting a vertex removes its incident faces. Pick three vertices to toggle a face. Undo restores the previous mesh. The editor reports invalid face and vertex indices and prevents applying an invalid draft.
 5. In **Weights**, start with **Auto weights**. Blue marks low influence of the selected bone and red marks high influence. Drag to increase, Shift-drag to erase, or enter a vertex weight. Protect individual influences with **Lock bone weights**. Smoothing uses neighboring vertices. Normalization distributes the remaining weight among unlocked bones. Each vertex must have finite nonnegative weights totaling one.
 6. Select a child and choose **Add two-bone IK**. The parent joint, child joint and child tip form the chain. In **Constraints**, move the target and adjust bend direction and weight. A weight of zero leaves the forward pose intact. **Test pose** lets you drag targets or rotate bones on the canvas without changing the binding. Orange targets indicate a reach or joint-limit problem. Use **Bind pose** to reset the test.
@@ -29,9 +31,9 @@ The evaluation order is bind defaults, pose, motion or controller, instance over
 Assign a motion directly to a clip for a single set of curves. To switch between two arm motions while the body keeps breathing, create a controller.
 
 1. Right-click the character and choose **New motion**. Set **Duration**, select a channel and scrub or enter the local time. Set **Value** and **Interpolation**, then choose **Set keyframe**. Repeat for the remaining keys and click **Save**. Create three motions on the same character named Rest, Raise and Breathe. To revise a motion, right-click it and choose **Edit motion**, or double-click to preview it and choose **Edit**.
-2. Right-click Rest and choose **New controller**. In **Rig Animator**, set the duration to 4 seconds. The first layer has a state that uses Rest. Select this as the **Entry state**. Choose **Add state** and select Raise as its **Animation**. You can also start a controller from a character. If it has no available motion, the editor creates an empty one.
-3. Move the playhead to 1 second and choose **Add transition at playhead**. Set **From** and **To** to the states using Rest and Raise, respectively. Set **Blend (s)** to 0.2. Preview the arm movement from 1 to 1.2 seconds.
-4. Choose **Add layer**, assign Breathe to its entry state and enable **Loop animation** on that state. Enable **Additive** on this layer and set **Weight** to 0.25. Use **Mute** to compare the results and **Move up** or **Move down** to change the mixing order.
+2. Right-click Rest and choose **New controller**. In **Rig Animator**, set the duration to 4 seconds. The first layer has a state that uses Rest. Select this as the **Entry state**. Use **+** in the state list and select Raise as its **Animation**. You can also start a controller from a character. If it has no available motion, the editor creates an empty one.
+3. Move the playhead to 1 second and use **+** in the transition list. Set **From** and **To** to the states using Rest and Raise, respectively. Set **Blend (s)** to 0.2. Preview the arm movement from 1 to 1.2 seconds.
+4. Use **+** in the controller layer list, assign Breathe to its entry state and enable **Loop animation** on that state. Enable **Additive** on this layer and set **Weight** to 0.25. Use **Mute** to compare results and drag the handle to change mixing order. Use **−** to remove a layer.
 5. Scrub or play the preview and check the active state of each layer. Click **Save**, select a character clip on the timeline and choose **Apply to selected clip**. The clip Inspector also lists motions and controllers under **Animation**. The editor has its own undo history. If external changes conflict with your draft, the editor keeps the draft. Use **Discard changes** to reload when you no longer need it.
 
 Each layer selects its own state. Layers mix from top to bottom in list order. A regular layer moves the current values toward the motion's values by its weight. An additive layer applies a weighted difference from the bind defaults. For example, a 4-pixel downward offset in Breathe at weight 0.25 moves the previous result down one more pixel. **Image index** switches at the halfway point of a blend. Muted and zero-weight layers contribute no movement but still require their referenced motions.
@@ -39,8 +41,45 @@ Each layer selects its own state. Layers mix from top to bottom in list order. A
 ## Understand time and transitions
 
 - **Clip time** determines source time in seconds as `SourceIn + (timeline time − clip start) × Speed`. Trimming the left edge or splitting advances the source in point. Stretching changes playback speed and rescales local curves. **Loop animation** on the clip wraps at the duration of its motion or controller. Otherwise playback holds the end value.
-- **Transitions** run on the controller clock `t`. A transition takes effect if **From** matches the current state or is **Any state**. The controller skips unmatched transitions. Each layer requires strictly increasing start times and nonoverlapping blends that finish within the controller duration. A zero-length blend switches immediately. Longer transitions ease between the two motions. You can seek directly to any time.
+- **Timed transitions** run on the controller clock `t`. A transition takes effect if **From** matches the current state or is **Any state**. The controller skips unmatched transitions. Each layer requires strictly increasing start times and nonoverlapping blends that finish within the controller duration. A zero-length blend switches immediately. Longer transitions ease between the two motions. You can seek directly to any time.
 - **State time** normally starts on entry, so the motion samples at `Offset + (t − entry time) × Speed`. **Sync to source time** uses `Offset + t × Speed`. For a state entered at 1 second with a motion in point of 0.1 seconds and speed 1.5, the sample at 1.5 seconds is 0.85 seconds into the motion, or 2.35 seconds with sync enabled. The state's **Loop animation** setting then determines whether the sample wraps at the motion's duration or holds the end value.
+
+## Drive a controller from a clip
+
+1. Create a Float, Int, Bool or Trigger parameter in the [Animator editor](animator-editor.md). Give it a unique name. Clips and transitions refer to its GUID so renaming it leaves bindings intact.
+2. Select a character clip and open **Controller parameters**. Choose a constant, curve, timeline blackboard variable or scalar component output. Use **+** to add a key at the current controller time and **−** to remove the selected key. Set the time, value and interpolation for Float keys. Discrete parameters hold the previous value. A curve uses its fallback before the first key. Inactive components use the fallback too.
+3. Supply whole numbers for Int, and 0 or 1 for Bool and Trigger. A rising input edge queues one Trigger. It stays pending until a matching transition consumes it or a component resets it. Holding the input high does not repeat the event. Use **Reset to controller default** to remove an override. Missing sources can be reassigned in place. Switching to another controller clears the previous controller's bindings on that clip.
+
+For word-driven motion, expose a number from a component reading `frame.Text` or `inputs.GetTextTiming(key)`, then select its output in the Inspector. Components can also issue commands during `Evaluate(FrameContext frame, ComponentInputs inputs)`. This example assumes three parameters named `Energy`, `Section` and `Accent`.
+
+```csharp
+inputs.Animator.SetFloat("Energy", frame.SourceProgress);
+inputs.Animator.SetInteger("Section", frame.Chapter.Index);
+if (frame.ClipSeconds is >= 0.1 and < 0.2)
+{
+    inputs.Animator.SetTrigger("Accent");
+}
+else
+{
+    inputs.Animator.ResetTrigger("Accent");
+}
+```
+
+Each call accepts a GUID or a name. `SetBool` writes a boolean. Use `inputs.Animator.For(inputs.Objects["actor"])` to target another bound clip. The default target is the component's own clip. Commands run in component order after clip bindings. Numeric and boolean writes persist until replaced. Repeated `SetTrigger` calls issue repeated events. Keep stateful simulation in `Initialize` and `Advance`, and write controller parameters in `Evaluate`.
+
+## Conditional layers and nested graphs
+
+Timed layers preserve the original absolute transition schedule. Conditional layers test the edges in list order. An edge requires every condition to match and the normalized exit time to be reached. For example, 0.5 allows the transition after half a cycle. Outer **Any State** edges have priority, then local edges run from the deepest active state outward. Enable self transitions to restart an active state. Choose a duration in seconds or a fraction of the source cycle, a target offset in seconds and a linear or smooth fade. Interruption can inspect the source, destination or both in the chosen order. Ordered interruption restricts the candidates to higher-priority edges. An interruption blends from the pose visible at that instant.
+
+A group enters through its default child unless the incoming edge names a descendant. An outgoing edge can target a specific active descendant with `SourceStateId`. A conditional group waits for its child **Exit** before taking an unconditional group edge. On exit, matching parent edges can run at the same tick. If no edge qualifies, the final pose holds until one does. Timed parent edges use their controller timestamps. A root exit holds the pose until the next cycle.
+
+A clip's playback session replays parameter samples from checkpoints on the authored timeline clock. Preview, seeks, range exports and output frame rate changes use that clock. Each loop starts fresh. A restarted selection resets conditional history at the range start. Different clips and nested instances have independent histories. A new project revision invalidates earlier checkpoints. The editor can inspect `RigFrame.Parameters` and each layer's path, normalized time, transition weight and motion weights.
+
+## Blend trees and masks
+
+A state may use one motion, a nested state machine or a blend tree. Simple 1D interpolates between neighboring thresholds. Simple Directional 2D uses the two surrounding directions and an optional center. Freeform Directional 2D supports multiple speeds in the same direction. Freeform Cartesian 2D uses distances in the parameter plane. Direct reads one weight per child with optional normalization. Children can contain more trees. Phase sync uses a common cycle derived from weighted durations and child speeds. With sync disabled, each child advances at its own speed. Offsets use seconds.
+
+The strongest motion selects each image, rotations follow the short arc, and unanimated channels retain their earlier values. Use a shared mask to weight bones, slots, IK constraints and individual channels from 0 to 1. Descendants inherit the nearest marked bone. A channel setting takes priority over the group weight. The applied influence is the product of the layer weight, resolved mask weight and the contribution of motions that animate that channel.
 
 ## Data and rendering
 
@@ -49,18 +88,19 @@ Each layer selects its own state. Layers mix from top to bottom in list order. A
 | `.nvrig` | A `RigAsset` with canvas dimensions, bones, slots and constraints. A vertex has a bind-space position, normalized texture coordinates, opacity and bone weights. Three indices form a face. |
 | `.nvpose` | A `RigPose` with its source rig ID and a channel-to-value map. |
 | `.nvanim` | A `RigAnimation` with its source rig ID, duration in seconds and typed animation curves. Multiple states or clips can reuse the same motion. |
-| `.nvcontroller` | A `RigAnimator` with its source rig ID, duration and ordered animation layers. Each layer has an entry state, a list of states and timed transitions. Each state references one `.nvanim` from the same source rig. |
+| `.nvcontroller` | A `RigAnimator` with source rig ID, duration, parameters, ordered layers, nested graphs, node positions, transitions, blend trees and references to motions and masks. Older layers default to Timed. |
+| `.nvasset` | `NanoVideo.RigMask` stores the rig ID, default weight, object weights and per-channel overrides. Multiple layers and controllers can share the same mask. |
 
 New motions and controllers share the [DataAssetDocument](../src/NanoVideo.Core/Assets/DataAssetDocument.cs) structure. Their `TypeId` values are `NanoVideo.RigAnimation` and `NanoVideo.RigAnimator`, respectively. The `Data` field holds the contents listed above and `Icon` is optional. Legacy `.nvanim` files containing the motion object directly remain readable. Saving an edited motion writes the new structure. Scripts can use the [asset database](asset-database.md) to read both formats by type.
 
 Use `RigChannels` to form keys from local IDs. Bone position and rotation are relative offsets. Target coordinates are absolute in the rig canvas. `RigInstance.AnimationId` can reference a motion or a controller. Retargeting a controller to another character maps the channels used across every layer and state.
 
-Enable **Include dependencies** when transferring character clips in an [asset package](asset-packages.md). Editable versions retain the original character and its base and alternative images. Render snapshots keep the motions required by all states and collect textures from the character actually bound to the clip. Repair missing motions even if the affected state occurs after the current frame.
+Enable **Include dependencies** when transferring character clips in an [asset package](asset-packages.md). Editable versions retain the original character and its base and alternative images. Render snapshots keep the masks and motions required by all states and collect textures from the character actually bound to the clip. Repair missing motions even if the affected state occurs after the current frame.
 
 The rendering path samples each instance from source time, runs forward transforms and ordered IK constraints, and blends the transformed positions of each vertex. Skia draws textured triangles on raster and GPU surfaces. Mesh indices above 65535 use expanded vertices. The composed layer then follows the ordinary mask, material, effects and transform path.
 
 ## Verification
 
-`RigAnimatorAssetTests`, `RigAnimatorTests` and `RigAnimatorPipelineTests` cover legacy and current motion formats, controller editing, package remapping, out-of-order seeking and export. `RigPipelineTests`, `RigEditorTests` and `RigSurfaceTests` cover rig binding, UI interactions and raster output. On a Mac, set `NANOVIDEO_TEST_METAL=1` to include the Metal comparison. Build the desktop UI test project with `-p:NanoVideoNativeCheck=true` and run the probe with an empty output directory and `--native-rig` to capture the editor and Inspector.
+`RigConditionalMotionTests`, `RigParameterPipelineTests` and `RigParameterEditorTests` cover nested transitions, masks, parameter bindings, replay and output rates. `RigAnimatorAssetTests`, `RigAnimatorTests` and `RigAnimatorPipelineTests` cover legacy and current motion formats, controller editing, package remapping, out-of-order seeking and export. `RigPipelineTests`, `RigEditorTests` and `RigSurfaceTests` cover rig binding, UI interactions and raster output. On a Mac, set `NANOVIDEO_TEST_METAL=1` to include the Metal comparison. Build the desktop UI test project with `-p:NanoVideoNativeCheck=true` and run the probe with an empty output directory and `--native-rig` to capture the editor and Inspector.
 
 In one Release run of `TwoBoneMeshAgreesWithRasterOnMetal` on macOS arm64, Apple M5 Max and .NET 10.0.15, two translucent layers shared a 16 × 9 grid with an inserted vertex. A moving two-bone target drove 12 frames after warm-up, including full 1920 × 1080 readback. CPU raster averaged 10.877 ms and 25,380 managed bytes per frame. Metal averaged 1.381 ms and 25,376 managed bytes per frame. The last frames had a mean absolute difference of 0.001887 per premultiplied RGBA8 channel. Allocation counts cover the rendering thread only and exclude GPU memory. Whole-project playback and encoding have separate costs.

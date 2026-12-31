@@ -49,7 +49,8 @@ public sealed record ShaderProperty(string Name, string Type, string Title, stri
         List<ShaderProperty> result = [];
         var resources = new ShaderResources();
         resources.Add(pass.Uniforms);
-        foreach (var (name, type) in pass.Uniforms.Where(pair => !reserved.Contains(pair.Key)))
+        foreach (var (name, type) in pass.Uniforms.Where(pair => !reserved.Contains(pair.Key) &&
+            Core.Frames.TextTimingShader.FieldType(pair.Key) is null))
         {
             if (resources.Source(name, type) is not null)
             {

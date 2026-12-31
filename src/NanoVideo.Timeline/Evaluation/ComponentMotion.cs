@@ -1,3 +1,4 @@
+using NanoVideo.Core.Frames;
 using NanoVideo.Core.Projects;
 
 namespace NanoVideo.Timeline;
@@ -50,29 +51,18 @@ public static class ComponentMotion
         {
             return null;
         }
-        var time = (local + clip.LocalOffset) * clip.Speed;
+        var snapshot = TextTimingSnapshot.At(clip, local);
+        if (snapshot is null)
+        {
+            return null;
+        }
         return offset =>
         {
-            var first = 0;
-            var last = text.Timing.Length;
-            while (first < last)
-            {
-                var mid = first + (last - first) / 2;
-                if (text.Timing[mid].End <= offset)
-                {
-                    first = mid + 1;
-                }
-                else
-                {
-                    last = mid;
-                }
-            }
-            if (first >= text.Timing.Length || text.Timing[first].Start > offset)
+            if (snapshot.FindByOffset(offset) is not { } cue)
             {
                 return GlyphTransform.Identity;
             }
-            var cue = text.Timing[first];
-            var progress = Math.Clamp((time - cue.StartSeconds) / (cue.EndSeconds - cue.StartSeconds), 0, 1);
+            var progress = cue.Progress;
             var curves = text.CueMotions.Length > 0 ? text.CueMotions[cue.Motion] : [];
             return new(AnimationCurve.SampleVector(curves, nameof(GlyphTransform.Offset), progress, default),
                 AnimationCurve.Sample(curves, nameof(GlyphTransform.Rotation), progress, 0),

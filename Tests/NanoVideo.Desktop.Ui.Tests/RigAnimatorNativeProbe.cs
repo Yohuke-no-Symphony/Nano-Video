@@ -5,6 +5,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using Avalonia.Styling;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Rigs;
@@ -114,20 +115,20 @@ internal static class RigAnimatorNativeProbe
                         throw new InvalidOperationException(vm.Status);
                     }
                     await Task.Delay(300, stop.Token);
-                    var slider = view.FindControl<Slider>("MotionTime")!;
+                    var timeEditor = view.FindControl<ScalarEditor>("MotionTime")!;
                     var initial = vm.Binding;
                     var watch = Stopwatch.StartNew();
                     for (var i = 0; i < 1000; i++)
                     {
-                        slider.Value = i * .01;
+                        timeEditor.Value = i * .01;
                     }
                     watch.Stop();
                     if (vm.Binding != initial || Math.Abs(vm.PreviewTime - 9.99) > .0001)
                     {
                         throw new InvalidOperationException("Scrubbing lost the cached playback.");
                     }
-                    Console.WriteLine($"{resource.Source.Length} characters, 1000 slider updates in {watch.Elapsed.TotalMilliseconds:F2} ms.");
-                    slider.Value = 3.25;
+                    Console.WriteLine($"{resource.Source.Length} characters, 1000 time edits in {watch.Elapsed.TotalMilliseconds:F2} ms.");
+                    timeEditor.Value = 3.25;
                     var details = view.FindControl<ScrollViewer>("Details")!;
                     details.ScrollToHome();
                     foreach (var locale in new[] { "en-US", "ja-JP", "zh-CN" })
@@ -138,11 +139,28 @@ internal static class RigAnimatorNativeProbe
                         {
                             throw new InvalidOperationException("Missing entry state.");
                         }
+                        if (view.FindControl<ComboBox>("LayerMode")!.SelectedIndex != vm.LayerMode)
+                        {
+                            throw new InvalidOperationException("Missing active layer mode.");
+                        }
                         Capture(view, "controller-" + locale);
                     }
+                    vm.SelectEdge(0);
+                    window.RequestedThemeVariant = ThemeVariant.Light;
+                    await Task.Delay(180, stop.Token);
+                    Capture(view, "controller-light");
+                    window.RequestedThemeVariant = ThemeVariant.Dark;
                     details.ScrollToEnd();
                     await Task.Delay(160, stop.Token);
                     Capture(view, "transitions");
+                    vm.SelectNode(0);
+                    vm.AddParameter();
+                    vm.CreateBlend();
+                    await Task.Delay(120, stop.Token);
+                    details.ScrollToEnd();
+                    await Task.Delay(120, stop.Token);
+                    Capture(view, "blend");
+                    vm.Discard();
                     window.Workbench.FloatEditor(key);
                     await Task.Delay(220, stop.Token);
                     if (TopLevel.GetTopLevel(view) is Window floating && floating != window)

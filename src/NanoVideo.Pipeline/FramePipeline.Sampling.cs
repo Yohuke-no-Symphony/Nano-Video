@@ -71,7 +71,7 @@ internal sealed partial class FramePipeline
         pictureRequest.Value = (sample, [.. previous?.Effects ?? [], effect.Id]);
         try
         {
-            return await ComposeTracks(frame, selected, token).ConfigureAwait(false);
+            return await ComposeTracks(frame with { Text = null }, selected, token).ConfigureAwait(false);
         }
         finally
         {

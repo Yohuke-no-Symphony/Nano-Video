@@ -201,7 +201,9 @@ public static partial class TimelineEdit
         {
             var suspended = items.SelectMany(item => item.Clip.SuspendedOverrides ?? [])
                 .Select(item => item.ParentVariableId).OfType<Guid>();
-            sequence = PasteVariables(sequence, clipboard, objects, suspended);
+            var parameters = items.SelectMany(item => RigInputs(item.Clip))
+                .Where(p => p.Source == RigParameterSource.Blackboard).Select(p => p.SourceId);
+            sequence = PasteVariables(sequence, clipboard, objects, suspended.Concat(parameters));
         }
         var delta = start - items.Min(item => item.Clip.Start);
         var links = items.SelectMany(item => new[] { item.Clip.StyleLink, item.Clip.AnimationLink, item.Clip.EffectsLink })
@@ -236,10 +238,10 @@ public static partial class TimelineEdit
             Mask = item.Clip.Mask is { } mask ? mask with { Points = [.. mask.Points] } : null,
             Generator = item.Clip.Generator is null ? null : Clone(item.Clip.Generator),
             SuspendedGenerators = item.Clip.SuspendedGenerators?.Select(Clone).ToArray(),
-            Rig = item.Clip.Rig?.Remap(id => id),
+            Rig = item.Clip.Rig?.Remap(id => objects.GetValueOrDefault(id, id)),
             SuspendedRigs = item.Clip.SuspendedRigs?.Select(r => r with
             {
-                Instance = r.Instance.Remap(id => id), Curves = Curves(r.Curves),
+                Instance = r.Instance.Remap(id => objects.GetValueOrDefault(id, id)), Curves = Curves(r.Curves),
                 Drivers = PropertyDriver.Remap(r.Drivers, objects), Bakes = PropertyBake.Copy(r.Bakes)
             }).ToArray(),
             Drivers = PropertyDriver.Remap(item.Clip.Drivers, objects),

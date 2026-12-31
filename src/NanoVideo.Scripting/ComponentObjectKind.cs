@@ -13,5 +13,7 @@ public enum ComponentObjectKind
     Midi,
     Material,
     TextStyle,
-    Font
+    Font,
+    TextClip,
+    TextTrack
 }

@@ -139,6 +139,9 @@ internal sealed partial class ShaderGraphCompiler
             case "ShaderPosition":
                 return stage.Kind == "ShaderVertex" ? "nv_pos" : "(nv_uv * float2(2, -2) + float2(-1, 1))";
             case "ShaderTime": return Declare(port.Id, "float");
+            case "ShaderTextTiming" or "ShaderTextCue" or "ShaderTextCueProgress" or "ShaderTextCueEvent" or
+                "ShaderTextCueRange" or "ShaderTextCueMap":
+                return TextExpression(node, port.Id);
             case "ShaderResolution": return Declare("resolution", "float2");
             case "ShaderTexture": return Declare("inputLayer", "Texture2D<float4>");
             case "ShaderTextureB": return Declare("inputLayerB", "Texture2D<float4>");

@@ -41,7 +41,7 @@
       <Setter Property="IsVisible" Value="False" />
     </Style>
     <Style Selector="ListBoxItem:selected /template/ ContentPresenter, ListBoxItem:selected:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="#263E3B" />
+      <Setter Property="Background" Value="{DynamicResource WorkbenchListSelection}" />
     </Style>
     <Style Selector="ListBoxItem.drop /template/ ContentPresenter">
       <Setter Property="Background" Value="#28514C" />

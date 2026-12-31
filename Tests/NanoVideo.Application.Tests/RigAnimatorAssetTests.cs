@@ -107,6 +107,43 @@ public sealed class RigAnimatorAssetTests : IDisposable
     }
 
     [Fact]
+    public void LegacyLayersOpenAsTimedAndKeepTheirMotionReferencesAfterSaving()
+    {
+        var source = Create().Document.Resources.Single(RigResources.IsAnimator);
+        var data = JsonNode.Parse(source.Source)!["Data"]!.AsObject();
+        data.Remove("Parameters");
+        foreach (var layer in data["Layers"]!.AsArray())
+        {
+            layer!.AsObject().Remove("Mode");
+        }
+        var raw = data.ToJsonString();
+        var controller = RigResources.Read<RigAnimator>(source with { Source = raw });
+        Assert.Empty(controller.Parameters);
+        Assert.All(controller.Layers, layer => Assert.Equal(RigLayerMode.Timed, layer.Mode));
+        var written = RigResources.Write(controller, raw);
+        Assert.Equal(RigAnimator.TYPE_ID, DataAssetDocument.Parse(written)!.TypeId);
+        Assert.Equal([rig, action, legacy], RigResources.Dependencies(source with { Source = written }));
+    }
+
+    [Fact]
+    public void EditingTheControllerRetainsUnknownEnvelopeAndNestedFields()
+    {
+        var file = Create();
+        var source = file.Document.Resources.Single(r => r.Id == controller);
+        var envelope = JsonNode.Parse(source.Source)!;
+        envelope["Data"]!["Producer"] = "Other";
+        envelope["Data"]!["Layers"]![0]!["States"]![1]!["Future"] = true;
+        var original = envelope.ToJsonString();
+        var value = RigResources.Read<RigAnimator>(source with { Source = original });
+        var edited = value with { Duration = 5 };
+        var written = JsonNode.Parse(RigResources.Write(edited, original))!;
+        Assert.Equal(action.ToString(), written["FutureField"]!.GetValue<string>());
+        Assert.Equal("Other", written["Data"]!["Producer"]!.GetValue<string>());
+        Assert.True(written["Data"]!["Layers"]![0]!["States"]![1]!["Future"]!.GetValue<bool>());
+        Assert.Equal(5, written["Data"]!["Duration"]!.GetValue<int>());
+    }
+
+    [Fact]
     public void CopyRemapsAssetReferencesButKeepsStateKeysIconAndUnknownFields()
     {
         var file = Create();
@@ -165,6 +202,83 @@ public sealed class RigAnimatorAssetTests : IDisposable
         Assert.False(required.Accepts(source.Document, controller));
         Assert.Throws<InvalidDataException>(() => package.Review(source)
             .WithReplacements(new Dictionary<Guid, Guid> { [action] = controller }));
+    }
+
+    [Fact]
+    public async Task MaskAndNestedMotionsRetainLocalKeysWhenTransferredOrRestored()
+    {
+        var bone = new RigBone(Guid.NewGuid(), "Arm", new(2, 2), 8);
+        var skeleton = new RigAsset(rig, 32, 32) { Bones = [bone] };
+        var animation = new RigAnimation(action, rig, 2, [new(RigChannels.Rotation(bone.Id), [new(0, 15)])]);
+        var mask = new RigMask(Guid.NewGuid(), rig) { Bones = new() { [bone.Id] = .75 } };
+        var weight = new RigParameter(Guid.NewGuid(), "Weight", RigParameterKind.Float, 1);
+        var state = new RigState(Guid.NewGuid(), "Mix", Guid.Empty)
+        {
+            BlendTree = new(RigBlendMode.Direct, [new(action) { ParameterId = weight.Id }])
+        };
+        var sub = new RigState(Guid.NewGuid(), "Group", Guid.Empty) { SubMachine = new(state.Id, [state], []) };
+        var animator = new RigAnimator(controller, rig, 2,
+            [new(Guid.NewGuid(), "Base", sub.Id, [sub], []) { MaskId = mask.Id }]) { Parameters = [weight] };
+        var clip = new Clip(Guid.NewGuid(), "Actor", ClipKind.Rig, 0, 1)
+        {
+            Rig = new(rig)
+            {
+                AnimationId = controller,
+                Parameters = [new(weight.Id, RigParameterSource.Blackboard) { SourceId = Guid.NewGuid() }]
+            }
+        };
+        var variable = new TimelineVariable(clip.Rig.Parameters[0].SourceId, "Mix", BlackboardKind.Number, new() { Value = 1 });
+        var document = ProjectDocument.CreateDefault("Layers") with
+        {
+            Sequence = new()
+            {
+                Tracks = [new(Guid.NewGuid(), "Body", TrackKind.Standard) { Clips = [clip] }],
+                Blackboard = new() { Variables = [variable] }
+            },
+            Resources =
+            [
+                new(rig, "Assets/arm.nvrig", JsonSerializer.Serialize(skeleton)),
+                new(action, "Assets/play.nvanim", RigResources.Write(animation)),
+                new(mask.Id, "Assets/arm.nvasset", RigResources.Write(mask)),
+                new(controller, "Assets/layers.nvcontroller", RigResources.Write(animator))
+            ]
+        };
+        var file = ProjectStore.Open(ProjectCreationService.Create(root.FullName, document).Path);
+        var database = AssetDatabase.Open(file);
+        Assert.Equal(mask.Id, Assert.Single(database.FindAssets<RigMask>()));
+        Assert.Equal(mask.Id, Assert.Single(database.FindAssets("t:RigMask")));
+        Assert.Equal(.75, database.LoadAsset<RigMask>(mask.Id)!.Bones[bone.Id]);
+        Assert.Contains(controller, database.GetReferences(mask.Id));
+        Assert.Contains(action, database.GetDependencies(controller, false));
+        var variant = await CompositionVariants.CreateAsync(file, file.Document.TimelineId, "Local");
+        var instance = variant.Sequence.Tracks.Single().Clips.Single().Rig!;
+        var local = Assert.Single(variant.Sequence.Blackboard.Variables);
+        Assert.NotEqual(variable.Id, local.Id);
+        Assert.Equal(local.Id, Assert.Single(instance.Parameters).SourceId);
+        Assert.Equal(weight.Id, instance.Parameters[0].ParameterId);
+        Assert.Empty(AssetCatalog.BindingIssues(variant));
+        var missing = variant with { Sequence = variant.Sequence with { Blackboard = new() } };
+        Assert.Contains(local.Id.ToString(), Assert.Single(AssetCatalog.BindingIssues(missing)));
+        var versions = new ProjectVersions(file);
+        using var frozen = await versions.FreezeAsync();
+        Assert.Contains(frozen.File.Document.Resources, r => r.Id == mask.Id);
+        Assert.Contains(frozen.File.Document.Resources, r => r.Id == action);
+        var path = Path.Combine(root.FullName, "tree.nvpackage");
+        var manifest = AssetPackage.Export(file, [controller], path);
+        Assert.Contains(manifest.Files, item => item.Id == mask.Id);
+        var target = ProjectCreationService.Create(root.FullName, ProjectDocument.CreateDefault("Copy"));
+        var review = AssetPackage.Open(path).Review(target);
+        using var plan = review.Prepare(review.Items.ToDictionary(item => item.Id, _ => AssetImportAction.Copy));
+        var ids = plan.ImportedAssets;
+        var copy = ProjectStore.Open(plan.Commit().Path).Document;
+        var copiedLayer = RigResources.Get<RigAnimator>(copy, ids[controller]).Layers.Single();
+        Assert.Equal(ids[mask.Id], copiedLayer.MaskId);
+        var copiedMask = RigResources.Get<RigMask>(copy, ids[mask.Id]);
+        Assert.Equal(ids[rig], copiedMask.RigId);
+        Assert.Equal(.75, copiedMask.Bones[bone.Id]);
+        var child = copiedLayer.States.Single().SubMachine!.States.Single().BlendTree!.Children.Single();
+        Assert.Equal(ids[action], child.AnimationId);
+        Assert.Equal(weight.Id, child.ParameterId);
     }
 
     public void Dispose() => root.Delete(true);

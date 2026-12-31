@@ -107,7 +107,13 @@ internal sealed class TimelineAudioView
         }
     }
 
-    public void Refresh() => refresh();
+    public event Action? Refreshed;
+
+    public void Refresh()
+    {
+        refresh();
+        Refreshed?.Invoke();
+    }
 
     public void BeginFrame()
     {
@@ -132,14 +138,16 @@ internal sealed class TimelineAudioView
     }
 
     public void Draw(DrawingContext context, Clip clip, Guid id, TimelineRow row, TimelineRange range, double width)
+        => Draw(context, clip, id, range, width, row.Height - 25, editor.AudioMode(row.Track.Id));
+
+    public void Draw(DrawingContext context, Clip clip, Guid id, TimelineRange range, double width,
+        double height, TimelineAudioMode mode)
     {
         if (!sources.TryGetValue(id, out var input) || width <= 0 || range.Span <= 0)
         {
             return;
         }
         var session = input.Session;
-        var height = row.Height - 25;
-        var mode = editor.AudioMode(row.Track.Id);
         var split = mode == TimelineAudioMode.Split;
         var waveHeight = split ? Math.Max(7, height * .28) : height;
         if (session.SampleCount == 0)

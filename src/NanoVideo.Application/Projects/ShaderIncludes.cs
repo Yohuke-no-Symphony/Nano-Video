@@ -5,6 +5,16 @@ namespace NanoVideo.Application.Projects;
 
 public static class ShaderIncludes
 {
+    private const string TEXT_TIMING = "NanoVideo/TextTiming.hlsli";
+    private static readonly Lazy<string> textTiming = new(() =>
+    {
+        using var stream = typeof(ShaderIncludes).Assembly.GetManifestResourceStream(TEXT_TIMING)!;
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    });
+
+    private static bool BuiltIn(Match match) =>
+        match.Groups[1].Value == TEXT_TIMING && match.Value.Contains('<');
     private static readonly Regex include = new("""(?m)^[ \t]*#[ \t]*include[ \t]+["<]([^">\r\n]+)[">][ \t]*""");
 
     private static string Resolve(string path, string relative)
@@ -25,7 +35,7 @@ public static class ShaderIncludes
     }
 
     public static IEnumerable<string> Paths(string path, string source) =>
-        include.Matches(source).Select(m => Resolve(path, m.Groups[1].Value));
+        include.Matches(source).Where(m => !BuiltIn(m)).Select(m => Resolve(path, m.Groups[1].Value));
 
     public static ProjectDocument Relocate(ProjectDocument previous, ProjectDocument current,
         IReadOnlyDictionary<Guid, Guid>? copies = null)
@@ -49,7 +59,7 @@ public static class ShaderIncludes
             return include.Replace(source, match =>
             {
                 var group = match.Groups[1];
-                if (!includes.TryGetValue(Resolve(oldPath, group.Value), out var id) ||
+                if (BuiltIn(match) || !includes.TryGetValue(Resolve(oldPath, group.Value), out var id) ||
                     !paths.TryGetValue(id, out var target) || Resolve(newPath, group.Value) == target)
                 {
                     return match.Value;
@@ -96,10 +106,14 @@ public static class ShaderIncludes
             }
             var result = include.Replace(text, match =>
             {
+                var line = text.AsSpan(0, match.Index).Count('\n') + 2;
+                if (BuiltIn(match))
+                {
+                    return $"#line 1 \"{TEXT_TIMING}\"\n{textTiming.Value}\n#line {line} \"{file}\"";
+                }
                 var name = Resolve(file, match.Groups[1].Value);
                 var item = resources.FirstOrDefault(r => !r.Missing && r.Extension == ".hlsli" && r.Path == name)
                     ?? throw new InvalidDataException($"#include: {name}");
-                var line = text.AsSpan(0, match.Index).Count('\n') + 2;
                 return $"#line 1 \"{name}\"\n{Visit(name, item.Source)}\n#line {line} \"{file}\"";
             });
             stack.Remove(file);

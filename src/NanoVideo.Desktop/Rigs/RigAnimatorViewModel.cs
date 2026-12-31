@@ -19,6 +19,8 @@ internal sealed partial class RigAnimatorViewModel : ObservableObject, IDisposab
     private ProjectDocument document;
     private RigMotionDraft baseline;
     private RigPlayback? playback;
+    private RigPlaybackSession? preview;
+    private RigMotionDraft? gesture;
     private RigInstance instance;
     private bool refreshing;
     private bool saving;
@@ -89,9 +91,7 @@ internal sealed partial class RigAnimatorViewModel : ObservableObject, IDisposab
         {
             if (!refreshing && double.IsFinite(value) && SetProperty(ref previewTime, Math.Clamp(value, 0, Duration)))
             {
-                OnPropertyChanged(nameof(PreviewTimeInput));
                 Sample();
-                OnPropertyChanged(nameof(ActiveStates));
                 NotifyKey();
             }
         }
@@ -103,10 +103,37 @@ internal sealed partial class RigAnimatorViewModel : ObservableObject, IDisposab
         {
             return;
         }
-        undo.Push(Draft);
-        redo.Clear();
+        if (gesture is null)
+        {
+            undo.Push(Draft);
+            redo.Clear();
+        }
         Draft = next;
         Update();
+    }
+
+    public void BeginGesture() => gesture ??= Draft;
+
+    public void EndGesture(bool commit)
+    {
+        if (gesture is not { } before)
+        {
+            return;
+        }
+        gesture = null;
+        if (Draft != before)
+        {
+            if (commit)
+            {
+                undo.Push(before);
+                redo.Clear();
+            }
+            else
+            {
+                Draft = before;
+            }
+            Update();
+        }
     }
 
     [RelayCommand]
@@ -168,10 +195,28 @@ internal sealed partial class RigAnimatorViewModel : ObservableObject, IDisposab
                 return;
             }
             saving = true;
-            save(current with { Source = Draft.Write(current.Source) });
+            var controller = current with { Source = Draft.Write(current.Source) };
+            var changes = MaskChanges(project()).Append(controller).ToArray();
+            if (SaveTogether is { } batch)
+            {
+                batch(changes);
+            }
+            else
+            {
+                foreach (var change in changes)
+                {
+                    save(change);
+                }
+            }
             document = project();
             source = document.Resources.Single(r => r.Id == Draft.Id);
             baseline = Draft;
+            foreach (var change in changes.Where(RigResources.IsMask))
+            {
+                var saved = document.Resources.Single(r => r.Id == change.Id);
+                maskSources[change.Id] = (maskSources[change.Id].Initial, saved.Source);
+            }
+            RefreshDependencies();
             Update();
         }
         catch (Exception ex) when (ex is InvalidOperationException or InvalidDataException or IOException or UnauthorizedAccessException)
@@ -240,6 +285,7 @@ internal sealed partial class RigAnimatorViewModel : ObservableObject, IDisposab
 
     private void RefreshDependencies()
     {
+        LoadMasks();
         available = IsController ? RigMotionDraft.Available(document, Draft.RigId).ToArray() : [];
         RigName = document.Resources.FirstOrDefault(r => r.Id == Draft.RigId)?.Name ?? Draft.RigId.ToString();
     }
@@ -279,12 +325,18 @@ internal sealed partial class RigAnimatorViewModel : ObservableObject, IDisposab
         {
             previewTime = Math.Clamp(previewTime, 0, Duration);
             RefreshLayers();
+            preview?.Dispose();
+            preview = null;
             playback = null;
             Frame = null;
             Status = "";
             RefreshChannels();
             foreach (var layer in Draft.Controller?.Layers ?? [])
             {
+                if (layer.Mode != RigLayerMode.Timed)
+                {
+                    continue;
+                }
                 var end = 0d;
                 var previous = -1d;
                 foreach (var transition in layer.Transitions)
@@ -298,7 +350,9 @@ internal sealed partial class RigAnimatorViewModel : ObservableObject, IDisposab
                 }
             }
             var resource = source with { Source = Draft.Write(source.Source) };
-            var candidate = document with { Resources = document.Resources.Select(r => r.Id == source.Id ? resource : r).ToArray() };
+            var changes = MaskChanges(document).Append(resource).ToDictionary(r => r.Id);
+            var candidate = document with { Resources = document.Resources.Select(r => changes.GetValueOrDefault(r.Id, r)).ToArray() };
+            instance = PreviewInstance();
             var built = new RigPlayback(candidate, instance);
             foreach (var id in built.Binding.Asset.Images())
             {
@@ -308,6 +362,8 @@ internal sealed partial class RigAnimatorViewModel : ObservableObject, IDisposab
                 }
             }
             playback = built;
+            RefreshMask();
+            preview = playback.CreateSession(instance);
             Sample();
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException or InvalidOperationException or UnauthorizedAccessException)
@@ -330,9 +386,11 @@ internal sealed partial class RigAnimatorViewModel : ObservableObject, IDisposab
 
     private void Sample()
     {
-        if (playback is not null)
+        if (preview is not null)
         {
-            Frame = playback.Evaluate(instance, previewTime);
+            Frame = preview.Evaluate(previewTime);
+            OnPropertyChanged(nameof(Monitor));
+            OnPropertyChanged(nameof(ActiveStates));
             Redraw?.Invoke();
         }
     }
@@ -349,6 +407,7 @@ internal sealed partial class RigAnimatorViewModel : ObservableObject, IDisposab
     public void Dispose()
     {
         UiLanguage.Changed -= RefreshLanguage;
+        preview?.Dispose();
         IsDisposed = true;
         ClearTextures();
     }

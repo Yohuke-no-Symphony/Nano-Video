@@ -73,7 +73,8 @@ public static partial class ShaderGraphs
             "ShaderCompute" or "ShaderComputeBuffer" => ResourceName(node),
             _ => throw Error(node, "GraphInvalidInterface")
         };
-        if (!Identifier(name) || reserved.Contains(name) || name.StartsWith("previous_", StringComparison.Ordinal) ||
+        if (!Identifier(name) || reserved.Contains(name) || Core.Frames.TextTimingShader.FieldType(name) is not null ||
+            name.StartsWith("previous_", StringComparison.Ordinal) ||
             node.Kind == "GraphInput" && name.StartsWith("nv_", StringComparison.Ordinal) && name != $"nv_p_{node.Id:N}")
         {
             throw Error(node, "ShaderGraphProperty", name);

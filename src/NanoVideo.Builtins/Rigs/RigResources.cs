@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using NanoVideo.Core.Assets;
 
@@ -9,16 +10,38 @@ public static class RigResources
     private static readonly JsonSerializerOptions options = new() { Converters = { new JsonStringEnumConverter() } };
 
     public static bool Recognizes(string extension) => extension is ".nvrig" or ".nvpose" or ".nvanim" or ".nvcontroller";
-    public static bool Recognizes(ProjectResource resource) => Recognizes(resource.Extension);
+    public static bool Recognizes(ProjectResource resource) => Recognizes(resource.Extension) || IsMask(resource);
     public static bool IsAnimation(ProjectResource resource) => resource.Extension == ".nvanim";
     public static bool IsAnimator(ProjectResource resource) => resource.Extension == ".nvcontroller";
     public static bool IsMotion(ProjectResource resource) => IsAnimation(resource) || IsAnimator(resource);
 
+    public static bool IsMask(ProjectResource resource) => resource.Extension == ".nvasset" &&
+        DataAssetDocument.Parse(resource.Source)?.TypeId == RigMask.TYPE_ID;
+
+    public static string Write(RigMask mask, string? original = null) =>
+        WriteAsset(mask, RigMask.TYPE_ID, original);
+
     public static string Write(RigAnimation animation, string? original = null) =>
-        JsonSerializer.Serialize(DataAssetDocument.From(animation, RigAnimation.TYPE_ID, DataAssetDocument.Parse(original)?.Icon));
+        WriteAsset(animation, RigAnimation.TYPE_ID, original);
 
     public static string Write(RigAnimator animator, string? original = null) =>
-        JsonSerializer.Serialize(DataAssetDocument.From(animator, RigAnimator.TYPE_ID, DataAssetDocument.Parse(original)?.Icon));
+        WriteAsset(animator, RigAnimator.TYPE_ID, original);
+
+    private static string WriteAsset<T>(T data, string type, string? original) where T : class
+    {
+        if (DataAssetDocument.Parse(original) is not { } previous)
+        {
+            return JsonSerializer.Serialize(DataAssetDocument.From(data, type));
+        }
+        if (previous.TypeId != type)
+        {
+            throw RigBinding.Invalid(previous.TypeId);
+        }
+        // Preserve envelope extensions and icon metadata without interpreting future fields as asset references.
+        var document = JsonNode.Parse(original!)!.AsObject();
+        document[nameof(DataAssetDocument.Data)] = JsonObject.Create(DataAssetJson.Serialize(data));
+        return document.ToJsonString();
+    }
 
     public static T Read<T>(ProjectResource resource) where T : class
     {
@@ -26,11 +49,12 @@ public static class RigResources
         {
             if (!resource.Missing && !string.IsNullOrWhiteSpace(resource.Source))
             {
-                var content = IsMotion(resource)
+                var content = IsMask(resource) ? DataAssetDocument.Parse(resource.Source)!.Read<T>() : IsMotion(resource)
                     ? RigMotionData.Read(resource.Source, IsAnimator(resource) ? RigAnimator.TYPE_ID : RigAnimation.TYPE_ID).Read<T>()
                     : JsonSerializer.Deserialize<T>(resource.Source, options);
                 if (content switch
                 {
+                    RigMask mask => IsMask(resource) && mask.Id == resource.Id && RigValidation.Mask(mask),
                     RigAsset rig => resource.Extension == ".nvrig" && rig.Id == resource.Id &&
                         rig is { Bones: { Length: > 0 }, Slots: not null, Constraints: not null } &&
                         rig.Bones.All(b => b is not null) && rig.Constraints.All(c => c is not null) &&
@@ -38,7 +62,7 @@ public static class RigResources
                             s.Mesh.Vertices.All(v => v is { Weights: not null })),
                     RigAnimation animation => resource.Extension == ".nvanim" && animation.Id == resource.Id &&
                         animation.RigId != Guid.Empty && ValidAnimation(animation),
-                    RigAnimator animator => IsAnimator(resource) && animator.Id == resource.Id && ValidAnimator(animator),
+                    RigAnimator animator => IsAnimator(resource) && animator.Id == resource.Id && RigValidation.Controller(animator),
                     RigPose pose => resource.Extension == ".nvpose" && pose.Id == resource.Id && pose.RigId != Guid.Empty && pose.Values is not null,
                     _ => false
                 })
@@ -52,55 +76,6 @@ public static class RigResources
         {
             throw new InvalidDataException($"{resource.Path} · {exception.Message}", exception);
         }
-    }
-
-    private static bool ValidAnimator(RigAnimator animator)
-    {
-        if (animator.Id == Guid.Empty || animator.RigId == Guid.Empty || !double.IsFinite(animator.Duration) ||
-            animator.Duration <= 0 || animator.Layers is not { Length: > 0 })
-        {
-            return false;
-        }
-        HashSet<Guid> layers = [Guid.Empty];
-        foreach (var layer in animator.Layers)
-        {
-            if (layer is null || !layers.Add(layer.Id) || string.IsNullOrWhiteSpace(layer.Name) ||
-                layer.Weight is not (>= 0 and <= 1) || layer.States is not { Length: > 0 } || layer.Transitions is null)
-            {
-                return false;
-            }
-            HashSet<Guid> states = [];
-            foreach (var state in layer.States)
-            {
-                if (state is null || state.Id == Guid.Empty || !states.Add(state.Id) || string.IsNullOrWhiteSpace(state.Name) ||
-                    state.AnimationId == Guid.Empty || !double.IsFinite(state.Speed) || state.Speed <= 0 ||
-                    !double.IsFinite(state.Offset) || state.Offset < 0 ||
-                    !double.IsFinite(state.Offset + state.Speed * animator.Duration))
-                {
-                    return false;
-                }
-            }
-            if (!states.Contains(layer.InitialState))
-            {
-                return false;
-            }
-            var end = 0d;
-            var previous = -1d;
-            foreach (var transition in layer.Transitions)
-            {
-                if (transition is null || !states.Contains(transition.To) ||
-                    transition.From != Guid.Empty && !states.Contains(transition.From) ||
-                    !double.IsFinite(transition.At) || !double.IsFinite(transition.Fade) ||
-                    transition.At <= previous || transition.At < end || transition.Fade < 0 ||
-                    transition.At + transition.Fade > animator.Duration)
-                {
-                    return false;
-                }
-                previous = transition.At;
-                end = transition.At + transition.Fade;
-            }
-        }
-        return true;
     }
 
     // Asset previews scrub the source without constructing a timeline playback.
@@ -134,8 +109,17 @@ public static class RigResources
     public static T Get<T>(ProjectDocument project, Guid id) where T : class =>
         Read<T>(project.Resources.FirstOrDefault(item => item.Id == id) ?? throw RigBinding.Invalid(id));
 
-    public static IEnumerable<Guid> Dependencies(ProjectResource resource) => resource.Extension switch
+    public static IEnumerable<Guid> Dependencies(ProjectResource resource)
     {
+        var ids = ReferencedAssets(resource);
+        return (IsMotion(resource) || IsMask(resource)) &&
+            Guid.TryParse(DataAssetDocument.Parse(resource.Source)?.Icon, out var icon) && icon != Guid.Empty
+            ? ids.Append(icon).Distinct() : ids;
+    }
+
+    private static IEnumerable<Guid> ReferencedAssets(ProjectResource resource) => resource.Extension switch
+    {
+        ".nvasset" when IsMask(resource) => [Read<RigMask>(resource).RigId],
         ".nvrig" => Read<RigAsset>(resource).Images(),
         ".nvpose" => [Read<RigPose>(resource).RigId],
         ".nvanim" => [Read<RigAnimation>(resource).RigId],
@@ -143,6 +127,36 @@ public static class RigResources
         _ => []
     };
 
-    private static IEnumerable<Guid> AnimatorDependencies(RigAnimator animator) => animator.Layers
-        .SelectMany(layer => layer.States).Select(state => state.AnimationId).Prepend(animator.RigId).Distinct();
+    private static IEnumerable<Guid> AnimatorDependencies(RigAnimator animator) => Motions(animator)
+        .Concat(animator.Layers.Select(l => l.MaskId).OfType<Guid>()).Prepend(animator.RigId).Distinct();
+
+    public static IEnumerable<Guid> Motions(RigAnimator animator) => animator.Layers
+        .SelectMany(layer => layer.States.SelectMany(Motions)).Distinct();
+
+    public static IEnumerable<string> MaskChannels(RigMask mask) => mask.Bones.Keys.Select(RigChannels.Rotation)
+        .Concat(mask.Bones.Keys.Select(RigChannels.Position)).Concat(mask.Slots.Keys.Select(RigChannels.Opacity))
+        .Concat(mask.Slots.Keys.Select(RigChannels.Image)).Concat(mask.Constraints.Keys.Select(RigChannels.Weight))
+        .Concat(mask.Constraints.Keys.Select(RigChannels.Target))
+        .Concat(mask.Channels.Keys).Distinct();
+
+    public static IEnumerable<RigState> States(IEnumerable<RigState> states)
+    {
+        foreach (var state in states)
+        {
+            yield return state;
+            if (state.SubMachine is { } machine)
+            {
+                foreach (var inner in States(machine.States))
+                {
+                    yield return inner;
+                }
+            }
+        }
+    }
+
+    public static IEnumerable<Guid> Motions(RigState state) => state.BlendTree is { } tree
+        ? Motions(tree) : state.SubMachine is { } sub ? sub.States.SelectMany(Motions) : [state.AnimationId];
+
+    public static IEnumerable<Guid> Motions(RigBlendTree tree) => tree.Children.SelectMany(child =>
+        child.BlendTree is { } nested ? Motions(nested) : [child.AnimationId]);
 }

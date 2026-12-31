@@ -7,6 +7,7 @@ public sealed record RigInstance(Guid RigId)
     public bool Loop { get; init; }
     public Dictionary<string, PropertyValue> Overrides { get; init; } = [];
     public Dictionary<Guid, Guid> Mapping { get; init; } = [];
+    public RigParameterBinding[] Parameters { get; init; } = [];
 
     public IEnumerable<Guid> References()
     {
@@ -26,7 +27,11 @@ public sealed record RigInstance(Guid RigId)
         RigId = map(RigId),
         PoseId = PoseId is { } pose ? map(pose) : null,
         AnimationId = AnimationId is { } animation ? map(animation) : null,
-        Overrides = new(Overrides), Mapping = new(Mapping)
+        Overrides = new(Overrides), Mapping = new(Mapping),
+        Parameters = Parameters.Select(p => p with
+        {
+            Keys = [.. p.Keys], SourceId = p.SourceId == Guid.Empty ? Guid.Empty : map(p.SourceId)
+        }).ToArray()
     };
 
     public RigInstance With(string property, PropertyValue value) =>

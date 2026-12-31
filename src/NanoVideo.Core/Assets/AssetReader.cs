@@ -233,11 +233,11 @@ public sealed class AssetReader
             return ReadJson<T>(id);
         }
         if (typeof(T) == typeof(DataAssetDocument) || IsDataAsset(typeof(T)) ||
-            typeof(T) == typeof(RigAnimation) || typeof(T) == typeof(RigAnimator))
+            typeof(T) == typeof(RigAnimation) || typeof(T) == typeof(RigAnimator) || typeof(T) == typeof(RigMask))
         {
             var text = ReadAllText(id);
             DataAssetDocument? document;
-            if (item.DataType is RigAnimation.TYPE_ID or RigAnimator.TYPE_ID)
+            if (item.DataType is RigAnimation.TYPE_ID or RigAnimator.TYPE_ID or RigMask.TYPE_ID)
             {
                 document = RigMotionData.Read(text, item.DataType);
                 if (!document.Data.TryGetProperty(nameof(RigAnimation.Id), out var key) ||
@@ -276,16 +276,17 @@ public sealed class AssetReader
         {
             return item.DataType is not null;
         }
-        if (target == typeof(RigAnimation) || target == typeof(RigAnimator))
+        if (target == typeof(RigAnimation) || target == typeof(RigAnimator) || target == typeof(RigMask))
         {
-            var type = target == typeof(RigAnimation) ? RigAnimation.TYPE_ID : RigAnimator.TYPE_ID;
+            var type = target == typeof(RigAnimation) ? RigAnimation.TYPE_ID :
+                target == typeof(RigMask) ? RigMask.TYPE_ID : RigAnimator.TYPE_ID;
             return item.Type == AssetType.DataAsset && item.DataType == type;
         }
         if (IsDataAsset(target))
         {
             var id = target == typeof(EventScoreAsset) ? EventScoreAsset.TYPE_ID :
                 target.GetCustomAttributes(typeof(IDataAssetType), false).OfType<IDataAssetType>().FirstOrDefault()?.Id ?? target.FullName;
-            return item.DataType is not (null or RigAnimation.TYPE_ID or RigAnimator.TYPE_ID) && item.DataType == id;
+            return item.DataType is not (null or RigAnimation.TYPE_ID or RigAnimator.TYPE_ID or RigMask.TYPE_ID) && item.DataType == id;
         }
         return Supports(item.Type, target);
     }
@@ -309,7 +310,7 @@ public sealed class AssetReader
                 target == typeof(ProjectAsset) || target == typeof(AssetMediaInfo),
             AssetType.Material => target == typeof(MaterialAsset) || target == typeof(ProjectResource),
             AssetType.DataAsset => target == typeof(ProjectResource) || target == typeof(DataAssetDocument) ||
-                target == typeof(RigAnimation) || target == typeof(RigAnimator) || IsDataAsset(target),
+                target == typeof(RigAnimation) || target == typeof(RigAnimator) || target == typeof(RigMask) || IsDataAsset(target),
             AssetType.TextStyle => target == typeof(TextStyleAsset) || target == typeof(ProjectResource),
             _ => target == typeof(ProjectResource)
         };

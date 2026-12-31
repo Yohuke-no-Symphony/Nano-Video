@@ -189,6 +189,11 @@ public static partial class AssetDatabase
 
     internal static Guid? EmbeddedId(string extension, string source)
     {
+        if (extension == ".nvasset" && DataAssetDocument.Parse(source) is { TypeId: RigMask.TYPE_ID } mask &&
+            mask.Data.TryGetProperty("Id", out var maskId) && maskId.ValueKind == JsonValueKind.String && maskId.TryGetGuid(out var embedded))
+        {
+            return embedded;
+        }
         if (extension is ".nvmat" or ".nvstyle" || RigResources.Recognizes(extension))
         {
             try

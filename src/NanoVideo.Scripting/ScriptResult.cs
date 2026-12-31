@@ -24,6 +24,8 @@ public sealed record ScriptResult(double? Value, DrawCommand[] Commands, ScriptD
     public Dictionary<string, Vector3> Vectors3 { get; init; } = [];
     public Dictionary<string, DrawCommand[]> Layers { get; init; } = [];
     public Dictionary<string, PropertyValue> ComponentOutputs { get; init; } = [];
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public RigParameterWrite[]? AnimatorWrites { get; init; }
     [System.Text.Json.Serialization.JsonInclude]
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     internal SimulationSnapshot? Simulation { get; init; }

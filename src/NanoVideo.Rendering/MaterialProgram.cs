@@ -25,6 +25,7 @@ public sealed class MaterialProgram : IDisposable
     public bool UsesHistory { get; }
     public bool UsesInput { get; }
     public bool UsesInputB { get; }
+    public bool UsesTextMap { get; }
     public bool CanScalePreview => passes.Count == 1 && passes[0].Pass.Scale == 1 && !passes[0].Shader.HighPrecision;
     public ShaderBackend? Backend => passes.Count > 0 ? passes[0].Shader.Backend : null;
     internal int LastPassCount { get; private set; }
@@ -63,6 +64,7 @@ public sealed class MaterialProgram : IDisposable
                 }
                 UsesInput |= shader.UsesInput && lastImage == -1 && !pass.Inputs.ContainsKey("inputLayer");
                 UsesInputB |= shader.UsesInputB && !pass.Inputs.ContainsKey("inputLayerB");
+                UsesTextMap |= shader.UsesTextMap;
                 if (shader.ProducesImage)
                 {
                     lastImage = i;

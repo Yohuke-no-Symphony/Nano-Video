@@ -32,7 +32,7 @@ internal sealed partial class FramePipeline
         }
         requestedPings.Value = AssetPingRequested is null ? null : [];
         var render = await EvaluateAsync(frame, token, transparent, preview, request,
-            compositions.Count == 0 ? null : PublishInstances).ConfigureAwait(false);
+            compositions.Count == 0 && rigs.Count == 0 ? null : PublishInstances).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         PublishPings();
         return render;
@@ -59,7 +59,7 @@ internal sealed partial class FramePipeline
         using var recorder = new SKPictureRecorder();
         var canvas = recorder.BeginRecording(SKRect.Create(Size.Width, Size.Height));
         var render = await EvaluateAsync(frame, token, transparent, preview, request,
-            compositions.Count == 0 ? null : PublishInstances, canvas).ConfigureAwait(false);
+            compositions.Count == 0 && rigs.Count == 0 ? null : PublishInstances, canvas).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
         seek?.ThrowIfCancellationRequested();
         render(canvas);
@@ -110,6 +110,7 @@ internal sealed partial class FramePipeline
         }
         frame = file.Document.Range.Map(frame, SourceDuration);
         evaluating.Value = snapshot;
+        evaluatedRigs.Value = capture is not null && rigs.Count > 0 ? [] : null;
         renderRequest.Value = request;
         var current = snapshot?.Engine ?? engine;
         var inputs = snapshot is null ? propertySet : snapshot.Properties;
@@ -126,7 +127,7 @@ internal sealed partial class FramePipeline
         {
             token.ThrowIfCancellationRequested();
             var drivers = transparent ? properties?.CaptureDriverResults() : null;
-            capture(new(snapshot, frame.SourceSeconds, drivers, children?.AsReadOnly()));
+            capture(new(snapshot, frame.SourceSeconds, drivers, children?.AsReadOnly(), evaluatedRigs.Value?.AsReadOnly()));
         }
         return canvas =>
         {
@@ -286,11 +287,16 @@ internal sealed partial class FramePipeline
         else if (layer.Rig is { } instance)
         {
             var rig = rigs[layer.Id];
-            var pose = rig.Evaluate(instance, clip.SourceSeconds);
+            var pose = await EvaluateRigAsync(rig, clip, instance, token).ConfigureAwait(false);
+            if (evaluatedRigs.Value is { } results)
+            {
+                results[layer.Id] = pose;
+            }
             draw = canvas => modules.Rigs.Draw(canvas, bounds, rig.Binding, pose, images);
         }
         else if (layer.Text is { } text)
         {
+            frame = frame with { Text = TextTimingSnapshot.At(layer, clip.LocalSeconds) };
             var timing = ComponentMotion.Timing(layer, clip.LocalSeconds);
             var motion = ComponentMotion.Text(layer, clip.LocalSeconds, sample.Properties);
             draw = canvas => TextPass.Draw(canvas, bounds, text, frameSize: new(Size.Width, Size.Height), motion: motion, fonts: fonts, timing: timing);

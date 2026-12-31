@@ -276,13 +276,18 @@ internal sealed partial class StudioController
         var choices = new List<(Guid? Id, string Name)> { (null, UiLanguage.Get("ComponentObjectNone")) };
         foreach (var track in Document.Sequence.Tracks)
         {
-            if (port.ObjectKind is ComponentObjectKind.Any or ComponentObjectKind.Track)
+            if (port.ObjectKind is ComponentObjectKind.Any or ComponentObjectKind.Track ||
+                port.ObjectKind == ComponentObjectKind.TextTrack && ComponentObjects.IsTextTrack(track))
             {
                 choices.Add((track.Id, track.Name));
             }
             if (port.ObjectKind is ComponentObjectKind.Any or ComponentObjectKind.Clip)
             {
                 choices.AddRange(track.Clips.Select(c => ((Guid?)c.Id, $"{track.Name} / {c.Name}")));
+            }
+            else if (port.ObjectKind == ComponentObjectKind.TextClip)
+            {
+                choices.AddRange(track.Clips.Where(ComponentObjects.IsTextClip).Select(c => ((Guid?)c.Id, $"{track.Name} / {c.Name}")));
             }
         }
         choices.AddRange(Document.Assets.Where(a => ComponentObjects.Accepts(port.ObjectKind, a)).Select(a => ((Guid?)a.Id, a.Name)));

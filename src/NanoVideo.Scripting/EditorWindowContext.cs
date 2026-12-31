@@ -63,8 +63,15 @@ public sealed class EditorWindowContext
 
     public double Number(string key, double value)
     {
-        var current = Changed(key) ? Event.Number : value;
+        var current = Event.Target == key && Event.Kind is "change" or "preview" ? Event.Number : value;
         Add(new("NumericUpDown", key, Number: current));
+        return current;
+    }
+
+    public double Scalar(string key, double value)
+    {
+        var current = Event.Target == key && Event.Kind is "change" or "preview" ? Event.Number : value;
+        Add(new("ScalarEditor", key, Number: current));
         return current;
     }
 
@@ -82,7 +89,14 @@ public sealed class EditorWindowContext
         return current;
     }
 
-    public int List(string key, IEnumerable<string> items, int selected = -1) => Items("ListBox", key, items, selected);
+    public int List(string key, IEnumerable<string> items, int selected = -1, string[]? dropExtensions = null) =>
+        Items("ListBox", key, items, selected, dropExtensions);
+    public int ReorderList(string key, IEnumerable<string> items, int selected = -1, string[]? dropExtensions = null) =>
+        Items("ReorderList", key, items, selected, dropExtensions);
+    public int ListRows(string key, IEnumerable<EditorListRow> rows, int selected = -1, string[]? dropExtensions = null) =>
+        Rows("ListBox", key, rows, selected, dropExtensions);
+    public int ReorderRows(string key, IEnumerable<EditorListRow> rows, int selected = -1, string[]? dropExtensions = null) =>
+        Rows("ReorderList", key, rows, selected, dropExtensions);
     public int Tree(string key, IEnumerable<string> paths, int selected = -1) => Items("TreeView", key, paths, selected);
     public void Row(string key, Action content) => Group("Row", key, content);
     public void ToolBar(string key, Action content) => Group("ToolBar", key, content);
@@ -111,10 +125,39 @@ public sealed class EditorWindowContext
 
     private bool Changed(string key) => Event.Kind == "change" && Event.Target == key;
 
-    private int Items(string kind, string key, IEnumerable<string> items, int selected)
+    private int Items(string kind, string key, IEnumerable<string> items, int selected, string[]? dropExtensions = null)
+        => ListWidget(new(kind, key, Items: [.. items]), selected, dropExtensions);
+
+    private int Rows(string kind, string key, IEnumerable<EditorListRow> rows, int selected, string[]? dropExtensions)
     {
-        var current = Changed(key) ? (int)Event.Number : selected;
-        Add(new(kind, key, Number: current, Items: [.. items]));
+        var snapshot = rows.ToArray();
+        var rowKeys = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var row in snapshot)
+        {
+            ArgumentNullException.ThrowIfNull(row);
+            ArgumentException.ThrowIfNullOrWhiteSpace(row.Key);
+            if (!rowKeys.Add(row.Key))
+            {
+                throw new ArgumentException($"{key}/{row.Key}", nameof(rows));
+            }
+        }
+        return ListWidget(new(kind, key) { Rows = snapshot }, selected, dropExtensions);
+    }
+
+    private int ListWidget(EditorWidget widget, int selected, string[]? dropExtensions)
+    {
+        var current = selected;
+        if (Changed(widget.Key))
+        {
+            current = widget.Rows is { } rows && Event.RowKey is { } key
+                ? Array.FindIndex(rows, row => row.Key == key) : (int)Event.Number;
+        }
+        Add(widget with
+        {
+            Number = current,
+            DropExtensions = dropExtensions?.Where(extension => !string.IsNullOrWhiteSpace(extension))
+                .Select(extension => "." + extension.Trim().TrimStart('.')).Distinct(StringComparer.OrdinalIgnoreCase).ToArray()
+        });
         return current;
     }
 

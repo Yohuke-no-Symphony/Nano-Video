@@ -22,6 +22,23 @@ Trace the command or selection through the controller, view model and actual hos
 
 Match the host's compact sizing and existing `tool`, `flat` and `primary` classes. Check hover, selection, focus and disabled states. Give icon-only controls a localized tooltip and automation name. Keep user names literal. Test narrow layouts in all three languages.
 
+### Editor control standards
+
+Use these conventions for rigs, actions, controllers, timing panels and project extensions. Choose an existing [workbench control](../src/NanoVideo.Desktop/Workbench/) first. Implement missing interactions once in the host, cover them with focused tests, then expose the supported tags in the [editor window API](editor-windows.md).
+
+| Context | Standard |
+| --- | --- |
+| View and toolbar | Set `Classes="editorPanel"` at the view root. Use `Button.tool` with a 16 DIP `WorkbenchIcon`, a localized tooltip and an accessible name. `EditorToolSize` is 28 DIP. Use clear labels for long operations and group destructive actions in menus. |
+| Fields and sections | Use `InspectorRow` for a label and its editor with a 6 DIP `EditorCaptionGap`. Fold secondary controls in an `InspectorSection`. Use a 4 DIP `EditorGap`, minimum 26 DIP `EditorRowHeight` and 12 DIP labels. Stack fields or panes when space runs out. |
+| Scalars and vectors | Use `ScalarEditor` and `VectorEditor`. Set bounds, step and integer mode where applicable. Keep original precision through focus, drag and save. Commit text on Enter or blur. Capture a snapshot on `DragStarted`, preview without adding history entries, then commit once or restore on `DragFinished`. |
+| List rows | Match the project asset tree. Use a transparent base, `WorkbenchListHover` and `WorkbenchListSelection`. Align icons, titles and secondary values in separate columns. Ellipsize long titles and offer a tooltip. Use an accent border for keyboard focus. Reserve expander space on leaves for consistent indentation. |
+| Manually ordered items | Prefer `EditableList` for a row grip, insertion indicator and a shared plus/minus footer. Combine `ReorderList` with `ListActions` for custom trees, multiple selection or separate toolbars. Do not add Move Up and Move Down buttons. When time or another field determines order, edit that field and omit the grip. |
+| Canvas and feedback | Use dynamic AXAML resources and `WorkbenchPalette` for custom drawing. Use semantic background, surface, border, selection, accent and text colors. Align the grip and hit area. Leave checkboxes and expanders available for their own actions. |
+
+Draw the selected row with a 5 DIP corner radius and a 1 DIP themed stroke behind its content. Selection must leave fields in place. Use a compiled `ItemTemplate` for icons, toggles, numeric fields or buttons. Only the grip initiates a reorder. Built-in lists validate project references with `EditorListDrop.Attach`. Preview eligible targets and commit once by stable ID on release. Index -1 denotes empty space. Handle replacement, append and reorder separately. Project scripts filter assets with [`dropExtensions`](editor-windows.md).
+
+Handle `Reordered(from, to)` once on release. The two indices identify the original row and its final position after the move. Resolve stable IDs in the view model before editing filtered, hierarchical, locked or multi-selected items. Preserve selection and relative order. Dropping outside, a no-op, Escape and lost capture leave history unchanged. Alt/Option + Up or Down moves a focused row. Test both ends, group boundaries, undo, theme changes and narrow layouts.
+
 ### A vector field in a compiled desktop view
 
 The following fragment follows the pattern in [RigTarget](../src/NanoVideo.Desktop/Rigs/RigTarget.axaml). The view model owns the immutable point and the edit transaction.
@@ -87,6 +104,7 @@ dotnet "$probe" "$(mktemp -d)" --headless-stack
 dotnet "$probe" "$(mktemp -d)" --headless-imports
 dotnet "$probe" "$(mktemp -d)" --native-imports
 dotnet "$probe" "$(mktemp -d)" --native-output
+dotnet "$probe" "$(mktemp -d)" --native-text-timing
 ```
 
 Use the same build mode, runtime, probe mode, fixture and display scale for comparisons. Record elapsed time, peak resident memory and screenshots for each revision. Compare repeated runs before drawing performance conclusions. The default native path samples the three locales. The stack modes exercise the component inspector. Check cross-monitor moves, physical keyboard shortcuts, input methods and other operating systems separately.

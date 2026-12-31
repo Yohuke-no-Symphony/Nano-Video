@@ -114,10 +114,10 @@ public sealed class RigBinding
         => Evaluate(instance, sourceTime, pose, animation, null);
 
     internal RigFrame Evaluate(RigInstance instance, double sourceTime, RigPose? pose, RigAnimation? animation,
-        RigLayerMixer? mixer)
+        RigLayerEvaluator? mixer)
     {
         if (instance.RigId != Asset.Id || instance.Overrides is null || instance.Mapping is null ||
-            instance.PoseId != pose?.Id || instance.AnimationId != (animation?.Id ?? mixer?.Animator.Id) || !double.IsFinite(sourceTime))
+            instance.PoseId != pose?.Id || instance.AnimationId != (animation?.Id ?? mixer?.Mixer.Animator.Id) || !double.IsFinite(sourceTime))
         {
             throw Invalid(instance.RigId);
         }
@@ -166,7 +166,7 @@ public sealed class RigBinding
                 Set(curve.Property, curve.EvaluateValue(time), animation.RigId);
             }
         }
-        mixer?.Apply(instance, sourceTime, values, defaults);
+        var layers = mixer?.Apply(instance, sourceTime, values, defaults);
         foreach (var (key, value) in instance.Overrides)
         {
             Set(key, value, Asset.Id);
@@ -216,7 +216,11 @@ public sealed class RigBinding
                 solved[key] = current + weight * Math.IEEERemainder(angle - current, 360);
             }
         }
-        return new(joints, values, [.. unreachable]);
+        return new(joints, values, [.. unreachable])
+        {
+            Layers = layers ?? [],
+            Parameters = mixer is null ? new Dictionary<Guid, double>() : new Dictionary<Guid, double>(mixer.State.Parameters)
+        };
     }
 
     private Dictionary<Guid, RigJoint> Forward(Dictionary<string, PropertyValue> values)

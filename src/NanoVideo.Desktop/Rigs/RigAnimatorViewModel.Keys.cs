@@ -9,18 +9,23 @@ internal sealed partial class RigAnimatorViewModel
     private string[] channels = [];
     private int channelIndex;
     private AnimationCurve? listed;
+    private Keyframe? previousKey;
     private double[] times = [];
 
-    public string[] ChannelNames { get; private set; } = [];
-    public string[] KeyNames { get; private set; } = [];
+    public RigActionChannel[] ChannelNames { get; private set; } = [];
+    public string[] KeyNames => listed?.Keys.Select(k => $"{k.Time:0.###} s   ·   {k.NumericValue}").ToArray() ?? [];
     public string[] InterpolationNames => Enum.GetNames<InterpolationKind>().Select(t => UiLanguage.Get("Interpolation" + t)).ToArray();
     public string? Channel => channels.ElementAtOrDefault(channelIndex);
     private AnimationCurve? Curve => Draft.Animation?.Curves.FirstOrDefault(c => c.Property == Channel);
     public bool IsVector => RigChannels.IsVector(Channel!);
     public bool HasKey => KeyIndex >= 0;
-    public double KeyX { get; set; }
-    public double KeyY { get; set; }
-    public int InterpolationIndex { get; set; }
+    public bool CanInSlope => previousKey?.Interpolation == InterpolationKind.Cubic;
+    public bool CanInSlopeY => IsVector && previousKey?.InterpolationY == InterpolationKind.Cubic;
+    public bool CanOutSlope => InterpolationIndex == (int)InterpolationKind.Cubic;
+    public bool CanOutSlopeY => IsVector && InterpolationYIndex == (int)InterpolationKind.Cubic;
+    public double KeyX { get; set => Stage(ref field, value); }
+    public double KeyY { get; set => Stage(ref field, value); }
+    public int InterpolationIndex { get; set => Stage(ref field, value); }
 
     public void SelectChannel(string property) => ChannelIndex = Array.IndexOf(channels, property);
 
@@ -32,6 +37,11 @@ internal sealed partial class RigAnimatorViewModel
             if (!refreshing && (uint)value < channels.Length && value != channelIndex)
             {
                 channelIndex = value;
+                if (!preservingSelection)
+                {
+                    selection.Clear();
+                }
+                Sample();
                 NotifyKey();
             }
         }
@@ -75,9 +85,16 @@ internal sealed partial class RigAnimatorViewModel
             .ToDictionary(p => p.Id, p => p.Name);
         var keyed = animation.Curves.Select(c => c.Property).ToHashSet();
         channels = RigChannels.Defaults(rig).Keys.Union(keyed).ToArray();
-        ChannelNames = channels.Select(c => (keyed.Contains(c) ? "◆  " : "") +
-            $"{names.GetValueOrDefault(RigChannels.Id(c), "?")} · {UiLanguage.Get("Rig." + c[37..])}").ToArray();
+        ChannelNames = channels.Select(c => new RigActionChannel(
+            $"{names.GetValueOrDefault(RigChannels.Id(c), "?")} · {UiLanguage.Get("Rig." + c[37..])}",
+            c.AsSpan(37) switch
+            {
+                "Rotation" or "Position" => "Rig",
+                "Target" or "Weight" => "RigPose",
+                _ => "Image"
+            }, keyed.Contains(c))).ToArray();
         channelIndex = Math.Max(0, Array.IndexOf(channels, previous));
+        UpdateRows(animation);
     }
 
     private void NotifyKey()
@@ -90,24 +107,40 @@ internal sealed partial class RigAnimatorViewModel
         refreshing = true;
         try
         {
+            stagedFields.Clear();
             var curve = Curve;
             if (!ReferenceEquals(listed, curve))
             {
                 listed = curve;
                 times = curve?.Keys.Select(k => k.Time).ToArray() ?? [];
-                KeyNames = curve?.Keys.Select(k => $"{k.Time:0.###} s   ·   {k.NumericValue}").ToArray() ?? [];
                 OnPropertyChanged(nameof(KeyNames));
             }
             var sample = curve?.EvaluateValue(previewTime) ?? Frame?.Values.GetValueOrDefault(channel) ?? default;
             KeyX = sample.X;
             KeyY = sample.Y;
-            var index = Array.BinarySearch(times, previewTime);
-            var key = curve?.Keys.ElementAtOrDefault(index >= 0 ? index : ~index - 1);
+            var index = KeyIndex;
+            var preceding = index >= 0 ? index - 1 : ~Array.BinarySearch(times, previewTime) - 1;
+            previousKey = curve?.Keys.ElementAtOrDefault(preceding);
+            var key = index >= 0 ? curve?.Keys[index] : previousKey;
             InterpolationIndex = (int)(key?.Interpolation ?? InterpolationKind.Linear);
+            InterpolationYIndex = (int)(key?.InterpolationY ?? InterpolationKind.Linear);
+            InSlope = key?.InTangent ?? 0;
+            OutSlope = key?.OutTangent ?? 0;
+            InSlopeY = key?.InTangentY ?? 0;
+            OutSlopeY = key?.OutTangentY ?? 0;
+            OnPropertyChanged(nameof(InterpolationYIndex));
+            OnPropertyChanged(nameof(InSlope));
+            OnPropertyChanged(nameof(OutSlope));
+            OnPropertyChanged(nameof(InSlopeY));
+            OnPropertyChanged(nameof(OutSlopeY));
+            OnPropertyChanged(nameof(CanInSlope));
+            OnPropertyChanged(nameof(CanInSlopeY));
+            OnPropertyChanged(nameof(CanOutSlope));
+            OnPropertyChanged(nameof(CanOutSlopeY));
+            OnPropertyChanged(nameof(ChannelLabel));
             OnPropertyChanged(nameof(ChannelIndex));
             OnPropertyChanged(nameof(IsVector));
             OnPropertyChanged(nameof(KeyX));
-            OnPropertyChanged(nameof(KeyXInput));
             OnPropertyChanged(nameof(KeyY));
             OnPropertyChanged(nameof(InterpolationIndex));
             OnPropertyChanged(nameof(KeyIndex));
@@ -130,9 +163,42 @@ internal sealed partial class RigAnimatorViewModel
         PropertyValue value = IsVector ? new(KeyX, KeyY) : new(KeyX);
         var keys = Curve?.Keys.ToList() ?? [];
         var index = KeyIndex;
+        if (index < 0 && Curve is { IsVector: true } existing &&
+            previewTime > existing.Keys[0].Time && previewTime < existing.Keys[^1].Time)
+        {
+            // Split both components at the new shared time, retaining the untouched component's shape.
+            var split = existing.InsertVectorKey(previewTime);
+            keys = split.Keys.ToList();
+            var inserted = split.KeyAt(previewTime);
+            index = keys.FindIndex(k => k.Time == inserted?.Time);
+            if (index >= 0)
+            {
+                var sampled = keys[index];
+                keys[index] = sampled.WithValue(value) with
+                {
+                    Interpolation = stagedFields.Contains(nameof(InterpolationIndex))
+                        ? (InterpolationKind)InterpolationIndex : sampled.Interpolation,
+                    InterpolationY = stagedFields.Contains(nameof(InterpolationYIndex))
+                        ? (InterpolationKind)InterpolationYIndex : sampled.InterpolationY,
+                    InTangent = stagedFields.Contains(nameof(InSlope)) ? InSlope : sampled.InTangent,
+                    OutTangent = stagedFields.Contains(nameof(OutSlope)) ? OutSlope : sampled.OutTangent,
+                    InTangentY = stagedFields.Contains(nameof(InSlopeY)) ? InSlopeY : sampled.InTangentY,
+                    OutTangentY = stagedFields.Contains(nameof(OutSlopeY)) ? OutSlopeY : sampled.OutTangentY
+                };
+                selection.Clear();
+                selection.Add(new(channel, keys[index].Time));
+                SetKeys(animation, channel, [.. keys]);
+                return;
+            }
+        }
         var key = index < 0 ? Keyframe.FromValue(previewTime, value) : keys[index].WithValue(value);
         var interpolation = (InterpolationKind)InterpolationIndex;
-        key = key with { Interpolation = interpolation, InterpolationY = IsVector ? interpolation : key.InterpolationY };
+        key = key with
+        {
+            Interpolation = interpolation, InTangent = InSlope, OutTangent = OutSlope,
+            InterpolationY = IsVector ? (InterpolationKind)InterpolationYIndex : key.InterpolationY,
+            InTangentY = IsVector ? InSlopeY : key.InTangentY, OutTangentY = IsVector ? OutSlopeY : key.OutTangentY
+        };
         if (index >= 0)
         {
             if (keys[index] == key)
@@ -145,6 +211,8 @@ internal sealed partial class RigAnimatorViewModel
         {
             keys.Add(key);
         }
+        selection.Clear();
+        selection.Add(new(channel, key.Time));
         SetKeys(animation, channel, keys.OrderBy(k => k.Time).ToArray());
     }
 

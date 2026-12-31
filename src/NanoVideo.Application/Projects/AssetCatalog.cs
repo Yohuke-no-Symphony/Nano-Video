@@ -56,6 +56,13 @@ public static class AssetCatalog
             {
                 yield return LanguageCatalog.Format("AssetClipRemoved", clip.Name);
             }
+            if (clip.Rig is { } rig && (includeUnassigned || !clip.ContentDisabled))
+            {
+                foreach (var invalid in InvalidRigSources(document.Sequence, rig))
+                {
+                    yield return LanguageCatalog.Format("Rig.Invalid", $"{clip.Name} · {invalid}");
+                }
+            }
         }
         foreach (var effect in ProjectReferences.Effects(document.Sequence).Where(e => includeUnassigned || e.Enabled))
         {
@@ -75,6 +82,15 @@ public static class AssetCatalog
             }
         }
     }
+
+    internal static IEnumerable<string> InvalidRigSources(TimelineSequence sequence, RigInstance rig) =>
+        rig.Parameters is null ? [nameof(RigInstance.Parameters)] : rig.Parameters.Where(binding => binding is null || binding.Source switch
+        {
+            RigParameterSource.Blackboard => !sequence.Blackboard.Variables.Any(v => v.Id == binding.SourceId &&
+                v.Kind is BlackboardKind.Boolean or BlackboardKind.Number or BlackboardKind.Enum),
+            RigParameterSource.Component => !ProjectReferences.Components(sequence).Any(c => c.Id == binding.SourceId),
+            _ => false
+        }).Select(b => b is null ? nameof(RigInstance.Parameters) : $"{b.ParameterId} · {b.SourceId}");
 
     public static AssetKind Classify(string path)
     {

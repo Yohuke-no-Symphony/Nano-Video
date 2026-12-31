@@ -108,7 +108,7 @@ internal sealed class PreviewHandles : Control
         var controls = outline is null ? null : PathHandles.Resolve(outline);
         vertex = controls?.Hit(pressed) ?? -1;
         var joints = outline is null ? null : RigHandles.Resolve(outline, playback.Editor.Pipeline);
-        if (vertex < 0 && outline is not null && joints?.Hit(pressed) is { } propertyKey)
+        if (vertex < 0 && outline is not null && joints?.Hit(pressed, playback.Editor.Selection.Property) is { } propertyKey)
         {
             Focus();
             var row = new TimelineRow(outline.Track, 0, 0, false, outline.Clip, Property: propertyKey);

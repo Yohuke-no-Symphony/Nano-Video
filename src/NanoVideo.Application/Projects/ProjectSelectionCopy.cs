@@ -103,7 +103,7 @@ public sealed class ProjectSelectionCopy
             }
             return changed ? assembly.ToJsonString(new() { WriteIndented = true }) : original.Source;
         }
-        if (original.Extension == ".nvasset")
+        if (original.Extension == ".nvasset" && !RigResources.IsMask(original))
         {
             return DataReferences.Rewrite(original.Source, map);
         }
@@ -113,21 +113,19 @@ public sealed class ProjectSelectionCopy
         }
         // Preserve unknown fields. Treat GUID-shaped font names, keywords and other user input as ordinary data.
         var document = JsonNode.Parse(original.Source)!.AsObject();
-        var root = RigResources.IsMotion(original) && document.ContainsKey("TypeId")
+        var root = (RigResources.IsMotion(original) || RigResources.IsMask(original)) && document.ContainsKey("TypeId")
             ? document["Data"] as JsonObject ?? throw new InvalidDataException(original.Path) : document;
         root["Id"] = map(original.Id);
         if (RigResources.Recognizes(original))
         {
             Remap(root["RigId"]);
+            Remap(document["Icon"]);
             if (RigResources.IsAnimator(original))
             {
                 foreach (var layer in root["Layers"]?.AsArray() ?? [])
                 {
-                    foreach (var state in layer?["States"]?.AsArray() ?? [])
-                    {
-                        // State, layer and transition IDs are local to the controller. Only actions are project files.
-                        Remap(state?["AnimationId"]);
-                    }
+                    Remap(layer?["MaskId"]);
+                    RemapStates(layer?["States"]);
                 }
             }
             if (original.Extension == ".nvrig" && root["Slots"] is JsonArray slots)
@@ -165,6 +163,26 @@ public sealed class ProjectSelectionCopy
             }
         }
         return document.ToJsonString(new() { WriteIndented = true });
+
+        // Node, state and parameter GUIDs are local to the controller. Only motion entries target assets.
+        void RemapStates(JsonNode? states)
+        {
+            foreach (var state in states?.AsArray() ?? [])
+            {
+                if (state?["SubMachine"] is { } machine)
+                {
+                    RemapStates(machine["States"]);
+                }
+                else if (state?["BlendTree"] is { } tree)
+                {
+                    RemapStates(tree["Children"]);
+                }
+                else
+                {
+                    Remap(state?["AnimationId"]);
+                }
+            }
+        }
 
         void Remap(JsonNode? node)
         {

@@ -246,7 +246,13 @@ internal sealed partial class StudioController
             field.Text = layer.Content;
             field.SelectionStart = Math.Clamp(textSelection.Start, 0, layer.Content.Length);
             field.SelectionEnd = Math.Clamp(textSelection.End, 0, layer.Content.Length);
-            var timing = new TextTimingViewModel(clip, EditText, SequenceEditor.HasRemovedCues(layer));
+            var timing = new TextTimingViewModel(clip, EditText, transport, textSelection.Timing,
+                SequenceEditor.HasRemovedCues(layer));
+            timing.RangeSelected += (start, end) =>
+            {
+                textSelection.Start = field.SelectionStart = start;
+                textSelection.End = field.SelectionEnd = end;
+            };
             timing.Select(field.SelectionStart, field.SelectionEnd);
             var resolved = TextStyles.Resolve(layer, Document.Resources);
             (current, mixed, overridden) = textSelection.ReadSelection(resolved);

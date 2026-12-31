@@ -1,0 +1,38 @@
+# Edit bones and motion keys
+
+English · [简体中文](rig-editing.zh-CN.md)
+
+Open a character’s `.nvrig` asset to edit its shared binding. Use **Edit motion** on a `.nvanim` asset to open the animation editor. Each asset has its own working copy and undo stack. The [character animation guide](rig-animation.md) covers importing artwork, mapping channels between characters and playing actions through controllers.
+
+## Set up the draw order
+
+1. Select a bone and choose a source image in the slot Inspector. Use **+** above the slots to add a new layer. Lower rows draw over higher rows. Make the instrument, torso, hands and hair separate layers when they must move independently.
+2. Drag a row by the grip on its left. Hold Ctrl or Command to extend a selection, or Shift to select a range. Dragging a selected grip moves the group while keeping its internal order. Alt+Up and Alt+Down move a selected row from the keyboard. Bone sorting stays within siblings. To change the hierarchy, use **Parent** in the Inspector. This preserves the bone’s world pose.
+3. Search once to filter both lists. A matching bone keeps its ancestors in view. Clear the search to restore collapsed branches. The eye and lock controls operate on all selected rows when the row you click belongs to the selection. Use either filter icon to isolate the selected bones or layers.
+4. The eye changes editor visibility locally. **Visible by default** sets the saved layer visibility. Use **Apply** to commit the shared binding after reviewing affected clips. Local preferences remember the selected IDs, zoom, mode, closed branches, panel widths, visibility and locks. The editor rearranges the panels below the preview in narrow windows.
+
+## Check a pose
+
+**Free transform** moves a joint when dragged at the base and adjusts length and rotation at the tip. **Move**, **Rotation** and **Scale** constrain the operation to one property. Scale changes bone length. Select a child to add a two-bone IK constraint. In **Test pose**, move an IK target or rotate a free bone to inspect the deformation. Reset to the bind pose to clear temporary overrides.
+
+Use **Weights** to paint within the selected layer. Choose a bone and enable the heatmap. Blue shows weak influence and red shows strong influence. Shift-drag to erase. A smooth brush blends neighboring weights under the pointer. The whole-mesh commands also operate on the selected slot. Locked influences retain their share during normalization. If all other weights are locked, the selected weight can only fill the remaining space. Unlock at least one more influence to redistribute the weight.
+
+| Overlay | What to inspect |
+| --- | --- |
+| Bone influence | Shading shows the selected bone’s influence across visible layers. Check for unintended coupling between a hand and the torso. |
+| Inspect mesh | Red triangles have reversed orientation or collapsed. Orange triangles exceed the stretch limit. Purple rings identify invalid or missing weights. |
+| Stretch limit | The largest local stretch ratio compares the posed triangle to the bind triangle. A value of 1.5 flags stretches above 50 percent. A rigid rotation has a ratio of 1. |
+
+Use the wheel to zoom, Alt-drag or middle-drag to pan and Home to reset. Escape cancels an active gesture. Invalid bindings retain their editable draft and block **Apply**.
+
+## Record and retime an action
+
+Select a property channel on the left. Choose a time with the ruler, the time field, the frame buttons or the previous and next key buttons. The frame step uses the project frame rate. Loop and playback speed affect preview only.
+
+- With recording off, adjust a value in the Inspector and press **Set keyframe**. Double-click an empty position on the sheet to sample a key.
+- With recording on, change a value in the Inspector or drag a joint origin, bone tip or IK target in the preview. The nearest handle wins. When handles are equally close, the selected channel has priority. Hold Shift to prefer a joint origin in a tie. A drag previews the pose, releases to a single undo entry and cancels with Escape or capture loss.
+- In **Dopesheet**, click a key or drag a box around several keys across rows. Shift, Ctrl or Command extends the selection. Drag horizontally to move the selected keys together. Overlapping a key already on the same channel rejects the entire edit. Use Ctrl or Command with C and V to copy and paste relative to the playhead. Delete removes the selection. The clipboard belongs to the current motion editor.
+- In the curve view, drag a point vertically to change one component. X and Y share the same key time and have separate Inspector columns. Each column enables the incoming slope when the preceding key uses cubic interpolation and the outgoing slope when the current key uses cubic interpolation. Slopes are measured in units per second.
+- Roll the wheel over the time area to zoom around the pointer. Shift-wheel pans horizontally. Scroll the left labels to browse rows. Press F to fit the duration. The magnet snaps ruler gestures and dragged keys to frames.
+
+**Save** updates the shared motion. **Apply to selected clip** assigns the saved asset to the selected character clip. Clip-local overrides and timeline keys take precedence over the shared action. See [project editor windows](editor-windows.md) for reusable AXAML controls.

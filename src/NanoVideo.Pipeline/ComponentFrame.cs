@@ -5,14 +5,18 @@ using NanoVideo.Timeline;
 
 namespace NanoVideo.Pipeline;
 
-internal sealed class ComponentFrame(double seconds, long frameIndex = 0)
+internal sealed class ComponentFrame(double seconds, long frameIndex = 0, FrameRate? rate = null)
 {
     private readonly Dictionary<Guid, Dictionary<string, PropertyValue>> outputs = [];
     private readonly Dictionary<Guid, ComponentInputs> inputs = [];
     private readonly HashSet<Guid> inactive = [];
+    private readonly List<RigParameterWrite> writes = [];
+
+    public IReadOnlyList<RigParameterWrite> AnimatorWrites => writes;
 
     public double Time => seconds;
     public long FrameIndex => frameIndex;
+    public FrameRate? Rate => rate;
     public string? Compilation { get; private set; }
     public int? WorkerProcessId { get; private set; }
     public ScriptDiagnostic? Error { get; private set; }
@@ -28,6 +32,14 @@ internal sealed class ComponentFrame(double seconds, long frameIndex = 0)
         if (Error is null)
         {
             outputs.Add(source.InstanceId, result.ComponentOutputs);
+            foreach (var write in result.AnimatorWrites ?? [])
+            {
+                if (write.TargetId != source.ObjectId && !source.Objects.Values.Contains(write.TargetId))
+                {
+                    throw new InvalidDataException(nameof(RigParameterWrite.TargetId));
+                }
+                writes.Add(write);
+            }
         }
         inputs.Add(source.InstanceId, source);
     }

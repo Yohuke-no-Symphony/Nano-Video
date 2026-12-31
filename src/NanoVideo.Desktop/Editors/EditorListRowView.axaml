@@ -1,0 +1,24 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:s="using:NanoVideo.Scripting"
+             xmlns:w="using:NanoVideo.Desktop.Workbench"
+             x:Class="NanoVideo.Desktop.Editors.EditorListRowView"
+             x:DataType="s:EditorListRow" x:CompileBindings="True">
+  <Grid ColumnDefinitions="Auto,Auto,*,Auto" Margin="2,3">
+    <CheckBox Name="RowCheck" IsChecked="{Binding Checked, Mode=OneWay}" Click="Toggle"
+              AutomationProperties.Name="{Binding Title}" VerticalAlignment="Center" MinWidth="0" Padding="0" Margin="0,0,5,0"
+              IsVisible="{Binding Checked, Converter={x:Static ObjectConverters.IsNotNull}}"/>
+    <w:WorkbenchIcon Grid.Column="1" Kind="{Binding Icon, TargetNullValue=File}" Width="16" Height="16"
+                     Margin="0,0,6,0" VerticalAlignment="Center"
+                     IsVisible="{Binding Icon, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+      <TextBlock Text="{Binding Title}" ToolTip.Tip="{Binding Title}" TextTrimming="CharacterEllipsis"/>
+      <TextBlock Text="{Binding Detail}" ToolTip.Tip="{Binding Detail}" TextTrimming="CharacterEllipsis" FontSize="11"
+                 Foreground="{DynamicResource WorkbenchMuted}"
+                 IsVisible="{Binding Detail, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+    </StackPanel>
+    <Button Grid.Column="3" Name="RowAction" Margin="6,0,0,0" VerticalAlignment="Center" Classes="flat"
+            Content="{Binding Action}" Click="Invoke"
+            IsVisible="{Binding Action, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+  </Grid>
+</UserControl>

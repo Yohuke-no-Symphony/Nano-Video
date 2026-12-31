@@ -181,6 +181,7 @@ public sealed partial class AssetPackage
                     media.Kind.ToString() == file.Kind && media.Kind == AssetCatalog.CandidateKind(file.Path):
                     assets.Add(media);
                     break;
+                case AssetType.DataAsset when extension == ".nvasset" && DataAssetDocument.Parse(Text())?.TypeId == RigMask.TYPE_ID:
                 case AssetType.DataAsset when AssetDatabase.RigDataType(extension) is not null:
                 case AssetType.Resource when RigResources.Recognizes(extension) && AssetDatabase.RigDataType(extension) is null:
                 case AssetType.Material when extension == ".nvmat":

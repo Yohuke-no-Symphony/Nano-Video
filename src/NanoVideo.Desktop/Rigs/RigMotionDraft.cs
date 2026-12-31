@@ -4,6 +4,7 @@ namespace NanoVideo.Desktop.Rigs;
 
 internal sealed record RigMotionDraft(RigAnimation? Animation, RigAnimator? Controller)
 {
+    public Dictionary<Guid, RigMask> Masks { get; init; } = [];
     public Guid Id => Animation?.Id ?? Controller!.Id;
     public Guid RigId => Animation?.RigId ?? Controller!.RigId;
     public double Duration => Animation?.Duration ?? Controller!.Duration;
@@ -17,12 +18,14 @@ internal sealed record RigMotionDraft(RigAnimation? Animation, RigAnimator? Cont
         : RigResources.Write(Controller!, original);
 
     public IEnumerable<Guid> Actions() => Animation is not null ? [Id] :
-        Controller!.Layers.SelectMany(layer => layer.States.Select(s => s.AnimationId)).Distinct();
+        RigResources.Motions(Controller!).Distinct();
 
     public IEnumerable<string> Channels(ProjectDocument document) => Animation is { } animation
         ? animation.Curves.Select(c => c.Property)
         : Actions().SelectMany(id => RigResources.Get<RigAnimation>(document, id).Curves)
-            .Select(c => c.Property).Distinct();
+            .Select(c => c.Property).Concat(Controller!.Layers.Where(l => l.MaskId.HasValue)
+                .SelectMany(l => RigResources.MaskChannels(RigResources.Get<RigMask>(document, l.MaskId!.Value))))
+            .Distinct();
 
     public static IEnumerable<ProjectResource> Available(ProjectDocument document, Guid rig)
     {

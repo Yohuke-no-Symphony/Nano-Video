@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+using NanoVideo.Core.Frames;
 using NanoVideo.Core.Projects;
 using SkiaSharp;
 
@@ -36,7 +38,89 @@ public static class TextPass
     /// <summary>Lay out the full paragraph before changing individual glyph visibility so the remaining text stays in place.</summary>
     public static void Draw(SKCanvas canvas, SKRect box, TextLayer text, Func<Guid, string?>? fontPath = null,
         SKSize? frameSize = null, Func<int, GlyphTransform>? motion = null, FontResolver? fonts = null,
-        Func<int, GlyphTransform>? timing = null)
+        Func<int, GlyphTransform>? timing = null) =>
+        DrawCore(canvas, box, text, fontPath, frameSize, motion, fonts, timing, null);
+
+    /// <summary>Renders unfiltered logical cue IDs and coverage, or a white mask for a selected cue (-1 for all).</summary>
+    public static SKImage CueMap(SKSizeI raster, SKSizeI size, SKRect box, TextLayer text, TextTimingSnapshot snapshot,
+        Func<int, GlyphTransform>? motion = null, FontResolver? fonts = null, Func<int, GlyphTransform>? timing = null,
+        SKMatrix? transform = null, float opacity = 1, LayerMask? mask = null, int? selection = null)
+    {
+        using var result = new SKBitmap(new SKImageInfo(raster.Width, raster.Height, SKColorType.RgbaF32, SKAlphaType.Premul));
+        using var alpha = new SKBitmap(new SKImageInfo(raster.Width, raster.Height, SKColorType.Alpha8, SKAlphaType.Premul));
+        using var colors = result.PeekPixels();
+        using var scratch = alpha.PeekPixels();
+        var stride = alpha.RowBytes;
+        using var canvas = new SKCanvas(alpha);
+        canvas.Scale((float)raster.Width / size.Width, (float)raster.Height / size.Height);
+        if (transform.HasValue)
+        {
+            canvas.Concat(transform.Value);
+        }
+        DrawCore(canvas, box, text, null, new(size.Width, size.Height), motion, fonts, timing, Composite);
+        if (mask is { Disabled: false })
+        {
+            canvas.Clear(SKColors.Transparent);
+            ShapePass.Mask(canvas, box, mask, c => c.Clear(SKColors.White));
+            var data = MemoryMarshal.Cast<byte, float>(colors.GetPixelSpan());
+            var coverage = scratch.GetPixelSpan<byte>();
+            for (var y = 0; y < raster.Height; y++)
+            {
+                for (var x = 0; x < raster.Width; x++)
+                {
+                    var offset = (y * raster.Width + x) * 4;
+                    var factor = coverage[y * stride + x] / 255f;
+                    if (selection.HasValue || factor == 0)
+                    {
+                        data[offset] *= factor;
+                        data[offset + 2] *= factor;
+                        data[offset + 3] *= factor;
+                    }
+                    data[offset + 1] *= factor;
+                }
+            }
+        }
+        result.SetImmutable();
+        return SKImage.FromBitmap(result);
+
+        // Use an alpha-only scratch surface and resolve ownership in paint order. Blending numeric IDs
+        // directly would synthesize unrelated cue indices on overlapping antialiased edges.
+        void Composite(int sourceOffset, SKRect bounds)
+        {
+            var index = snapshot.FindByOffset(sourceOffset)?.Index ?? -1;
+            var data = MemoryMarshal.Cast<byte, float>(colors.GetPixelSpan());
+            var coverage = scratch.GetPixelSpan<byte>();
+            var left = Math.Max(0, (int)Math.Floor(bounds.Left) - 1);
+            var top = Math.Max(0, (int)Math.Floor(bounds.Top) - 1);
+            var right = Math.Min(raster.Width, (int)Math.Ceiling(bounds.Right) + 1);
+            var bottom = Math.Min(raster.Height, (int)Math.Ceiling(bounds.Bottom) + 1);
+            for (var y = top; y < bottom; y++)
+            {
+                for (var x = left; x < right; x++)
+                {
+                    ref var pixel = ref coverage[y * stride + x];
+                    if (pixel == 0)
+                    {
+                        continue;
+                    }
+                    var offset = (y * raster.Width + x) * 4;
+                    var a = pixel / 255f;
+                    pixel = 0;
+                    var matched = index >= 0 && (!selection.HasValue || selection == -1 || selection == index);
+                    var previous = selection.HasValue || data[offset] == index + 1 ? data[offset + 1] : 0;
+                    var value = matched ? opacity * a + (1 - a) * previous : 0;
+                    data[offset] = selection.HasValue ? value : index + 1;
+                    data[offset + 1] = value;
+                    data[offset + 2] = selection.HasValue ? value : 0;
+                    data[offset + 3] = selection.HasValue ? value : 1;
+                }
+            }
+        }
+    }
+
+    private static void DrawCore(SKCanvas canvas, SKRect box, TextLayer text, Func<Guid, string?>? fontPath,
+        SKSize? frameSize, Func<int, GlyphTransform>? motion, FontResolver? fonts,
+        Func<int, GlyphTransform>? timing, Action<int, SKRect>? composite)
     {
         if (text.Reveal <= 0 || box.IsEmpty || string.IsNullOrEmpty(text.Content))
         {
@@ -193,6 +277,15 @@ public static class TextPass
             if (cluster.Style.Strike)
             {
                 canvas.DrawRect(x, y + (metrics.StrikeoutPosition ?? -cluster.Font.Size / 3), length, thickness, paint);
+            }
+            if (composite is not null)
+            {
+                var bounds = cluster.Blob.Bounds;
+                bounds.Offset(x, y);
+                bounds.Union(new SKRect(x, y + metrics.Ascent - thickness, x + length, y + metrics.Descent + thickness));
+                var padding = outline + sigma * 4 + 2;
+                bounds.Inflate(padding, padding);
+                composite(cluster.SourceOffset, canvas.TotalMatrix.MapRect(bounds));
             }
         }
     }

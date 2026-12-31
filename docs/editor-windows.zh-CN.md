@@ -106,8 +106,8 @@ public sealed class Guides : EditorWindow
 | 注册 | 使用带公开无参构造函数的公开具体类，指定唯一菜单路径和稳定 ID。省略 `Id` 时使用完整类型名。 |
 | 打开或聚焦 | 在输入事件中调用 `ui.GetWindow<T>(assetId)`、`ui.CreateWindow<T>(assetId)` 或 `ui.Open(id, assetId, newInstance)`。通过上下文的 `AssetId` 和 `InstanceId` 获取资源及实例标识。调用 `ui.Close()` 或 `ui.Repaint()` 关闭或重绘。 |
 | 查询 | 读取 `Snapshot`、`Selection`、`Snapshot.AssetDatabase` 和播放头位置 `Selection.Time`。重写 `OnSelectionChange` 和 `OnProjectChange` 接收选择及修订变化。用 `Snapshot.Editor.PingObject(id)` 定位资源。 |
-| 控件 | `ToolBar`、`Row`、`Column`、`Label`、`Button`、`Number`、`Text`、`Toggle`、`Vector`、`List`、`Tree` 和 `Canvas`。树节点使用斜线分隔路径。向量控件发送 `preview`、`change` 和 `cancel`。 |
-| 自绘与交互 | `Rect`、`Outline`、`Ellipse`、`Line`、`Text` 和 `Image` 的 X 坐标范围为 0 到 1000。Y、线宽及字号使用逻辑像素。颜色采用 ARGB，图像使用工程图片 ID。事件有 `down`、`drag`、`up`、`move`、`wheel`、`key`、`focus`、`blur`、`drop` 和 `cancel`。拖动期间由宿主捕获指针，Escape 或丢失捕获会取消拖动。用 `Delta` 实现缩放，从素材树拖入时读取 `AssetId`。 |
+| 控件 | `ToolBar`、`Row`、`Column`、`Label`、`Button`、`Number`、`Scalar`、`Text`、`Toggle`、`Vector`、`List`、`ReorderList`、`Tree` 和 `Canvas`。树节点使用斜线分隔路径。向量控件发送 `preview`、`change` 和 `cancel`。 |
+| 自绘与交互 | `Rect`、`Outline`、`Ellipse`、`Line`、`Text` 和 `Image` 的 X 坐标范围为 0 到 1000。Y、线宽及字号使用逻辑像素。颜色可传入 ARGB 数值或工作台画刷名称，图像使用工程图片 ID。事件有 `down`、`drag`、`up`、`move`、`wheel`、`key`、`focus`、`blur`、`drop` 和 `cancel`。拖动期间由宿主捕获指针，Escape 或丢失捕获会取消拖动。用 `Delta` 实现缩放，从素材树拖入时读取 `AssetId`。 |
 | 修改工程 | 使用当前修订和时间线构造一份 `EditorChangeSet`。拖动中用 `ui.Preview(changes)` 预览，松手调用 `ui.Apply(changes)`，取消时丢弃临时值。单个片段的文字或时序修改只记一次撤销。其他时间线编辑和资源批处理沿用审阅对话框。 |
 
 桌面端校验活动实例、授权代次、选择、源码版本、修订、时间线、锁定状态和工程约束。停止播放后可以修改工程。草稿和已提交内容分开管理。切换布局或停靠时保留运行中的会话。窗口实例标识和布局只在本机保存。实现 `SaveState()` 与 `RestoreState(string)` 可在内存中保存脚本替换或工作进程恢复所需的状态。新版本必须编译、恢复状态并首次绘制成功才能接替旧版本。新版本失败时，旧窗口可以继续使用，并显示诊断。运行中的工作进程自身故障时，点「重试」可从最近一次成功的检查点恢复。切换、关闭工程或撤销信任会结束相应会话。
@@ -117,6 +117,66 @@ public sealed class Guides : EditorWindow
 用 `SaveLocalState()` 和 `RestoreLocalState(string)` 保存缩放、选中项等视图偏好。原生窗口使用 `DesktopEditorContext.LocalState`。返回 `null` 即不保存。新实例使用各自的默认值。通过普通菜单重开窗口时，会读取同一窗口类型、同一资源上次关闭时的偏好。偏好以明文保存，勿放入凭据、未提交草稿或工程数据。`SaveState()` 只用于会话内的工作进程恢复。
 
 桌面端将工程工具与运行时依赖一起编译。预览与导出单独编译运行时脚本，排除 `Assets/Editor/`。渲染共用代码应放在该目录以外。编辑器编译错误时仍可使用无关窗口和导出。工程及素材包保留源码和模板，渲染快照排除编辑窗口代码与未提交草稿。
+
+## 在工程窗口复用工作台控件
+
+[骨骼与动作编辑器](rig-editing.zh-CN.md)使用的数值字段和排序手柄也可放入工程 AXAML。脚本只需引用 `NanoVideo.Scripting`。每次绘制使用相同的控件键。
+
+| AXAML 与脚本 | 交互 |
+| --- | --- |
+| `<nv:ScalarEditor Value="{Binding speed}" Step="0.05" Minimum="0" Maximum="2"/>` 与 `ui.Scalar("speed", speed)` | 设置 `Integer="True"` 可取整。拖动发送 `preview`，松手或输入后确认发送 `change`，按 Escape 发送 `cancel`。在 `change` 时将返回值写回持久状态。`ui.Number` 也可绑定此控件。 |
+| `<nv:VectorEditor x:Name="offset" Compact="True"/>` 与 `ui.Vector("offset", x, y)` | 紧凑模式只缩短未聚焦时的显示，聚焦和拖动保留完整精度。 |
+| `<nv:ToolBar x:Name="tools"><Button Command="{Binding apply}" Icon="Save"/></nv:ToolBar>` | 用 `ui.ToolBar("tools", () => { ... })` 组织工具，内部声明 `ui.Button("apply", "保存")`。宽度不足会换行。图标按钮从脚本标签取得提示和无障碍名称。 |
+| `<nv:ReorderList ItemsSource="{Binding layers}"/>` 与 `ui.ReorderList("layers", names, selected)` | 返回选中索引。拖动手柄或 Alt 配合上、下箭头触发 `reorder`。检查 `ui.Event.Target == "layers"` 后，将 `FromIndex` 指向的元素移除，再插到 `ToIndex` 指定的最终位置。更新脚本数据后再绘制列表。已有的 `ui.List` 可沿用相同绑定。 |
+| `<TreeView ItemsSource="{Binding hierarchy}"/>` 与 `ui.Tree("hierarchy", paths, selected)` | 用斜线分隔层级。路径更新时保留同名分支的折叠状态。 |
+
+`canvas.Rect(0, 0, 1000, 24, "WorkbenchAccent")` 使用当前工作台的强调色。线、矩形、轮廓、椭圆和文字均支持 `WorkbenchAccent`、`WorkbenchBackground`、`WorkbenchSurface`、`WorkbenchBorder`、`WorkbenchText`、`WorkbenchMuted`、`WorkbenchSelection`、`WorkbenchMenuPressed`、`WorkbenchOnAccent`、`WorkbenchButton`、`WorkbenchButtonBorder`、`WorkbenchTool`、`WorkbenchHover`、`WorkbenchField` 和 `WorkbenchFieldBorder`。画刷随主题变化自动刷新。自定义 Inspector 继续通过 `PropertyField` 访问工程属性。
+
+### 在列表行中组合控件
+
+在 AXAML 中用 `<ListBox ItemsSource="{Binding layers}"/>` 绑定 `ui.ListRows`，或用 `<nv:ReorderList ItemsSource="{Binding layers}"/>` 绑定 `ui.ReorderRows`。两种方法都返回选中索引，支持 `dropExtensions`。纯文字列表继续使用 `ui.List` 和 `ui.ReorderList`。
+
+为每个 `EditorListRow` 设置稳定、非空且在本列表内唯一的键。桌面端的预编译模板将标题与可选的辅助文字、工作台图标、复选框和按钮组合起来。省略 `Checked` 或 `Action` 即可隐藏对应控件。文字按原样显示，工程脚本不能提供 XAML 行模板。
+
+```csharp
+if (ui.Event is { Kind: "rowToggle", Target: "layers", RowKey: "body" })
+{
+    visible = ui.Event.Number == 1;
+}
+if (ui.Event is { Kind: "rowAction", Target: "layers", RowKey: "body" })
+{
+    ui.Snapshot.Editor.PingObject(imageId);
+}
+selected = ui.ReorderRows("layers",
+    [new EditorListRow("body", "身体", "基础图层", "Image", visible, "定位")],
+    selected, dropExtensions: [".png"]);
+```
+
+示例中的 `visible`、`selected` 和图片 GUID `imageId` 由窗口维护。点击复选框会通过 `Number` 请求设为 1 或 0，脚本在下次绘制时传回接受的值。`RowKey` 和从 0 开始的 `RowIndex` 在选择、复选框和按钮事件中标识交互行，在 `reorder` 中标识拖动源行，在 `drop` 中标识目标行。空白区域没有行键，行号为 −1。
+
+### 将工程资产引用拖入列表
+
+给 `ui.List` 或 `ui.ReorderList` 传入 `dropExtensions`，即可接收从工程面板拖入的资产。省略参数或传空数组会禁用拖入。扩展名忽略大小写，开头的点可省略。桌面端会高亮可放置的位置。松手后，Worker 收到 `Kind = "drop"` 事件，`Target` 是列表键，`AssetId` 是工程资产 GUID，`ToIndex` 是从 0 开始的行号，空白区域为 `-1`。拖入保留当前选择，具体更新由脚本决定。拖动排序手柄仍发送 `reorder`。
+
+例如，在 AXAML 声明 `<ListBox ItemsSource="{Binding motions}" Height="120"/>`，在窗口中维护 `List<Guid> motions` 和 `int selected`。以下 `CreateGUI` 代码在命中行时替换引用，拖到空白处时追加，只更新窗口自身的引用列表。
+
+```csharp
+var assets = ui.Snapshot.AssetDatabase;
+if (ui.Event is { Kind: "drop", Target: "motions", AssetId: { } id, ToIndex: var row } &&
+    assets.GetAssetInfo(id) is { Missing: false, Extension: ".nvanim" })
+{
+    if (row == -1)
+    {
+        motions.Add(id);
+    }
+    else if ((uint)row < motions.Count)
+    {
+        motions[row] = id;
+    }
+}
+var names = motions.Select(key => assets.GetAssetInfo(key)?.Name ?? key.ToString());
+selected = ui.List("motions", names, selected, dropExtensions: [".nvanim"]);
+```
 
 ## 绑定自定义 Inspector
 
@@ -151,7 +211,7 @@ public sealed class Fade : IInspectorEditor
 
 工程 AXAML 采用经过校验的 Avalonia 标记子集，控件由宿主构造。工程界面拒绝 `x:Class`、CLR 类型、任意绑定、事件方法、外部 URI 和可执行标记。相对路径限制在 `Assets/` 内。界面文件拥有元数据，参与依赖跟踪、移动、复制和素材包导出。
 
-- 使用 `UserControl`、`StackPanel`、`Grid`、`DockPanel`、`ScrollViewer`、`Border`、`TextBlock`、`Button`、`TextBox`、`NumericUpDown`、`CheckBox`、`ListBox` 和 `TreeView`。`using:NanoVideo` 命名空间还提供 `ToolBar`、`Canvas`、`InspectorSection`、`InspectorRow`、`VectorEditor`、`WorkbenchIcon`、`PropertyField` 和 `Include`。
+- 使用 `UserControl`、`StackPanel`、`Grid`、`DockPanel`、`ScrollViewer`、`Border`、`TextBlock`、`Button`、`TextBox`、`NumericUpDown`、`CheckBox`、`ListBox` 和 `TreeView`。`using:NanoVideo` 命名空间还提供 `ToolBar`、`Canvas`、`InspectorSection`、`InspectorRow`、`ScalarEditor`、`VectorEditor`、`ReorderList`、`WorkbenchIcon`、`PropertyField` 和 `Include`。
 - 通过 `x:Name` 或 `Text`、`Value`、`IsChecked`、`ItemsSource`、`Command` 上的简单 `{Binding key}` 关联输入键。布局支持网格行列定义、位置、对齐、尺寸、间距和内边距。
 - 用 `StyleInclude` 引入局部样式。在控件类型后追加类名、名称或状态选择器。用 `ResourceInclude` 引入局部纯色画刷，用 `DynamicResource` 引用 `WorkbenchAccent` 等工作台画刷。复用片段可写成 `<nv:Include Source="Part.axaml"/>`。宿主会报告失联引用、循环和无效字段名。成片画面中的文字样式仍使用 `.nvstyle`。
 

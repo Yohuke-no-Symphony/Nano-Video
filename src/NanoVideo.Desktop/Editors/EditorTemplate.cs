@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Xml;
 using System.Xml.Linq;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
@@ -20,6 +21,7 @@ internal sealed partial class EditorTemplate(ProjectResource[] resources)
     private readonly HashSet<Guid> pending = [];
     private readonly Dictionary<string, (Control Control, string Location)> bindings = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (StackPanel Control, string Location)> fields = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, WrapPanel> toolbars = new(StringComparer.Ordinal);
     private readonly List<ProjectResource> dependencies = [];
 
     public IEnumerable<string> Fields => fields.Keys;
@@ -30,6 +32,8 @@ internal sealed partial class EditorTemplate(ProjectResource[] resources)
         Read(owner, source, (path, root) => Build(path, root));
 
     public Panel Field(string key) => fields[key].Control;
+
+    public WrapPanel? ToolBar(string key) => toolbars.GetValueOrDefault(key);
 
     public Control? Find(string key) => bindings.GetValueOrDefault(key).Control;
 
@@ -98,7 +102,8 @@ internal sealed partial class EditorTemplate(ProjectResource[] resources)
     {
         "UserControl" => new UserControl(),
         "StackPanel" or "Column" => new StackPanel(),
-        "Row" or "ToolBar" => new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 },
+        "Row" => new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 },
+        "ToolBar" => new WrapPanel { ItemSpacing = 4, LineSpacing = 2 },
         "Grid" => new Grid(),
         "DockPanel" => new DockPanel(),
         "Border" => new Border(),
@@ -107,8 +112,10 @@ internal sealed partial class EditorTemplate(ProjectResource[] resources)
         "TextBox" => new TextBox(),
         "Button" => new Button(),
         "NumericUpDown" => new NumericUpDown(),
+        "ScalarEditor" => new ScalarEditor(),
+        "ReorderList" => new ReorderList(),
         "CheckBox" => new CheckBox(),
-        "ListBox" => new ListBox(),
+        "ListBox" => new ListBox { Classes = { "editorList" } },
         "TreeView" => new TreeView(),
         "Canvas" => new EditorDrawingSurface(),
         "WorkbenchIcon" => new WorkbenchIcon(),
@@ -169,7 +176,7 @@ internal sealed partial class EditorTemplate(ProjectResource[] resources)
                 }
                 else if (value.StartsWith("{Binding ", StringComparison.Ordinal) && value.EndsWith('}') &&
                     (control, property) is (Button, "Command") or (TextBox or TextBlock, "Text") or
-                        (NumericUpDown, "Value") or (CheckBox, "IsChecked") or (ListBox or TreeView, "ItemsSource"))
+                        (NumericUpDown or ScalarEditor, "Value") or (CheckBox, "IsChecked") or (ListBox or TreeView, "ItemsSource"))
                 {
                     if (key is not null)
                     {
@@ -200,10 +207,18 @@ internal sealed partial class EditorTemplate(ProjectResource[] resources)
         {
             control.Name ??= key;
         }
-        if (key is not null && !slot && control is Button or TextBox or TextBlock or NumericUpDown or CheckBox or ListBox or TreeView or EditorDrawingSurface or VectorEditor &&
+        if (key is not null && !slot && control is Button or TextBox or TextBlock or NumericUpDown or ScalarEditor or CheckBox or ListBox or TreeView or EditorDrawingSurface or VectorEditor &&
             !bindings.TryAdd(key, (control, Location(path, node))))
         {
             throw Invalid(path, node, key);
+        }
+        if (control is WrapPanel toolbar && key is not null && !toolbars.TryAdd(key, toolbar))
+        {
+            throw Invalid(path, node, key);
+        }
+        if (control is ScalarEditor scalar && scalar.Minimum > scalar.Maximum)
+        {
+            throw Invalid(path, node);
         }
         foreach (var child in node.Elements())
         {
@@ -215,7 +230,7 @@ internal sealed partial class EditorTemplate(ProjectResource[] resources)
             var nested = Build(path, child);
             switch (control)
             {
-                case Panel panel when !slot:
+                case Panel panel when !slot && control is not (ScalarEditor or VectorEditor):
                     panel.Children.Add(nested);
                     break;
                 case Border { Child: null } border:
@@ -235,6 +250,19 @@ internal sealed partial class EditorTemplate(ProjectResource[] resources)
             }
         }
         return control;
+    }
+
+    internal static void SetButtonLabel(Button button, string? label)
+    {
+        if (button.Content is WorkbenchIcon)
+        {
+            ToolTip.SetTip(button, label);
+            AutomationProperties.SetName(button, label ?? "");
+        }
+        else
+        {
+            button.Content = label;
+        }
     }
 
     private static bool Set(Control control, string name, string value)
@@ -262,6 +290,8 @@ internal sealed partial class EditorTemplate(ProjectResource[] resources)
             case (_, "DockPanel.Dock"):
                 DockPanel.SetDock(control, Enum.Parse<Avalonia.Controls.Dock>(value));
                 break;
+            case (ScalarEditor, "ColumnDefinitions" or "RowDefinitions" or "RowSpacing" or "ColumnSpacing"):
+                throw new ArgumentException(name);
             case (Grid grid, "ColumnDefinitions"):
                 grid.ColumnDefinitions = new(value);
                 break;
@@ -274,8 +304,14 @@ internal sealed partial class EditorTemplate(ProjectResource[] resources)
             case (Grid grid, "ColumnSpacing"):
                 grid.ColumnSpacing = double.Parse(value, CultureInfo.InvariantCulture);
                 break;
+            case (WrapPanel toolbar, "Orientation"):
+                toolbar.Orientation = Enum.Parse<Orientation>(value);
+                break;
             case (StackPanel stack, "Orientation"):
                 stack.Orientation = Enum.Parse<Orientation>(value);
+                break;
+            case (VectorEditor vector, "Compact"):
+                vector.Compact = bool.Parse(value);
                 break;
             case (VectorEditor vector, "Step"):
                 vector.Step = double.Parse(value, CultureInfo.InvariantCulture);
@@ -288,6 +324,11 @@ internal sealed partial class EditorTemplate(ProjectResource[] resources)
                 break;
             case (TextBox input, "Watermark" or "PlaceholderText"):
                 input.PlaceholderText = value;
+                break;
+            case (Button button, "Icon") when button is not CheckBox:
+                ArgumentException.ThrowIfNullOrWhiteSpace(value);
+                button.Content = new WorkbenchIcon { Kind = value, Width = 16, Height = 16 };
+                button.Classes.Add("tool");
                 break;
             case (Button button, "Content"):
                 button.Content = value;

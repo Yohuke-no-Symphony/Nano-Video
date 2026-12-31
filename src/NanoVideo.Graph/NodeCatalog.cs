@@ -158,6 +158,7 @@ public static class NodeCatalog
             ],
             ["Output"] = [layer]
         };
+        TextNodes.Register(entries, false);
         var catalog = new ModuleCatalog<string, KeyValuePair<string, PortEntry[]>>(item => item.Key,
             ("Flow", entries), ("Shader", ShaderNodes.Register(new())), ("Vfx", VfxNodes.Register(new())),
             ("Music", MusicVisual.Catalog.All.ToDictionary(item => item.Kind, item => item.Ports().ToArray())));

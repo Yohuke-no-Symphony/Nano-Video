@@ -1,0 +1,14 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:w="using:NanoVideo.Desktop.Workbench" x:DataType="w:ListActions"
+             x:Class="NanoVideo.Desktop.Workbench.ListActions" x:Name="Actions" HorizontalAlignment="Right">
+  <StackPanel Orientation="Horizontal">
+    <Button Classes="tool" Command="{Binding #Actions.AddCommand}" IsEnabled="{Binding #Actions.CanAdd}"
+            ToolTip.Tip="{DynamicResource NV.List.Add}" AutomationProperties.Name="{DynamicResource NV.List.Add}">
+      <w:WorkbenchIcon Kind="Plus" Width="16" Height="16"/>
+    </Button>
+    <Button Classes="tool" Command="{Binding #Actions.RemoveCommand}" IsEnabled="{Binding #Actions.CanRemove}"
+            ToolTip.Tip="{DynamicResource NV.Remove}" AutomationProperties.Name="{DynamicResource NV.Remove}">
+      <w:WorkbenchIcon Kind="Minus" Width="16" Height="16"/>
+    </Button>
+  </StackPanel>
+</UserControl>

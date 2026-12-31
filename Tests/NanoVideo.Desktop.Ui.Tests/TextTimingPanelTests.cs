@@ -15,6 +15,90 @@ namespace NanoVideo.Desktop.Ui.Tests;
 public sealed class TextTimingPanelTests
 {
     [AvaloniaFact]
+    public void AdjacentEdgesCanRollOrLeaveAGapAndMultiSelectMovesAsOneEdit()
+    {
+        var playback = new PlaybackViewModel();
+        playback.Configure(ProjectDocument.CreateDefault("Timing"), 4);
+        playback.SetPosition(1.25);
+        var layer = new TextLayer("ABCD")
+        {
+            Timing = [new(0, 1, 0, 1), new(1, 1, 1, 2), new(2, 1, 2.25, 3), new(3, 1, 3.75, 4)]
+        };
+        var clip = new Clip(Guid.NewGuid(), "Marks", ClipKind.Text, 0, 4) { Text = layer };
+        var edits = new List<TextLayer>();
+        var model = new TextTimingViewModel(clip, edit => edits.Add(edit(layer)), playback, new());
+        model.SelectCue(0, false);
+        model.PreviewDrag(0, TimelineGesture.Right, .24, .02);
+        Assert.Equal(1.25, model.Cues[0].EndSeconds);
+        Assert.Equal(1.25, model.Cues[1].StartSeconds);
+        model.FinishDrag(false);
+        Assert.Empty(edits);
+        Assert.Equal(layer.Timing, model.Cues);
+        model.Viewport.Link = false;
+        model.PreviewDrag(0, TimelineGesture.Right, -.25, .02);
+        Assert.Equal(.75, model.Cues[0].EndSeconds);
+        Assert.Equal(1, model.Cues[1].StartSeconds);
+        model.FinishDrag(false);
+        model.SelectCue(1, false);
+        model.SelectCue(2, true);
+        model.PreviewDrag(2, TimelineGesture.Move, .5, .01);
+        Assert.Equal("BC", model.Selected);
+        Assert.Equal(1.5, model.From);
+        Assert.Equal(3.5, model.To);
+        Assert.Equal(.25, model.Cues[2].StartSeconds - model.Cues[1].EndSeconds);
+        model.FinishDrag(true);
+        var moved = Assert.Single(edits);
+        Assert.True(TextTiming.Valid(moved));
+        Assert.Equal(1.5, moved.Timing[1].StartSeconds);
+        Assert.Equal(3.5, moved.Timing[2].EndSeconds);
+        model.Zoom(2, 1);
+        Assert.Equal(.5, model.Viewport.Range.Start);
+        Assert.Equal(2, model.Viewport.Range.Span);
+    }
+
+    [AvaloniaFact]
+    public async Task ExpandedEditorSelectsAndDragsFromTheActualLaneAndStaysBoundAfterCommit()
+    {
+        await using var app = new McpStudioFixture();
+        var window = app.Studio.Window;
+        var tools = window.Workbench.Tools.ToDictionary(tool => tool.Panel, tool => tool.Body.Content);
+        var timeline = Assert.IsType<TimelinePanel>(tools[WorkbenchPanel.Timeline]);
+        var playback = Assert.IsType<PlaybackViewModel>(timeline.DataContext);
+        playback.Editor.InsertLayer(ClipKind.Text);
+        var selection = new TextSelectionModel(playback.Editor);
+        selection.Edit(layer => layer with { Content = "AB", Timing = [new(0, 1, 0, 1), new(1, 1, 1, 2)] });
+        var panel = Assert.IsAssignableFrom<Control>(tools[WorkbenchPanel.Properties]);
+        var timing = Select(panel, 0, 1);
+        Press(timing.CueExpand);
+        var dialog = Assert.Single(window.OwnedWindows.OfType<TextTimingEditorWindow>());
+        try
+        {
+            Render(dialog);
+            using var frame = dialog.CaptureRenderedFrame();
+            var lane = dialog.Editor.CueLane;
+            var model = Assert.IsType<TextTimingViewModel>(lane.DataContext);
+            var scale = lane.Bounds.Width / model.Viewport.Range.Span;
+            var start = lane.TranslatePoint(new Point(scale + 2, lane.Bounds.Height - 15), dialog)!.Value;
+            var finish = new Point(start.X + scale * .25, start.Y);
+            dialog.MouseMove(start);
+            dialog.MouseDown(start, MouseButton.Left);
+            dialog.MouseMove(finish);
+            dialog.MouseUp(finish, MouseButton.Left);
+            Render(dialog);
+            var cues = selection.Clips.Single().Clip.Text!.Timing;
+            Assert.InRange(cues[0].EndSeconds, 1.23, 1.27);
+            Assert.Equal(cues[0].EndSeconds, cues[1].StartSeconds);
+            Assert.Equal(cues[1].StartSeconds, dialog.Editor.CueStart.Value);
+            Assert.Equal(1, dialog.Editor.CueContent.SelectionStart);
+            Assert.Equal(2, dialog.Editor.CueContent.SelectionEnd);
+        }
+        finally
+        {
+            dialog.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public async Task StylesPanelShowsOverlapsLocallyAndPreservesTheOtherEndpointThroughUndo()
     {
         await using var app = new McpStudioFixture();
@@ -36,14 +120,14 @@ public sealed class TextTimingPanelTests
         var original = Read();
         var timing = Select(panel, 0, 4);
         var model = Assert.IsType<TextTimingViewModel>(timing.DataContext);
-        timing.CueEnd.Value = 2.5m;
+        timing.CueEnd.Value = 2.5;
         Press(timing.CueSet);
         Render(panel);
         Assert.Equal(UiLanguage.Get("TextTimingConflict"), model.Error);
         Assert.True(timing.CueError.IsEffectivelyVisible);
         Assert.Equal(model.Error, timing.CueError.Text);
         Assert.Same(original, Read());
-        timing.CueEnd.Value = 1.5m;
+        timing.CueEnd.Value = 1.5;
         Press(timing.CueSet);
         Render(panel);
         Assert.Equal(start, Read().Timing[0].StartSeconds);
@@ -52,7 +136,7 @@ public sealed class TextTimingPanelTests
         await undo.ExecuteAsync(null);
         Assert.Equal(original.Timing, Read().Timing);
         timing = Select(panel, 0, 4);
-        timing.CueStart.Value = .5m;
+        timing.CueStart.Value = .5;
         Press(timing.CueSet);
         Assert.Equal(.5, Read().Timing[0].StartSeconds);
         Assert.Equal(end, Read().Timing[0].EndSeconds);
@@ -76,8 +160,8 @@ public sealed class TextTimingPanelTests
         var timing = Select(primary, 4, 1);
         Assert.Equal("á🎵", Assert.IsType<TextTimingViewModel>(timing.DataContext).Selected);
         Assert.False(timing.CueClear.IsEffectivelyEnabled);
-        timing.CueStart.Value = .125m;
-        timing.CueEnd.Value = 1.125m;
+        timing.CueStart.Value = .125;
+        timing.CueEnd.Value = 1.125;
         Press(timing.CueSet);
         var initial = Assert.Single(Read(first).Timing);
         Assert.Equal(new TextCue(0, 4, .125, 1.125), initial);

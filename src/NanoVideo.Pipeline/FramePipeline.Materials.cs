@@ -55,7 +55,7 @@ internal sealed partial class FramePipeline
         Action<SKCanvas> input, Action<SKCanvas>? second, CancellationToken token, float progress = 0,
         float energy = 1, float motion = 1, uint tint = 0xFFFFFFFF, float[]? bands = null,
         EffectInstance? effect = null, double seconds = 0, PropertyFrame? properties = null, Guid owner = default,
-        Guid nodeId = default)
+        Guid nodeId = default, Func<SKSizeI, SKImage?>? cueMap = null)
     {
         var material = Material(instance.MaterialId);
         var program = CompileMaterial(material);
@@ -153,7 +153,7 @@ internal sealed partial class FramePipeline
                 throw new InvalidDataException($"Texture2D {name}: {id}");
             }
         }
-        if (previewRecording.Value?.Work is { Available: true } work && program.UsesInput && !program.UsesInputB &&
+        if (previewRecording.Value?.Work is { Available: true } work && program.UsesInput && !program.UsesInputB && !program.UsesTextMap &&
             !program.UsesHistory && input.Target is ImageLayer or VideoLayer && decoded.Count == 0 && pictures.Count == 0)
         {
             // Independent inputs read no other layers. Keep timing local to each task to preserve the start time of other passes on the main thread.
@@ -178,6 +178,11 @@ internal sealed partial class FramePipeline
                 layer => surfaces.WithInput(program.UsesInputB ? second : null, other =>
         {
             var bindings = new Dictionary<string, SKImage>(pictures);
+            using var map = program.UsesTextMap ? cueMap?.Invoke(raster) : null;
+            if (map is not null)
+            {
+                bindings.Add("nv_cueMap", map);
+            }
             void Draw(int index)
             {
                 if (index == decoded.Count)
@@ -208,7 +213,7 @@ internal sealed partial class FramePipeline
     }
 
     private async ValueTask<Action<SKCanvas>> DrawCommands(DrawCommand[] commands, FrameContext frame, CancellationToken token,
-        Guid owner, Guid nodeId)
+        Guid owner, Guid nodeId, Func<SKSizeI, SKImage?> cueMap)
     {
         if (commands.All(c => c.Material is null && c.TextStyleId is null))
         {
@@ -230,7 +235,8 @@ internal sealed partial class FramePipeline
                 };
             }
             draws.Add(command.Material is { } instance
-                ? await MaterialLayer(instance, frame, draw, null, token, owner: owner, nodeId: nodeId).ConfigureAwait(false) : draw);
+                ? await MaterialLayer(instance, frame, draw, null, token, owner: owner, nodeId: nodeId, cueMap: cueMap)
+                    .ConfigureAwait(false) : draw);
         }
         return Compose(draws);
     }

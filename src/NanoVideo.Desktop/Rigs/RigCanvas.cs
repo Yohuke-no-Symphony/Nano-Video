@@ -3,12 +3,13 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
 using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Workbench;
 using NanoVideo.Rendering;
 using SkiaSharp;
 
 namespace NanoVideo.Desktop.Rigs;
 
-internal sealed class RigCanvas : Control
+internal sealed partial class RigCanvas : Control
 {
     private readonly RigRenderer renderer = new();
     private RigEditorViewModel? model;
@@ -22,6 +23,8 @@ internal sealed class RigCanvas : Control
     public RigCanvas()
     {
         Focusable = true;
+        ResourcesChanged += (_, _) => InvalidateVisual();
+        ActualThemeVariantChanged += (_, _) => InvalidateVisual();
         ClipToBounds = true;
         DataContextChanged += (_, _) =>
         {
@@ -63,19 +66,19 @@ internal sealed class RigCanvas : Control
         }
         var asset = vm.Draft;
         var area = new Rect(Screen(default), Screen(new(asset.Width, asset.Height)));
-        var border = new Pen(Brushes.Gray, 1);
-        var line = new Pen(Brushes.Turquoise, 1.5);
+        var palette = new WorkbenchPalette(this);
+        var border = new Pen(palette.Muted, 1);
+        var line = new Pen(palette.Accent, 1.5);
         context.DrawRectangle(null, border, area);
         if (vm.Binding is { } binding && vm.Frame is { } pose)
         {
             if (vm.DrawArtwork)
             {
-                var selected = vm.Isolate ? vm.Slot?.Id : null;
                 var scale = (float)Scale;
                 // Keep each recording independent of future draft changes and texture lifetimes.
                 using var recorder = new SKPictureRecorder();
                 var source = SKRect.Create(asset.Width, asset.Height);
-                renderer.Draw(recorder.BeginRecording(source), source, binding, pose, vm.Textures, selected);
+                renderer.Draw(recorder.BeginRecording(source), source, binding, vm.VisibleFrame(pose), vm.Textures);
                 var picture = recorder.EndRecording();
                 context.Custom(new RigPicture(new(Bounds.Size), picture, area.TopLeft, scale));
             }
@@ -83,24 +86,36 @@ internal sealed class RigCanvas : Control
             {
                 foreach (var bone in asset.Bones)
                 {
+                    if (!vm.ShowBone(bone.Id))
+                    {
+                        continue;
+                    }
                     var joint = pose.Joints[bone.Id];
                     var origin = Screen(joint.Origin);
                     var tip = Screen(joint.Transform(new(bone.Length, 0)));
-                    var active = bone.Id == vm.Bone.Id;
-                    context.DrawLine(new Pen(Brushes.Black, active ? 5 : 3), origin, tip);
-                    context.DrawLine(active ? line : new Pen(Brushes.White, 1), origin, tip);
-                    context.DrawEllipse(active ? Brushes.Turquoise : Brushes.White, border, origin, 5, 5);
-                    context.DrawEllipse(Brushes.Black, line, tip, 3, 3);
+                    var active = vm.SelectedBones.Contains(bone.Id);
+                    context.DrawLine(new Pen(palette.Background, active ? 5 : 3), origin, tip);
+                    context.DrawLine(active ? line : new Pen(palette.Text, 1), origin, tip);
+                    context.DrawEllipse(active ? palette.Accent : palette.Text, border, origin, 5, 5);
+                    context.DrawEllipse(palette.Background, line, tip, 3, 3);
                 }
                 foreach (var ik in asset.Constraints)
                 {
+                    if (!vm.ShowBone(ik.BoneId))
+                    {
+                        continue;
+                    }
                     var point = Screen(pose.Values[RigChannels.Target(ik.Id)].Vector);
                     context.DrawRectangle(pose.Unreachable.Contains(ik.Id) ? Brushes.OrangeRed : Brushes.Gold,
                         border, new Rect(point.X - 5, point.Y - 5, 10, 10));
                 }
             }
         }
-        if (vm.Slot is { } slot && (vm.MeshMode || vm.WeightMode || vm.Wireframe))
+        if (vm.ShowDiagnostics || vm.ShowInfluence || vm.WeightMode && vm.Heatmap)
+        {
+            DrawDiagnostics(context, vm);
+        }
+        if (vm.Slot is { } slot && vm.ShowLayer(slot.Id) && (vm.MeshMode || vm.WeightMode || vm.Wireframe))
         {
             var vertices = slot.Mesh.Vertices;
             var points = vertices.Select(v => vm.Binding is { } b && vm.Frame is { } f && vm.TestMode
@@ -124,12 +139,16 @@ internal sealed class RigCanvas : Control
             }
             if (vm.WeightMode || vm.MeshMode)
             {
+                var size = points.Length == 0 ? 0 :
+                    Math.Sqrt((points.Max(p => p.X) - points.Min(p => p.X)) *
+                        (points.Max(p => p.Y) - points.Min(p => p.Y)) / points.Length);
+                var radius = Math.Clamp(size * .24, 1.25, 4);
                 for (var i = 0; i < points.Length; i++)
                 {
                     var weight = vertices[i].Weights.FirstOrDefault(w => w.BoneId == vm.Bone.Id).Weight;
                     var hot = (byte)Math.Clamp(weight * 255, 0, 255);
                     IBrush color = vm.WeightMode ? new SolidColorBrush(Color.FromRgb(hot, 60, (byte)(255 - hot))) : Brushes.White;
-                    var r = vm.WeightMode ? 6 : 4;
+                    var r = i == vm.VertexIndex ? 5 : radius;
                     context.DrawEllipse(color, i == vm.VertexIndex ? line : border, points[i], r, r);
                 }
                 if (vm.WeightMode && cursor is { } point)
@@ -161,7 +180,7 @@ internal sealed class RigCanvas : Control
         }
         else if (vm.MeshMode || vm.WeightMode)
         {
-            if (vm.Slot is not { } slot || slot.Mesh.Vertices.Length == 0)
+            if (vm.Slot is not { } slot || !vm.LayerEditable || !vm.ShowLayer(slot.Id) || slot.Mesh.Vertices.Length == 0)
             {
                 return;
             }
@@ -191,8 +210,14 @@ internal sealed class RigCanvas : Control
                 {
                     tip = Screen(frame.Values[RigChannels.Target(ik.Id)].Vector);
                 }
-                var a = vm.ConstraintMode ? double.PositiveInfinity : ((Vector)(origin - point)).Length;
-                var z = vm.ConstraintMode && ik is null ? double.PositiveInfinity : ((Vector)(tip - point)).Length;
+                var a = vm.ConstraintMode || vm.BoneMode && vm.TransformTool is 2 or 3
+                    ? double.PositiveInfinity : ((Vector)(origin - point)).Length;
+                var z = vm.ConstraintMode && ik is null || vm.BoneMode && vm.TransformTool == 1
+                    ? double.PositiveInfinity : ((Vector)(tip - point)).Length;
+                if (!vm.ShowBone(b.Id) || vm.ProtectedItems.Contains(b.Id))
+                {
+                    a = z = double.PositiveInfinity;
+                }
                 return (Index: i, Distance: Math.Min(a, z), Pivot: a < z);
             }).OrderBy(c => c.Distance).ThenByDescending(c => c.Index == vm.BoneIndex).First();
             if (candidates.Distance > 14)

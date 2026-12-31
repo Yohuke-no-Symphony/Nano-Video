@@ -106,8 +106,8 @@ Each [EditorWindow](../src/NanoVideo.Scripting/EditorWindow.cs) receives an [Edi
 | Register | Give each public, concrete class a public parameterless constructor, unique menu path and stable ID. Omitting `Id` uses the fully qualified type name. |
 | Open or focus | From an input event call `ui.GetWindow<T>(assetId)`, `ui.CreateWindow<T>(assetId)` or `ui.Open(id, assetId, newInstance)`. Read `AssetId` and `InstanceId` on the context. Use `ui.Close()` or `ui.Repaint()` to close or redraw. |
 | Read | Inspect `Snapshot`, `Selection`, `Snapshot.AssetDatabase` and the playhead in `Selection.Time`. Override `OnSelectionChange` and `OnProjectChange` for selection and revision changes. Use `Snapshot.Editor.PingObject(id)` to locate an asset. |
-| Lay out controls | `ToolBar`, `Row`, `Column`, `Label`, `Button`, `Number`, `Text`, `Toggle`, `Vector`, `List`, `Tree` and `Canvas`. Tree paths use slashes. The vector control sends `preview`, `change` and `cancel`. |
-| Draw and interact | `Rect`, `Outline`, `Ellipse`, `Line`, `Text` and `Image` use X coordinates from 0 to 1000. Y, stroke and type sizes use logical pixels. Colors are ARGB. Image IDs identify project images. Handle `down`, `drag`, `up`, `move`, `wheel`, `key`, `focus`, `blur`, `drop` and `cancel`. The host captures pointer drags. Escape and capture loss cancel an active drag. Use `Delta` for custom zoom and `AssetId` on drops from the asset tree. |
+| Lay out controls | `ToolBar`, `Row`, `Column`, `Label`, `Button`, `Number`, `Scalar`, `Text`, `Toggle`, `Vector`, `List`, `ReorderList`, `Tree` and `Canvas`. Tree paths use slashes. The vector control sends `preview`, `change` and `cancel`. |
+| Draw and interact | `Rect`, `Outline`, `Ellipse`, `Line`, `Text` and `Image` use X coordinates from 0 to 1000. Y, stroke and type sizes use logical pixels. Colors accept ARGB values or workbench brush names. Image IDs identify project images. Handle `down`, `drag`, `up`, `move`, `wheel`, `key`, `focus`, `blur`, `drop` and `cancel`. The host captures pointer drags. Escape and capture loss cancel an active drag. Use `Delta` for custom zoom and `AssetId` on drops from the asset tree. |
 | Change the project | Propose one `EditorChangeSet` with the current revision and timeline. Use `ui.Preview(changes)` while dragging, then `ui.Apply(changes)` on release. Discard temporary values on cancel. A single text or timing edit enters undo history once. Other timeline edits and asset batches use review dialogs. |
 
 The desktop checks the active instance, trust generation, selection, source, revision, timeline, locks and project constraints. Edits are available while stopped. Keep draft state separate from applied edits. Docking and switching layouts retain the running session. Window identity and layout are local. `SaveState()` and `RestoreState(string)` opt into an in-memory checkpoint across script replacement and worker restart. The replacement must compile, restore and render its first view before taking over. A broken replacement leaves the previous worker interactive and shows the diagnostic. When the active worker itself fails, use Retry to restart it from the last successful checkpoint. Closing a project or revoking trust ends its sessions.
@@ -117,6 +117,66 @@ When switching or closing a project, the desktop writes the open instance IDs, d
 Use `SaveLocalState()` and `RestoreLocalState(string)` for view preferences such as zoom or selection. Native windows can use `DesktopEditorContext.LocalState`. Returning `null` opts out. A new instance starts with its own defaults. The normal menu command reuses the last closed instance’s preferences for the same window type and resource. Preferences are stored as plain text. Keep secrets, uncommitted changes and project data out of them. Temporary `SaveState()` checkpoints end with the worker session.
 
 The desktop compiles project tools with their runtime dependencies. Preview and export compile runtime files independently and exclude `Assets/Editor/`. Put rendering helpers outside that directory. A broken editor can be repaired without blocking unrelated windows or export. The project and asset packages retain source and templates. Render snapshots exclude editor code and uncommitted drafts.
+
+## Reuse workbench controls in project windows
+
+The numeric fields and row grips from the [bone and motion editors](rig-editing.md) are available in project AXAML. The script only needs `NanoVideo.Scripting`. Declare the same keys on every redraw.
+
+| AXAML and script | Interaction |
+| --- | --- |
+| `<nv:ScalarEditor Value="{Binding speed}" Step="0.05" Minimum="0" Maximum="2"/>` with `ui.Scalar("speed", speed)` | Set `Integer="True"` to round. A drag sends `preview`, release or a confirmed text edit sends `change`, and Escape during a drag sends `cancel`. Store the returned value on `change`. Existing `ui.Number` calls also bind to this control. |
+| `<nv:VectorEditor x:Name="offset" Compact="True"/>` with `ui.Vector("offset", x, y)` | The compact display shortens unfocused numbers. Editing and dragging retain the original precision. |
+| `<nv:ToolBar x:Name="tools"><Button Command="{Binding apply}" Icon="Save"/></nv:ToolBar>` | Declare `ui.Button("apply", "Save")` inside `ui.ToolBar("tools", () => { ... })`. The bar wraps at narrow widths. Icon buttons use the script label for their tooltip and accessible name. |
+| `<nv:ReorderList ItemsSource="{Binding layers}"/>` with `ui.ReorderList("layers", names, selected)` | This returns the selected index. A grip drag or Alt+Up/Down sends `reorder`. Check `ui.Event.Target == "layers"`, remove the item at `FromIndex` and insert it at the final `ToIndex` before rendering the updated list. Existing `ui.List` calls also bind to this control. |
+| `<TreeView ItemsSource="{Binding hierarchy}"/>` with `ui.Tree("hierarchy", paths, selected)` | Use slash-separated paths. Branches keep their collapsed state when the same paths appear after an update. |
+
+`canvas.Rect(0, 0, 1000, 24, "WorkbenchAccent")` uses the current accent brush. Line, rectangle, outline, ellipse and text commands accept `WorkbenchAccent`, `WorkbenchBackground`, `WorkbenchSurface`, `WorkbenchBorder`, `WorkbenchText`, `WorkbenchMuted`, `WorkbenchSelection`, `WorkbenchMenuPressed`, `WorkbenchOnAccent`, `WorkbenchButton`, `WorkbenchButtonBorder`, `WorkbenchTool`, `WorkbenchHover`, `WorkbenchField` and `WorkbenchFieldBorder`. The surface refreshes the brushes when the theme changes. Use `PropertyField` for project properties in a custom Inspector.
+
+### Combine controls in a row
+
+Bind `<ListBox ItemsSource="{Binding layers}"/>` to `ui.ListRows`, or `<nv:ReorderList ItemsSource="{Binding layers}"/>` to `ui.ReorderRows`. Both methods return the selected index and accept `dropExtensions`. Existing string lists keep using `ui.List` and `ui.ReorderList`.
+
+Give every `EditorListRow` a stable, nonempty key unique within its list. The host combines the title with optional detail text, a workbench icon, a checkbox and a button in a compiled template. Omit `Checked` or `Action` to hide the corresponding control. Text is literal. Project scripts cannot provide a XAML row template.
+
+```csharp
+if (ui.Event is { Kind: "rowToggle", Target: "layers", RowKey: "body" })
+{
+    visible = ui.Event.Number == 1;
+}
+if (ui.Event is { Kind: "rowAction", Target: "layers", RowKey: "body" })
+{
+    ui.Snapshot.Editor.PingObject(imageId);
+}
+selected = ui.ReorderRows("layers",
+    [new EditorListRow("body", "Body", "Base layer", "Image", visible, "Locate")],
+    selected, dropExtensions: [".png"]);
+```
+
+Here `visible`, `selected` and the image GUID `imageId` belong to the window. A toggle requests `Number` of 1 or 0. Return the accepted value in the next row. `RowKey` and zero-based `RowIndex` identify the affected item for selection, checkbox and button events, the source for `reorder` and the target for `drop`. Empty space has no key and index −1.
+
+### Drop project references onto a list
+
+Pass `dropExtensions` to `ui.List` or `ui.ReorderList` to accept assets from the Project panel. An omitted or empty list disables drops. Extensions are case-insensitive and the leading dot is optional. The desktop highlights a valid target. The worker receives `Kind = "drop"`, the list key in `Target`, the project GUID in `AssetId` and the zero-based row in `ToIndex`. Empty space gives `-1`. The script decides how to update the list. A drop keeps the current selection and is separate from a grip `reorder` event.
+
+For example, bind `<ListBox ItemsSource="{Binding motions}" Height="120"/>`. Store a `List<Guid> motions` and an `int selected` on the window. In `CreateGUI`, replace a row or append on empty space. This changes only the window's own references.
+
+```csharp
+var assets = ui.Snapshot.AssetDatabase;
+if (ui.Event is { Kind: "drop", Target: "motions", AssetId: { } id, ToIndex: var row } &&
+    assets.GetAssetInfo(id) is { Missing: false, Extension: ".nvanim" })
+{
+    if (row == -1)
+    {
+        motions.Add(id);
+    }
+    else if ((uint)row < motions.Count)
+    {
+        motions[row] = id;
+    }
+}
+var names = motions.Select(key => assets.GetAssetInfo(key)?.Name ?? key.ToString());
+selected = ui.List("motions", names, selected, dropExtensions: [".nvanim"]);
+```
 
 ## Bind a custom Inspector
 
@@ -151,7 +211,7 @@ public sealed class Fade : IInspectorEditor
 
 Project AXAML uses a checked subset of Avalonia markup. The host constructs the controls. `x:Class`, CLR types, arbitrary bindings, method handlers, external URIs and executable markup are rejected. Use relative file references within `Assets/`. Files receive metadata and participate in dependency tracking, move and copy operations and package export.
 
-- Use `UserControl`, `StackPanel`, `Grid`, `DockPanel`, `ScrollViewer`, `Border`, `TextBlock`, `Button`, `TextBox`, `NumericUpDown`, `CheckBox`, `ListBox` and `TreeView`. The `using:NanoVideo` namespace adds `ToolBar`, `Canvas`, `InspectorSection`, `InspectorRow`, `VectorEditor`, `WorkbenchIcon`, `PropertyField` and `Include`.
+- Use `UserControl`, `StackPanel`, `Grid`, `DockPanel`, `ScrollViewer`, `Border`, `TextBlock`, `Button`, `TextBox`, `NumericUpDown`, `CheckBox`, `ListBox` and `TreeView`. The `using:NanoVideo` namespace adds `ToolBar`, `Canvas`, `InspectorSection`, `InspectorRow`, `ScalarEditor`, `VectorEditor`, `ReorderList`, `WorkbenchIcon`, `PropertyField` and `Include`.
 - Match an input key with `x:Name` or a simple `{Binding key}` for `Text`, `Value`, `IsChecked`, `ItemsSource` or `Command`. Layout properties include grid tracks, row and column placement, alignment, size, spacing and padding.
 - Attach `StyleInclude` to local styles. Use a control type followed by class, name or state selectors. Use `ResourceInclude` for local solid brushes and `DynamicResource` for workbench colors such as `WorkbenchAccent`. Use `<nv:Include Source="Part.axaml"/>` for reusable view fragments. The host reports missing references, cycles and invalid field names. `.nvstyle` remains the text style format for the rendered picture.
 

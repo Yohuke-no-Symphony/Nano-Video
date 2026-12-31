@@ -26,9 +26,15 @@ public static class ComponentObjects
     };
 
     public static bool Accepts(ComponentObjectKind kind, ProjectDocument document, Guid id) =>
+        kind == ComponentObjectKind.TextTrack && document.Sequence.Tracks.Any(track => track.Id == id && IsTextTrack(track)) ||
+        kind == ComponentObjectKind.TextClip && document.Sequence.Tracks.Any(track => track.Clips.Any(c => c.Id == id && IsTextClip(c))) ||
         kind is ComponentObjectKind.Any or ComponentObjectKind.Track && document.Sequence.Tracks.Any(track => track.Id == id) ||
         kind is ComponentObjectKind.Any or ComponentObjectKind.Clip &&
             document.Sequence.Tracks.Any(track => track.Clips.Any(clip => clip.Id == id)) ||
         document.Assets.Any(asset => asset.Id == id && Accepts(kind, asset)) ||
         document.Resources.Any(resource => resource.Id == id && Accepts(kind, resource));
+
+    public static bool IsTextClip(Clip clip) => clip is { Kind: ClipKind.Text, Text: not null };
+
+    public static bool IsTextTrack(Track track) => track.Kind == TrackKind.Standard && track.Clips.Any(IsTextClip);
 }

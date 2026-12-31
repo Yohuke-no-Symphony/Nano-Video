@@ -51,6 +51,87 @@ public sealed class EditorWindowTests(Xunit.Abstractions.ITestOutputHelper outpu
     }
 
     [Fact]
+    public async Task StructuredRowsUseStableKeysAndRejectDuplicateKeysWithinAList()
+    {
+        var script = Script("""
+            using NanoVideo.Scripting;
+            [EditorWindowMenu("Tools / Rows", Id = "rows")]
+            public sealed class Rows : EditorWindow
+            {
+                public override void CreateGUI(EditorWindowContext ui)
+                {
+                    var enabled = ui.Event is { Kind: "rowToggle", Target: "layers", RowKey: "a", RowIndex: 0, Number: 1 };
+                    var row = new EditorListRow("a", "Title", "Detail", "Image", enabled, "Open");
+                    ui.ListRows("layers", [row]);
+                    var second = ui.Event.Kind == "invalid" ? row : new EditorListRow("b", "Other");
+                    ui.ReorderRows("ordered", [second, row], dropExtensions: [".png"]);
+                    ui.List("empty", []);
+                }
+            }
+            """);
+        var project = ProjectScripts.Compile([script]);
+        Assert.True(project.Success, project.Message);
+        var snapshot = EditorSnapshot.From(ProjectDocument.CreateDefault("Tool"), 1);
+        await using var worker = new ScriptWorkerClient();
+        worker.SetProject(project);
+        var instance = Guid.NewGuid();
+        Task<ScriptResult> Draw(EditorWindowEvent input) => worker.DrawWindowAsync(new("rows", instance, input),
+            snapshot, new(), TimeSpan.FromSeconds(10), true, CancellationToken.None);
+        var toggle = await Draw(new("rowToggle", "layers", Number: 1) { RowKey = "a", RowIndex = 0 });
+        Assert.True(toggle.Success, toggle.Diagnostics.FirstOrDefault()?.Message);
+        var widgets = toggle.Window!.Widgets;
+        Assert.Equal(new EditorListRow("a", "Title", "Detail", "Image", true, "Open"), Assert.Single(widgets[0].Rows!));
+        Assert.Equal([".png"], widgets[1].DropExtensions!);
+        Assert.Null(widgets[1].Items);
+        Assert.Empty(widgets[2].Items!);
+        var moved = await Draw(new("change", "ordered", Number: 0) { RowKey = "a", RowIndex = 0 });
+        Assert.Equal(1, moved.Window!.Widgets[1].Number);
+        var invalid = await Draw(new("invalid"));
+        Assert.False(invalid.Success);
+        Assert.Contains(invalid.Diagnostics, error => error.Message.Contains("ordered/a", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ListDropsCarryReferenceAndRowWithoutChangingSelection()
+    {
+        var script = Script("""
+            using NanoVideo.Scripting;
+            [EditorWindowMenu("Tools / Layers", Id = "layers")]
+            public sealed class Layers : EditorWindow
+            {
+                public override void CreateGUI(EditorWindowContext ui)
+                {
+                    var selected = ui.List("images", ["A", "B"], 1, dropExtensions: ["png", ".PNG", " .webp "]);
+                    var motion = ui.ReorderList("motions", [], dropExtensions: [".nvanim"]);
+                    ui.List("labels", []);
+                    if (ui.Event is { Kind: "drop", AssetId: { } id, ToIndex: var row })
+                    {
+                        ui.Label("result", $"{ui.Event.Target}/{id}/{row}/{selected}/{motion}");
+                    }
+                }
+            }
+            """);
+        var project = ProjectScripts.Compile([script]);
+        Assert.True(project.Success, project.Message);
+        var snapshot = EditorSnapshot.From(ProjectDocument.CreateDefault("Tool"), 1);
+        await using var worker = new ScriptWorkerClient();
+        worker.SetProject(project);
+        var instance = Guid.NewGuid();
+        foreach (var (target, row) in new[] { ("images", 0), ("motions", -1) })
+        {
+            var asset = Guid.NewGuid();
+            var request = new EditorWindowRequest("layers", instance, new("drop", target, AssetId: asset) { ToIndex = row });
+            var result = await worker.DrawWindowAsync(request, snapshot, new(), TimeSpan.FromSeconds(10), true, CancellationToken.None);
+            Assert.True(result.Success, result.Diagnostics.FirstOrDefault()?.Message);
+            var widgets = result.Window!.Widgets;
+            Assert.Equal([".png", ".webp"], widgets[0].DropExtensions!);
+            Assert.Equal([".nvanim"], widgets[1].DropExtensions!);
+            Assert.Null(widgets[2].DropExtensions);
+            Assert.Equal($"{target}/{asset}/{row}/1/-1", widgets[3].Text);
+        }
+    }
+
+    [Fact]
     public async Task TrustedWorkerKeepsInstancesAndRehydratesOnlyExplicitState()
     {
         var token = CancellationToken.None;

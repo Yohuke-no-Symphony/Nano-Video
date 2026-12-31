@@ -1,10 +1,9 @@
 namespace NanoVideo.Core.Projects;
 
-internal sealed record RigStateSample(RigState State, RigAnimation Motion, double Entry, double Fade)
+internal sealed record RigStateSample(RigState[] Path, double Entry, double Offset = 0, RigFade? Fade = null, int ExitDepth = -1,
+    double? StoppedAt = null, RigPoseMix? StoppedPose = null)
 {
-    public double Time(double clock)
-    {
-        var time = State.Offset + (State.SyncToSource ? clock : clock - Entry) * State.Speed;
-        return State.Loop ? time % Motion.Duration : Math.Clamp(time, 0, Motion.Duration);
-    }
+    internal RigState State => Path[^1];
+
+    internal double Elapsed(double clock) => State.Offset + Offset + ((StoppedAt ?? clock) - (State.SyncToSource ? 0 : Entry)) * State.Speed;
 }

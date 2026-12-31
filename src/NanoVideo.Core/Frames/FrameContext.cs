@@ -19,6 +19,8 @@ public sealed record FrameContext(long FrameIndex, FrameRate FrameRate)
     public FrameAnchor Anchor { get; init; } = new(.5f, .5f);
     public double ClipSeconds { get; init; }
     public double ClipSourceSeconds { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public TextTimingSnapshot? Text { get; init; }
     public int CanvasWidth { get; init; }
     public int CanvasHeight { get; init; }
 

@@ -288,7 +288,8 @@ internal sealed class CompiledScript : IDisposable
         {
             return failure;
         }
-        evaluate!.Invoke(instance, [frame, preparedInputs]);
+        var writer = new RigParameterWriter(preparedInputs);
+        evaluate!.Invoke(instance, [frame, preparedInputs with { Commands = writer }]);
         var outputs = new Dictionary<string, PropertyValue>();
         foreach (var port in analysis.Ports.Where(port => port.IsOutput))
         {
@@ -306,7 +307,12 @@ internal sealed class CompiledScript : IDisposable
             }
             outputs.Add(port.Id, value);
         }
-        return new(null, [], analysis.Diagnostics) { ComponentOutputs = outputs, Simulation = snapshot };
+        return new(null, [], analysis.Diagnostics)
+        {
+            ComponentOutputs = outputs,
+            Simulation = snapshot,
+            AnimatorWrites = writer.Writes.Count == 0 ? null : [.. writer.Writes]
+        };
     }
 
     internal ScriptResult Click(InspectorRequest request)

@@ -1,44 +1,103 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:local="using:NanoVideo.Desktop.Timeline"
+             xmlns:w="using:NanoVideo.Desktop.Workbench"
              x:Class="NanoVideo.Desktop.Timeline.TextTimingView"
              x:DataType="local:TextTimingViewModel"
-             x:ClassModifier="internal"
-             IsVisible="{Binding Visible}">
+             x:ClassModifier="internal" Classes="editorPanel">
   <UserControl.Styles>
-    <Style Selector="NumericUpDown">
-      <Setter Property="FormatString" Value="0.000#########################"/>
-      <Setter Property="Increment" Value="0.01"/>
-      <Setter Property="Minimum" Value="0"/>
-      <Setter Property="MinWidth" Value="0"/>
+    <Style Selector="TextBlock.label">
       <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchMuted}"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
     </Style>
-    <Style Selector="Button">
+    <Style Selector="Button.action">
       <Setter Property="FontSize" Value="12"/>
       <Setter Property="Padding" Value="7,4"/>
     </Style>
   </UserControl.Styles>
-  <StackPanel Spacing="4">
+  <StackPanel Spacing="6">
     <TextBlock x:Name="CueRemoved" Text="{DynamicResource NV.TextTimingRemoved}" Classes="validationError"
                IsVisible="{Binding Removed}"/>
-    <StackPanel Spacing="4" IsVisible="{Binding Active}">
-      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
-        <TextBlock Text="{DynamicResource NV.TextTiming}" VerticalAlignment="Center" FontSize="12"/>
-        <TextBlock Grid.Column="1" Text="{Binding Selected}" ToolTip.Tip="{Binding Selected}" MaxLines="1"
-                   Foreground="{DynamicResource WorkbenchMuted}" TextAlignment="Right" TextTrimming="CharacterEllipsis"/>
-      </Grid>
-      <Grid ColumnDefinitions="*,*" ColumnSpacing="4">
-        <NumericUpDown x:Name="CueStart" Value="{Binding From, Mode=TwoWay}"
-                       AutomationProperties.Name="{DynamicResource NV.TextCueStart}" ToolTip.Tip="{DynamicResource NV.TextCueStart}"/>
-        <NumericUpDown x:Name="CueEnd" Grid.Column="1" Value="{Binding To, Mode=TwoWay}"
-                       AutomationProperties.Name="{DynamicResource NV.TextCueEnd}" ToolTip.Tip="{DynamicResource NV.TextCueEnd}"/>
-      </Grid>
-      <WrapPanel ItemSpacing="4" LineSpacing="4">
-        <Button x:Name="CueSet" Content="{DynamicResource NV.TextCueSet}" Command="{Binding SetCommand}"/>
-        <Button x:Name="CueSplit" Content="{DynamicResource NV.TextCueSplit}" Command="{Binding SplitCommand}"/>
-        <Button x:Name="CueClear" Content="{DynamicResource NV.TextCueClear}" Command="{Binding ClearCommand}"/>
-      </WrapPanel>
-      <TextBlock x:Name="CueError" Text="{Binding Error}" Classes="validationError" IsVisible="{Binding HasError}"/>
-    </StackPanel>
+    <Grid ColumnDefinitions="*,Auto">
+      <TextBlock Text="{DynamicResource NV.NodeTextTimingGroup}" Classes="label"/>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="1">
+        <Button Classes="tool" Command="{Binding ZoomOutCommand}" ToolTip.Tip="{DynamicResource NV.TextCueZoomOut}"
+                AutomationProperties.Name="{DynamicResource NV.TextCueZoomOut}">
+          <w:WorkbenchIcon Kind="ZoomOut" Width="15" Height="15"/>
+        </Button>
+        <Button Classes="tool" Command="{Binding ZoomInCommand}" ToolTip.Tip="{DynamicResource NV.TextCueZoomIn}"
+                AutomationProperties.Name="{DynamicResource NV.TextCueZoomIn}">
+          <w:WorkbenchIcon Kind="ZoomIn" Width="15" Height="15"/>
+        </Button>
+        <Button Classes="tool" Command="{Binding FitCommand}" ToolTip.Tip="{DynamicResource NV.TextCueFit}"
+                AutomationProperties.Name="{DynamicResource NV.TextCueFit}">
+          <w:WorkbenchIcon Kind="Fit" Width="15" Height="15"/>
+        </Button>
+        <Button x:Name="CueExpand" Classes="tool" IsVisible="{Binding !Expanded}" Click="Expand"
+                ToolTip.Tip="{DynamicResource NV.TextCueExpand}" AutomationProperties.Name="{DynamicResource NV.TextCueExpand}">
+          <w:WorkbenchIcon Kind="Expand" Width="15" Height="15"/>
+        </Button>
+      </StackPanel>
+    </Grid>
+    <Grid x:Name="Body" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" RowSpacing="5" ColumnSpacing="8">
+      <StackPanel Spacing="5">
+        <TextBox x:Name="CueContent" IsVisible="{Binding Expanded}" IsReadOnly="True"
+                 Text="{Binding Content, Mode=OneWay}" TextWrapping="Wrap" Height="80"
+                 AutomationProperties.Name="{DynamicResource NV.TextTiming}"/>
+        <Border CornerRadius="4" ClipToBounds="True" BorderBrush="{DynamicResource WorkbenchBorder}" BorderThickness="1">
+          <local:TextTimingLane x:Name="CueLane" Height="94" ToolTip.Tip="{DynamicResource NV.TextCueMoveHint}"
+                                AutomationProperties.Name="{DynamicResource NV.TextTiming}"/>
+        </Border>
+        <WrapPanel ItemSpacing="10" LineSpacing="2">
+          <CheckBox IsChecked="{Binding Viewport.Link, Mode=TwoWay}" Content="{DynamicResource NV.TextCueLink}"/>
+          <CheckBox IsChecked="{Binding Viewport.Snap, Mode=TwoWay}" Content="{DynamicResource NV.TextCueSnap}"/>
+          <CheckBox IsChecked="{Binding Viewport.ShowWaveform, Mode=TwoWay}" Content="{DynamicResource NV.TextCueAudio}"
+                    IsVisible="{Binding HasAudio}"/>
+        </WrapPanel>
+        <ComboBox ItemsSource="{Binding AudioNames}" SelectedIndex="{Binding Viewport.AudioTrack, Mode=TwoWay}"
+                  IsVisible="{Binding Viewport.ShowWaveform}" IsEnabled="{Binding HasAudio}" FontSize="12"
+                  AutomationProperties.Name="{DynamicResource NV.TextCueAudio}" HorizontalAlignment="Stretch"/>
+      </StackPanel>
+      <StackPanel x:Name="Detail" Grid.Row="1" Spacing="5">
+        <TextBlock Text="{DynamicResource NV.TextCueNoSelection}" Classes="label" IsVisible="{Binding !Active}"/>
+        <StackPanel Spacing="5" IsVisible="{Binding Active}">
+          <TextBlock Text="{Binding Selected}" ToolTip.Tip="{Binding Selected}" MaxLines="1" FontWeight="Medium"
+                     TextTrimming="CharacterEllipsis"/>
+          <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="6" RowSpacing="3">
+            <TextBlock Classes="label" Text="{DynamicResource NV.TextCueStart}"/>
+            <TextBlock Classes="label" Grid.Column="1" Text="{DynamicResource NV.TextCueEnd}"/>
+            <w:ScalarEditor Grid.Row="1" x:Name="CueStart" Value="{Binding From, Mode=TwoWay}" Minimum="0" Step="0.01"
+                            Focusable="True" AutomationProperties.Name="{DynamicResource NV.TextCueStart}"/>
+            <w:ScalarEditor Grid.Row="1" Grid.Column="1" x:Name="CueEnd" Value="{Binding To, Mode=TwoWay}" Minimum="0" Step="0.01"
+                            Focusable="True" AutomationProperties.Name="{DynamicResource NV.TextCueEnd}"/>
+          </Grid>
+          <Grid ColumnDefinitions="*,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="6" RowSpacing="3">
+            <TextBlock Classes="label" Text="{DynamicResource NV.SequenceDuration}"/>
+            <TextBlock Classes="label" Grid.Column="1" Grid.ColumnSpan="2" Text="{DynamicResource NV.PortCueMotion}"/>
+            <TextBlock Classes="label" Grid.Row="1" Text="{Binding Duration, StringFormat='{}{0:0.###} s'}"/>
+            <w:ScalarEditor Grid.Row="1" Grid.Column="1" Value="{Binding Motion, Mode=TwoWay}" Integer="True"
+                            Minimum="0" Maximum="{Binding MaximumMotion}" Step="1" AutomationProperties.Name="{DynamicResource NV.PortCueMotion}"/>
+            <Button Grid.Row="1" Grid.Column="2" Classes="tool" Command="{Binding AddMotionCommand}"
+                    ToolTip.Tip="{DynamicResource NV.TextCueAddMotion}" AutomationProperties.Name="{DynamicResource NV.TextCueAddMotion}">
+              <w:WorkbenchIcon Kind="Add" Width="14" Height="14"/>
+            </Button>
+          </Grid>
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6" IsVisible="{Binding CanClear}">
+            <TextBlock Classes="label" Text="{DynamicResource NV.TextCueCurve}"/>
+            <Border Background="{DynamicResource WorkbenchBackground}" CornerRadius="3" Padding="3" Grid.Column="1">
+              <local:TextCueCurve Height="32" Motion="{Binding Motion}"/>
+            </Border>
+          </Grid>
+          <WrapPanel ItemSpacing="4" LineSpacing="4">
+            <Button x:Name="CueSet" Classes="action primary" Content="{DynamicResource NV.TextCueSet}" Command="{Binding SetCommand}"/>
+            <Button x:Name="CueSplit" Classes="action" Content="{DynamicResource NV.TextCueSplit}" Command="{Binding SplitCommand}"/>
+            <Button x:Name="CueClear" Classes="action" Content="{DynamicResource NV.TextCueClear}" Command="{Binding ClearCommand}"/>
+          </WrapPanel>
+          <TextBlock x:Name="CueError" Text="{Binding Error}" Classes="validationError" IsVisible="{Binding HasError}"/>
+        </StackPanel>
+      </StackPanel>
+    </Grid>
   </StackPanel>
 </UserControl>

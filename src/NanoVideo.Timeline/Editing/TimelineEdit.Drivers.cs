@@ -5,6 +5,9 @@ namespace NanoVideo.Timeline;
 
 public static partial class TimelineEdit
 {
+    private static IEnumerable<RigParameterBinding> RigInputs(Clip clip) =>
+        (clip.Rig?.Parameters ?? []).Concat((clip.SuspendedRigs ?? []).SelectMany(r => r.Instance.Parameters));
+
     // An object can temporarily leave its track or survive only to the right of a cut. Check lost sources only in the final snapshot.
     private static TimelineSequence ProtectSources(TimelineSequence before, TimelineSequence after)
     {
@@ -29,7 +32,8 @@ public static partial class TimelineEdit
         foreach (var track in after.Tracks)
         {
             if (UsesSource(track.Drivers) || track.Components.Any(UsesObject) ||
-                track.Clips.Any(c => UsesSource(c.Drivers) || c.Components.Any(UsesObject)) ||
+                track.Clips.Any(c => UsesSource(c.Drivers) || c.Components.Any(UsesObject) ||
+                    RigInputs(c).Any(p => p.Source == RigParameterSource.Component && removed.Contains(p.SourceId))) ||
                 TimelineProperties.Instances(track).Any(e => UsesSource(e.Drivers)))
             {
                 throw new InvalidOperationException(LanguageCatalog.Get("TimelineSourceInUse"));
@@ -94,11 +98,19 @@ public static partial class TimelineEdit
             }
         }
         sequence = ClipBindings.MapOwners(sequence, effect => effect, clip =>
-            clip.Components.Length > 0 && byObject.TryGetValue(clip.Id, out var fragment) ? clip with
+        {
+            if (!byObject.TryGetValue(clip.Id, out var fragment) || clip.Components.Length == 0 && !RigInputs(clip).Any())
             {
-                Components = clip.Components.Select(c => c.Copy(id => fragment.Ids.GetValueOrDefault(id, id),
-                    fragment.Preserve)).ToArray()
-            } : clip);
+                return clip;
+            }
+            Guid Map(Guid id) => fragment.Ids.GetValueOrDefault(id, id);
+            return clip with
+            {
+                Components = clip.Components.Select(c => c.Copy(Map, fragment.Preserve)).ToArray(),
+                Rig = clip.Rig?.Remap(Map),
+                SuspendedRigs = clip.SuspendedRigs?.Select(r => r with { Instance = r.Instance.Remap(Map) }).ToArray()
+            };
+        });
         return RewriteDrivers(sequence, (id, drivers) => drivers.Count > 0 && byObject.TryGetValue(id, out var copy)
             ? PropertyDriver.Remap(drivers, copy.Ids, copy.Preserve) : drivers);
     }

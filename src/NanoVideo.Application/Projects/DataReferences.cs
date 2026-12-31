@@ -37,6 +37,10 @@ internal static class DataReferences
     {
         var root = JsonNode.Parse(source)!.AsObject();
         var changed = false;
+        if (!settings && root["TypeId"]?.GetValue<string>() == RigMask.TYPE_ID)
+        {
+            Remap(root["Data"]?["RigId"]);
+        }
         Visit(settings ? root : root["Data"]);
         if (!settings)
         {

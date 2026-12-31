@@ -20,8 +20,9 @@ public static class RigMotionData
                     return doc;
                 }
             }
-            else if (typeId == RigAnimation.TYPE_ID && root.TryGetProperty(nameof(RigAnimation.Curves), out _) &&
-                     !root.TryGetProperty(nameof(DataAssetDocument.Data), out _))
+            else if (!root.TryGetProperty(nameof(DataAssetDocument.Data), out _) &&
+                (typeId == RigAnimation.TYPE_ID && root.TryGetProperty(nameof(RigAnimation.Curves), out _) ||
+                 typeId == RigAnimator.TYPE_ID && root.TryGetProperty(nameof(RigAnimator.Layers), out _)))
             {
                 return new(typeId, root.Clone());
             }

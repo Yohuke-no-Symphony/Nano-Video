@@ -53,23 +53,41 @@ internal sealed record RigHandles(RigPlayback Playback, RigFrame Frame, Matrix M
 
     private static double Distance(Point a, Point b) => ((Vector)(a - b)).Length;
 
-    public string? Hit(Point pointer)
+    public string? Hit(Point pointer, string? selected = null, bool includeOrigins = false, bool preferOrigins = false)
     {
+        string? nearest = null;
+        var bestDistance = double.PositiveInfinity;
+        var bestRank = -1;
+        void Consider(Point screen, double radius, string channel, bool origin = false)
+        {
+            var distance = Distance(screen, pointer);
+            var rank = (origin && preferOrigins ? 2 : 0) + (channel == selected ? 1 : 0);
+            // A tip and its child origin can project to the same pixel after different transforms.
+            var tied = Math.Abs(distance - bestDistance) < 1e-7;
+            if (distance <= radius && (tied ? rank > bestRank : distance < bestDistance))
+            {
+                nearest = channel;
+                bestDistance = distance;
+                bestRank = rank;
+            }
+        }
         foreach (var ik in Asset.Constraints.Reverse())
         {
-            if (Distance(Screen(Frame.Values[RigChannels.Target(ik.Id)].Vector), pointer) <= 10)
-            {
-                return RigChannels.Target(ik.Id);
-            }
+            var target = RigChannels.Target(ik.Id);
+            Consider(Screen(Frame.Values[target].Vector), 10, target);
         }
         foreach (var bone in Asset.Bones.Reverse())
         {
-            if (Distance(Tip(bone), pointer) <= 8)
+            Consider(Tip(bone), 8, RigChannels.Rotation(bone.Id));
+        }
+        if (includeOrigins)
+        {
+            foreach (var bone in Asset.Bones.Reverse())
             {
-                return RigChannels.Rotation(bone.Id);
+                Consider(Screen(Frame.Joints[bone.Id].Origin), 8, RigChannels.Position(bone.Id), true);
             }
         }
-        return null;
+        return nearest;
     }
 
     public PropertyValue Drag(string key, Point pointer)

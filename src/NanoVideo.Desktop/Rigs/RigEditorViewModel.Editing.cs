@@ -17,6 +17,10 @@ internal sealed partial class RigEditorViewModel
 
     private void SetTest(string key, PropertyValue value)
     {
+        if (!BoneEditable)
+        {
+            return;
+        }
         test = test.With(key, value);
         Update();
     }
@@ -90,17 +94,27 @@ internal sealed partial class RigEditorViewModel
 
     private void SetBone(RigBone next)
     {
-        if (!refreshing && next != Bone)
+        if (!refreshing && BoneEditable && next != Bone)
         {
             Edit(Draft with { Bones = Draft.Bones.Select(b => b.Id == next.Id ? next : b).ToArray() });
         }
     }
 
-    private void SetIk(RigIk next) =>
-        Edit(Draft with { Constraints = Draft.Constraints.Select(c => c.Id == next.Id ? next : c).ToArray() });
+    private void SetIk(RigIk next)
+    {
+        if (BoneEditable && next != Constraint)
+        {
+            Edit(Draft with { Constraints = Draft.Constraints.Select(c => c.Id == next.Id ? next : c).ToArray() });
+        }
+    }
 
-    private void SetSlot(RigSlot next) =>
-        Edit(Draft with { Slots = Draft.Slots.Select(s => s.Id == next.Id ? next : s).ToArray() });
+    private void SetSlot(RigSlot next)
+    {
+        if (LayerEditable && next != Slot)
+        {
+            Edit(Draft with { Slots = Draft.Slots.Select(s => s.Id == next.Id ? next : s).ToArray() });
+        }
+    }
 
     private void SetMesh(RigMesh mesh) => SetSlot(Slot! with { Mesh = mesh });
 
@@ -108,6 +122,7 @@ internal sealed partial class RigEditorViewModel
     private void AddBone()
     {
         var name = UiLanguage.Get("Rig.Bone") + " " + (Draft.Bones.Length + 1);
+        collapsed.Remove(Bone.Id);
         var child = new RigBone(Guid.NewGuid(), name, new(Bone.Length, 0), Bone.Length) { ParentId = Bone.Id };
         boneIndex = Draft.Bones.Length;
         Edit(Draft with { Bones = [.. Draft.Bones, child] });
@@ -116,6 +131,10 @@ internal sealed partial class RigEditorViewModel
     [RelayCommand]
     private void RemoveBone()
     {
+        if (!CanRemoveBone)
+        {
+            return;
+        }
         var id = Bone.Id;
         if (Draft.Bones.Length <= 1 || Draft.Bones.Any(b => b.ParentId == id) || HasIk ||
             Draft.Slots.Any(s => s.Mesh.Vertices.Any(v => v.Weights.Any(w => w.BoneId == id && w.Weight > 0))))
@@ -147,6 +166,10 @@ internal sealed partial class RigEditorViewModel
     [RelayCommand]
     private void RemoveConstraint()
     {
+        if (!BoneEditable)
+        {
+            return;
+        }
         ClearTest();
         Edit(Draft with { Constraints = Draft.Constraints.Where(c => c.BoneId != Bone.Id).ToArray() });
     }
@@ -194,27 +217,9 @@ internal sealed partial class RigEditorViewModel
     [RelayCommand]
     private void RemoveSlot()
     {
-        if (Slot is { } slot)
+        if (CanRemoveLayer && Slot is { } slot)
         {
             Edit(Draft with { Slots = Draft.Slots.Where(s => s.Id != slot.Id).ToArray() });
-        }
-    }
-
-    [RelayCommand]
-    private void Raise() => MoveSlot(1);
-
-    [RelayCommand]
-    private void Lower() => MoveSlot(-1);
-
-    private void MoveSlot(int delta)
-    {
-        var next = slotIndex + delta;
-        if ((uint)next < Draft.Slots.Length)
-        {
-            var slots = Draft.Slots.ToArray();
-            (slots[next], slots[slotIndex]) = (slots[slotIndex], slots[next]);
-            slotIndex = next;
-            Edit(Draft with { Slots = slots });
         }
     }
 
@@ -251,7 +256,7 @@ internal sealed partial class RigEditorViewModel
             try
             {
                 var skeleton = new RigBinding(Draft with { Slots = [] });
-                SetMesh(RigMeshTools.Auto(slot.Mesh, skeleton, locked));
+                SetMesh(RigMeshTools.Auto(slot.Mesh, skeleton, LockedInfluences));
             }
             catch (InvalidDataException ex)
             {
@@ -265,7 +270,7 @@ internal sealed partial class RigEditorViewModel
     {
         if (Slot is { } slot)
         {
-            SetMesh(RigMeshTools.Smooth(slot.Mesh, locked));
+            SetMesh(RigMeshTools.Smooth(slot.Mesh, LockedInfluences));
         }
     }
 
@@ -274,8 +279,9 @@ internal sealed partial class RigEditorViewModel
     {
         if (Slot is { } slot)
         {
+            var frozen = LockedInfluences;
             SetMesh(slot.Mesh with { Vertices = slot.Mesh.Vertices.Select(v =>
-                RigMeshTools.Normalize(v, v.Weights, locked)).ToArray() });
+                RigMeshTools.Normalize(v, v.Weights, frozen)).ToArray() });
         }
     }
 
@@ -289,10 +295,12 @@ internal sealed partial class RigEditorViewModel
 
     public void Paint(Vector2 point, bool erase)
     {
-        if (Slot is not { } slot || Locked || BrushRadius <= 0)
+        if (Slot is not { } slot || !CanEditWeights || BrushRadius <= 0)
         {
             return;
         }
+        var frozen = LockedInfluences;
+        var smooth = SmoothBrush ? RigMeshTools.Smooth(slot.Mesh, frozen).Vertices : null;
         var vertices = slot.Mesh.Vertices.ToArray();
         var changed = false;
         for (var i = 0; i < vertices.Length; i++)
@@ -303,7 +311,9 @@ internal sealed partial class RigEditorViewModel
             {
                 var previous = v.Weights.FirstOrDefault(w => w.BoneId == Bone.Id).Weight;
                 var delta = (erase ? -1 : 1) * BrushStrength * (1 - distance / BrushRadius);
-                vertices[i] = RigMeshTools.Paint(v, Bone.Id, previous + delta, Draft.Bones, locked);
+                vertices[i] = smooth is null
+                    ? RigMeshTools.Paint(v, Bone.Id, previous + delta, Draft.Bones, frozen)
+                    : SmoothPoint(v, smooth[i], Math.Abs(delta), frozen);
                 changed = true;
             }
         }
@@ -374,13 +384,17 @@ internal sealed partial class RigEditorViewModel
                 var key = RigChannels.Rotation(Bone.Id);
                 SetTest(key, Frame.Values[key].Scalar + Math.IEEERemainder(delta, 360));
             }
-            else if (pivot)
+            else if (TransformTool == 1 || TransformTool == 0 && pivot)
             {
                 SetBone(Bone with { Position = local });
             }
             else if (RigJoint.Distance(direction) > .001)
             {
-                SetBone(Bone with { Length = RigJoint.Distance(direction), Rotation = RigJoint.Direction(direction) });
+                SetBone(Bone with
+                {
+                    Length = TransformTool == 2 ? Bone.Length : RigJoint.Distance(direction),
+                    Rotation = TransformTool == 3 ? Bone.Rotation : RigJoint.Direction(direction)
+                });
             }
         }
     }

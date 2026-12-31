@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Assets;
 using NanoVideo.Core.Frames;
@@ -61,7 +62,8 @@ internal sealed partial class FramePipeline
             }
             foreach (var port in schema.ExpandInputs(component).Where(port => port.ObjectKind != ComponentObjectKind.Any))
             {
-                if (component.Objects.TryGetValue(port.Id, out var id) && !ComponentObjects.Accepts(port.ObjectKind, file.Document, id))
+                if (port.ObjectKind is not (ComponentObjectKind.TextClip or ComponentObjectKind.TextTrack) &&
+                    component.Objects.TryGetValue(port.Id, out var id) && !ComponentObjects.Accepts(port.ObjectKind, file.Document, id))
                 {
                     throw new InvalidDataException(LanguageCatalog.Format("ScriptObjectTypeMismatch", port.Name));
                 }
@@ -75,7 +77,8 @@ internal sealed partial class FramePipeline
     }
 
     private async ValueTask<PropertyFrame> EvaluatePropertiesAsync(FramePropertySet inputs, FrameContext frame,
-        CancellationToken token, bool publish = true, double? eventWindow = null)
+        CancellationToken token, bool publish = true, double? eventWindow = null, Action<ComponentFrame>? capture = null,
+        Clip? replayTarget = null)
     {
         if (componentSchemas is null)
         {
@@ -83,7 +86,7 @@ internal sealed partial class FramePipeline
         }
         var recording = previewRecording.Value;
         var publishResult = publish && recording is not { IsWarmup: true };
-        var values = new ComponentFrame(frame.SourceSeconds, frame.FrameIndex);
+        var values = new ComponentFrame(frame.SourceSeconds, frame.FrameIndex, frame.FrameRate);
         var pending = new List<ComponentCall>();
         Guid? reportedFailure = null;
         foreach (var track in inputs.Sequence.Tracks)
@@ -101,6 +104,7 @@ internal sealed partial class FramePipeline
             }
         }
         await Flush().ConfigureAwait(false);
+        capture?.Invoke(values);
         if (publish && recording is { IsWarmup: true })
         {
             // Particle simulation needs components already evaluated for this step. Reuse their results without rerunning scripts or using the inspector's display frame cache.
@@ -113,7 +117,12 @@ internal sealed partial class FramePipeline
         {
             var time = frame.SourceSeconds;
             var local = time - (clip?.Start ?? 0) - component.EffectStart;
-            if (!component.Enabled || clip is not null && (local < 0 || time >= clip.End) ||
+            // A cut retains the original source history. Allow only the bound component's trimmed prefix during replay.
+            var preroll = replayTarget is not null && clip is not null &&
+                (owner == replayTarget.Id || component.Objects.Values.Contains(replayTarget.Id) ||
+                    replayTarget.Rig!.Parameters.Any(p => p.Source == RigParameterSource.Component && p.SourceId == component.Id))
+                ? clip.LocalOffset : 0;
+            if (!component.Enabled || clip is not null && (local < -preroll || time >= clip.End) ||
                 component.EffectDuration is { } length && local >= length)
             {
                 await Flush().ConfigureAwait(false);
@@ -133,7 +142,8 @@ internal sealed partial class FramePipeline
             var context = frame with
             {
                 ClipSeconds = local + (clip?.LocalOffset ?? 0),
-                ClipSourceSeconds = clip?.SourceTime(time) ?? time
+                ClipSourceSeconds = clip?.SourceTime(time) ?? time,
+                Text = TextTimingSnapshot.At(clip, time - (clip?.Start ?? 0))
             };
             ComponentInputs data;
             try
@@ -149,7 +159,7 @@ internal sealed partial class FramePipeline
             pending.Add(new(component.ScriptId, context, data));
             if (!independent)
             {
-                var simulation = schema.IsStateful ? ScriptSimulation(schema, component, owner, clip, inputs) : null;
+                var simulation = schema.IsStateful ? ScriptSimulation(schema, component, owner, clip, inputs, frame.FrameRate) : null;
                 await Flush(simulation).ConfigureAwait(false);
             }
         }
@@ -233,9 +243,25 @@ internal sealed partial class FramePipeline
     {
         Dictionary<string, PropertyValue> parameters = [];
         Dictionary<string, double> musicInputs = [];
+        ImmutableDictionary<string, ImmutableArray<TextTimingSnapshot>>.Builder? texts = null;
         PropertyFrame? published = null;
         foreach (var port in schema.ExpandInputs(component))
         {
+            if (port.ObjectKind is ComponentObjectKind.TextTrack or ComponentObjectKind.TextClip)
+            {
+                if (component.Objects.TryGetValue(port.Id, out var id))
+                {
+                    var track = port.ObjectKind == ComponentObjectKind.TextTrack;
+                    var snapshots = TextSources(inputs.Sequence, id, time, track, out var valid);
+                    if (!valid)
+                    {
+                        TextWarning(component.Id, port.Id, id, port.Name, component.ScriptId, owner);
+                    }
+                    texts ??= ImmutableDictionary.CreateBuilder<string, ImmutableArray<TextTimingSnapshot>>();
+                    texts[port.Id] = snapshots;
+                }
+                continue;
+            }
             if (port.ComponentDefault is not { } initial)
             {
                 continue;
@@ -267,7 +293,7 @@ internal sealed partial class FramePipeline
         {
             InstancePath = instancePath.Value,
             Parameters = parameters, Objects = component.Objects, Series = component.Series, Music = musicInputs,
-            Fields = component.Fields
+            Fields = component.Fields, TextSources = texts?.ToImmutable()
         };
     }
 }

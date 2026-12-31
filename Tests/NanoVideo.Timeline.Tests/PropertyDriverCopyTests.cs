@@ -11,6 +11,37 @@ public sealed class PropertyDriverCopyTests
     private const string GAIN = "Gain";
 
     [Fact]
+    public void CrossTimelinePasteAndSplitRebindAnimatorInputsAndKeepTheControllerParameterIds()
+    {
+        var variable = new TimelineVariable(Guid.NewGuid(), "Speed", BlackboardKind.Number, new() { Value = 2 });
+        var component = new ScriptComponent(Guid.NewGuid(), Guid.NewGuid());
+        var animation = Guid.NewGuid();
+        var binding = new RigParameterBinding(Guid.NewGuid(), RigParameterSource.Component)
+        {
+            SourceId = component.Id, Output = "value"
+        };
+        var variableBinding = new RigParameterBinding(Guid.NewGuid(), RigParameterSource.Blackboard) { SourceId = variable.Id };
+        var rig = new RigInstance(Guid.NewGuid()) { AnimationId = animation, Parameters = [binding, variableBinding] };
+        var clip = new Clip(Guid.NewGuid(), "Rig", ClipKind.Rig, 0, 3) { Rig = rig, Components = [component] };
+        var track = new Track(Guid.NewGuid(), "Actor", TrackKind.Standard);
+        var sequence = new TimelineSequence { Tracks = [track] };
+        var copy = TimelineEdit.Paste(sequence, [(track.Id, [clip])], [], 0, out var ids,
+            clipboard: new() { Variables = [variable] });
+        var copiedVariable = Assert.Single(copy.Blackboard.Variables);
+        Assert.NotEqual(variable.Id, copiedVariable.Id);
+        var split = TimelineEdit.Split(copy, ids.Single(), 1);
+        var clips = split.Tracks[0].Clips;
+        Assert.NotEqual(clips[0].Components[0].Id, clips[1].Components[0].Id);
+        foreach (var item in clips)
+        {
+            Assert.Equal(animation, item.Rig!.AnimationId);
+            Assert.Equal(binding.ParameterId, item.Rig.Parameters[0].ParameterId);
+            Assert.Equal(item.Components.Single().Id, item.Rig.Parameters[0].SourceId);
+            Assert.Equal(copiedVariable.Id, item.Rig.Parameters[1].SourceId);
+        }
+    }
+
+    [Fact]
     public void PasteRemapsForwardReferencesGeneratorsAndTransitionInputsButKeepsExternalSources()
     {
         var external = new Track(Guid.NewGuid(), "外部", TrackKind.Standard) { Transform = new() { Rotation = 8 } };

@@ -11,6 +11,8 @@ namespace NanoVideo.Desktop.Workbench;
 
 public sealed partial class VectorEditor : Grid
 {
+    public static readonly StyledProperty<bool> CompactProperty =
+        AvaloniaProperty.Register<VectorEditor, bool>(nameof(Compact));
     public static readonly StyledProperty<double> XProperty =
         AvaloniaProperty.Register<VectorEditor, double>(nameof(X), defaultBindingMode: BindingMode.TwoWay, validate: double.IsFinite);
     public static readonly StyledProperty<double> YProperty =
@@ -31,6 +33,15 @@ public sealed partial class VectorEditor : Grid
         AvaloniaProperty.Register<VectorEditor, string?>(nameof(DraftY), defaultBindingMode: BindingMode.TwoWay);
 
     public bool UseTextDrafts { get; set; }
+
+    public bool Compact
+    {
+        get => GetValue(CompactProperty);
+        set => SetValue(CompactProperty, value);
+    }
+
+    private string Format(double value, NumericDragLabel label) =>
+        value.ToString(Compact && !UseTextDrafts && !label.Input.IsFocused ? "0.####" : "R", label.Culture);
 
     public string? DraftX
     {
@@ -92,7 +103,16 @@ public sealed partial class VectorEditor : Grid
     {
         label.Input = input;
         label.Step = Step;
-        input.Text = GetValue(property).ToString("R", label.Culture);
+        input.Text = Format(GetValue(property), label);
+        label.ExactValue = () => Compact && !UseTextDrafts && input.Text == Format(GetValue(property), label)
+            ? GetValue(property) : null;
+        input.GotFocus += (_, _) =>
+        {
+            if (Compact && !UseTextDrafts)
+            {
+                input.Text = Format(GetValue(property), label);
+            }
+        };
         label.Preview = value => Invoke(PreviewCommand, value);
         label.Completed = Commit;
         label.Canceled = () => Invoke(CancelCommand, GetValue(property));
@@ -138,7 +158,7 @@ public sealed partial class VectorEditor : Grid
             {
                 Commit(value);
             }
-            input.Text = GetValue(property).ToString("R", label.Culture);
+            input.Text = Format(GetValue(property), label);
         }
 
         void Commit(double value)
@@ -178,13 +198,13 @@ public sealed partial class VectorEditor : Grid
         {
             VerticalInput.Text = DraftY;
         }
-        if (change.Property == XProperty && HorizontalInput is not null)
+        if ((change.Property == XProperty || change.Property == CompactProperty) && HorizontalInput is not null)
         {
-            HorizontalInput.Text = X.ToString("R", HorizontalLabel.Culture);
+            HorizontalInput.Text = Format(X, HorizontalLabel);
         }
-        if (change.Property == YProperty && VerticalInput is not null)
+        if ((change.Property == YProperty || change.Property == CompactProperty) && VerticalInput is not null)
         {
-            VerticalInput.Text = Y.ToString("R", VerticalLabel.Culture);
+            VerticalInput.Text = Format(Y, VerticalLabel);
         }
     }
 

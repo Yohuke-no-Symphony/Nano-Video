@@ -75,6 +75,16 @@ internal sealed partial class StudioController
         {
             var vm = new RigAnimatorViewModel(resource, () => Document, LoadRigImage, Save,
                 (command, asset) => _ = RunAsync(() => ResourceCommandAsync(command, asset)));
+            vm.CreateMask = mask => CreateResource(UiLanguage.Get("Animator.Mask"), ".nvasset",
+                key => RigResources.Write(mask with { Id = key }));
+            vm.SaveTogether = changes =>
+            {
+                if (ProjectId != project || Operations.IsEditingRestricted)
+                {
+                    throw ReferenceChanged();
+                }
+                SaveResources(changes);
+            };
             RigAnimatorState.Restore(vm, owner.Recall(key, "closed:" + key));
             motionEditors.Add(id, vm);
             Changed += Refresh;

@@ -9,7 +9,7 @@ namespace NanoVideo.Pipeline;
 internal sealed partial class FramePipeline
 {
     private ComponentSimulation ScriptSimulation(ComponentSchema schema, ScriptComponent component, Guid owner,
-        Clip? clip, FramePropertySet inputs)
+        Clip? clip, FramePropertySet inputs, FrameRate rate)
     {
         var start = (clip?.Start ?? 0) + component.EffectStart;
         var offset = clip?.LocalOffset ?? 0;
@@ -20,22 +20,23 @@ internal sealed partial class FramePipeline
         (FrameContext, ComponentInputs) Sample(double source)
         {
             var local = source - start;
-            var context = ScriptFrame(source) with
+            var context = ScriptFrame(source, rate) with
             {
                 ClipSeconds = local + offset,
-                ClipSourceSeconds = clip?.SourceTime(source) ?? source
+                ClipSourceSeconds = clip?.SourceTime(source) ?? source,
+                Text = TextTimingSnapshot.At(clip, source - (clip?.Start ?? 0))
             };
             return (context, ResolveInputs(schema, component, owner, source, local, inputs));
         }
     }
 
-    private FrameContext ScriptFrame(double source)
+    private FrameContext ScriptFrame(double source, FrameRate? sampleRate = null)
     {
         var range = file.Document.Range;
         // Ordinary selections preserve timeline history. Reset the simulation clock only when restarting animation.
         var elapsed = range.RestartAnimation ? source - range.Start : source;
         var length = range.RestartAnimation ? Duration : SourceDuration;
-        var rate = file.Document.FrameRate;
+        var rate = sampleRate ?? file.Document.FrameRate;
         var index = checked((long)Math.Floor(Math.BitIncrement(elapsed * rate.Numerator / rate.Denominator)));
         var context = new FrameContext(index, rate)
         {

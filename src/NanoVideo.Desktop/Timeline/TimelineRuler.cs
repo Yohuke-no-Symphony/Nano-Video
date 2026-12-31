@@ -12,25 +12,30 @@ internal sealed class TimelineRuler(PlaybackViewModel model) : TimelineScrubber(
 
     public override void Render(DrawingContext context)
     {
-        var width = Bounds.Width;
-        context.FillRectangle(background, new(Bounds.Size));
-        if (Range.Span <= 0 || width <= 0)
+        Draw(context, Range, Bounds.Size);
+    }
+
+    public static void Draw(DrawingContext context, TimelineRange range, Size size)
+    {
+        var width = size.Width;
+        context.FillRectangle(background, new(size));
+        if (range.Span <= 0 || width <= 0)
         {
             return;
         }
-        var step = Step(Range, width);
-        var begin = (long)Math.Floor(Range.Start / step);
-        var end = (long)Math.Floor((Range.Start + Range.Span) / step);
-        var spacing = step * width / Range.Span;
+        var step = Step(range, width);
+        var begin = (long)Math.Floor(range.Start / step);
+        var end = (long)Math.Floor((range.Start + range.Span) / step);
+        var spacing = step * width / range.Span;
         var nextLabel = 0d;
         for (var i = begin; i <= end; i++)
         {
             var time = i * step;
-            var x = Range.Pixel(time, width);
+            var x = range.Pixel(time, width);
             for (var j = 0; j < 5; j++)
             {
                 var mark = Math.Floor(x + j * spacing / 5) + .5;
-                context.DrawLine(tick, new(mark, Bounds.Height - (j == 0 ? 10 : 4)), new(mark, Bounds.Height));
+                context.DrawLine(tick, new(mark, size.Height - (j == 0 ? 10 : 4)), new(mark, size.Height));
             }
             if (x < nextLabel)
             {

@@ -144,7 +144,7 @@ internal sealed partial class StudioController
         void Command(Panel container, InspectorRequest request, string label, Dictionary<string, InspectorControl> layout, Button? slot = null)
         {
             var button = slot ?? new Button();
-            button.Content = label;
+            EditorTemplate.SetButtonLabel(button, label);
             button.Command = new CommunityToolkit.Mvvm.Input.RelayCommand(() => _ = RunAsync(async () =>
             {
                 var ticket = lifetime;
