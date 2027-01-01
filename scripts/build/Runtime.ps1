@@ -100,7 +100,7 @@ function Copy-WindowsMediaRuntime
         if ($seen.ContainsKey($name)) { continue }
         $seen[$name] = $true
         $target = [IO.Path]::GetFullPath("$Destination/$name")
-        if ($target -ne $source) { [IO.File]::Copy($source, $target, $true) }
+        if ($target -ne [IO.Path]::GetFullPath($source)) { [IO.File]::Copy($source, $target, $true) }
         foreach ($dependency in Get-WindowsImports $target)
         {
             $path = $Search | ForEach-Object { Join-Path $_ $dependency } | Where-Object { [IO.File]::Exists($_) } | Select-Object -First 1
@@ -121,7 +121,9 @@ function Test-NanoVideoAbi
     $il.Emit([Reflection.Emit.OpCodes]::Ret)
     $call = $probe.CreateDelegate([Func[IntPtr,int]])
 
-    $handle = [Runtime.InteropServices.NativeLibrary]::Load($Library)
+    $handle = [Runtime.InteropServices.NativeLibrary]::Load([IO.Path]::GetFullPath($Library), [object].Assembly,
+        [Runtime.InteropServices.DllImportSearchPath]::UseDllDirectoryForDependencies -bor
+        [Runtime.InteropServices.DllImportSearchPath]::System32)
     try
     {
         foreach ($entry in 'nv_media_abi_version','nv_media_check_runtime')
