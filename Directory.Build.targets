@@ -1,0 +1,9 @@
+<Project>
+  <Target Name="ExcludeRoslynSatelliteAssemblies" AfterTargets="ResolvePackageAssets">
+    <ItemGroup>
+      <ResourceCopyLocalItems Remove="@(ResourceCopyLocalItems)"
+                              Condition="'%(ResourceCopyLocalItems.NuGetPackageId)' == 'Microsoft.CodeAnalysis.Common' Or
+                                         '%(ResourceCopyLocalItems.NuGetPackageId)' == 'Microsoft.CodeAnalysis.CSharp'" />
+    </ItemGroup>
+  </Target>
+</Project>
