@@ -12,6 +12,8 @@ public sealed class AudioPlayer : IDisposable
     private readonly Lock clockGate = new();
     private readonly Func<IAudioOutput> createDevice;
     private IAudioOutput? activeOutput;
+    private IAudioOutput? gainOutput;
+    private double volume = 1;
     private long playedFrames;
     private int queuedFrames;
     private long emptyTransitions;
@@ -35,6 +37,44 @@ public sealed class AudioPlayer : IDisposable
     internal AudioPlayer(Func<IAudioOutput> createDevice)
     {
         this.createDevice = createDevice;
+    }
+
+    public double Volume
+    {
+        get
+        {
+            lock (clockGate)
+            {
+                return volume;
+            }
+        }
+        set
+        {
+            if (!double.IsFinite(value) || value is < 0 or > 1)
+            {
+                throw new ArgumentOutOfRangeException(nameof(value));
+            }
+            lock (gate)
+            {
+                ObjectDisposedException.ThrowIf(disposed, this);
+                try
+                {
+                    lock (clockGate)
+                    {
+                        volume = value;
+                        if (gainOutput is not null && cancellation is { IsCancellationRequested: false })
+                        {
+                            gainOutput.Gain = (float)value;
+                        }
+                    }
+                }
+                catch (IOException exception)
+                {
+                    Volatile.Write(ref error, exception.Message);
+                    cancellation?.Cancel();
+                }
+            }
+        }
     }
 
     public bool IsPlaying
@@ -355,6 +395,12 @@ public sealed class AudioPlayer : IDisposable
                 }
                 if (!started)
                 {
+                    // Set gain before playback, but keep clock reads independent of device startup.
+                    lock (clockGate)
+                    {
+                        output.Gain = (float)volume;
+                        gainOutput = output;
+                    }
                     output.Pause(false);
                     started = true;
                     lock (clockGate)
@@ -378,6 +424,7 @@ public sealed class AudioPlayer : IDisposable
         {
             lock (clockGate)
             {
+                gainOutput = null;
                 activeOutput = null;
             }
             output?.Dispose();

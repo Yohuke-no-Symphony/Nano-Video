@@ -199,6 +199,7 @@ public sealed partial class MainWindow : Window
                 WorkbenchPanel.Assets => "Folder",
                 WorkbenchPanel.Preview => "Screen",
                 WorkbenchPanel.Source => "Video",
+                WorkbenchPanel.Toolbar => "EditorTool",
                 WorkbenchPanel.Styles => "TextLayer",
                 WorkbenchPanel.Console => "Code",
                 _ => panel.ToString()

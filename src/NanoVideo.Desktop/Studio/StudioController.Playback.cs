@@ -56,6 +56,9 @@ internal sealed partial class StudioController
             seekHint.Stop();
             transport.RebuildingFrame = frameLifetime is not null && !transport.Playing && presenting;
         };
+        transport.Audio.OutputChanged += volume => player.Volume = volume;
+        transport.Audio.Volume = host.WindowState.PreviewVolume;
+        transport.Audio.VolumeChanged += volume => host.WindowState.PreviewVolume = volume;
         var display = new PreviewPanel(transport, preview);
         tracks = new(transport);
         transport.Configure(Document, 0, true);
@@ -81,6 +84,7 @@ internal sealed partial class StudioController
         transport.QualityChanged += RefreshPreviewSettings;
         transport.PreviewFrameRateChanged += RefreshPreviewSettings;
         transport.BeatSourceChanged += UpdateBeat;
+        Window.SetPanel(WorkbenchPanel.Toolbar, new LayerToolbar(transport));
         Window.SetPanel(WorkbenchPanel.Preview, display);
         Window.SetPanel(WorkbenchPanel.Timeline, tracks);
         Menu("File", "Export", ExportAsync, Key.E);

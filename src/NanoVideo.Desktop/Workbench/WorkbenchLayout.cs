@@ -5,13 +5,34 @@ namespace NanoVideo.Desktop.Workbench;
 
 internal sealed record WorkbenchLayout(LayoutNode Main, DetachedLayout[] Floating)
 {
+    internal const double TOOLBAR_SHARE = .15;
+    public int SessionVersion { get; init; }
+
     public static WorkbenchLayout Studio => new(
         Split(1, true,
             Split(.62, false,
-                Group(.19, WorkbenchPanel.Assets, WorkbenchPanel.Library),
+                WithToolbar(Group(.19, WorkbenchPanel.Assets, WorkbenchPanel.Library)),
                 Group(.60, Preview, WorkbenchPanel.Graph, Code),
                 Group(.21, Properties)),
             Group(.38, WorkbenchPanel.Timeline, WorkbenchPanel.Console)), []);
+
+    private static LayoutNode WithToolbar(LayoutNode assets) => Split(assets.Share, true,
+        assets with { Share = 1 - TOOLBAR_SHARE }, Group(TOOLBAR_SHARE, Toolbar));
+
+    internal WorkbenchLayout MigrateStudioSession()
+    {
+        // Only the original Studio preset gets the new split. A later session without the toolbar hid it deliberately.
+        if (SessionVersion != 0 || Floating.Length > 0 || EditorIds.Any() || !Main.Vertical ||
+            Main.Children is not [{ Vertical: false, Share: .62 } top,
+                { Share: .38, Tabs: [WorkbenchPanel.Timeline, WorkbenchPanel.Console] } bottom] ||
+            top.Children is not [{ Share: .19, Tabs: [WorkbenchPanel.Assets, WorkbenchPanel.Library] } assets,
+                { Share: .60, Tabs: [Preview, WorkbenchPanel.Graph, Code] } center, { Share: .21, Tabs: [Properties] } right])
+        {
+            return this;
+        }
+        var row = top with { Children = [WithToolbar(assets), center, right] };
+        return this with { Main = Main with { Children = [row, bottom] } };
+    }
 
     public static WorkbenchLayout Programming => new(
         Split(1, false,

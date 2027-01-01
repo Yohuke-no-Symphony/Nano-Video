@@ -20,5 +20,18 @@ int main()
     }
     int64_t played = 0;
     int32_t queued = 0;
-    return nv_audio_output_clock(nullptr, &played, &queued, error.data(), error.size()) && *error.data() ? 0 : 3;
+    if (!nv_audio_output_clock(nullptr, &played, &queued, error.data(), error.size()) || !*error.data())
+    {
+        return 3;
+    }
+    float gain = 1;
+    if (nv_audio_output_set_gain(nullptr, gain, error.data(), error.size()) != NV_AUDIO_ERROR || !*error.data())
+    {
+        return 4;
+    }
+    if (nv_audio_output_get_gain(nullptr, &gain, error.data(), error.size()) != NV_AUDIO_ERROR || !*error.data())
+    {
+        return 5;
+    }
+    return 0;
 }

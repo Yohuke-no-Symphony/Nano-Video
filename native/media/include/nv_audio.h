@@ -18,6 +18,8 @@ NV_API void nv_audio_decoder_destroy(void *decoder);
 NV_API int nv_audio_output_create(void **output, int rate, int channels, char *error, uint32_t capacity);
 NV_API int nv_audio_output_write(void *output, const float *samples, int frames, char *error, uint32_t capacity);
 NV_API int nv_audio_output_pause(void *output, int pause, char *error, uint32_t capacity);
+NV_API int nv_audio_output_set_gain(void *output, float gain, char *error, uint32_t capacity);
+NV_API int nv_audio_output_get_gain(void *output, float *gain, char *error, uint32_t capacity);
 NV_API void nv_audio_output_destroy(void *output);
 NV_API int nv_audio_output_clock(void *output, int64_t *played, int32_t *queued, char *error, uint32_t capacity);
 

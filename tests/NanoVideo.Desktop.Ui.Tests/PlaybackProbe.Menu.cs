@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media.Imaging;
 using Avalonia.VisualTree;
+using Dock.Avalonia.Controls;
 using NanoVideo.Desktop.Rendering;
 using NanoVideo.Desktop.Studio;
 using NanoVideo.Desktop.Timeline;
@@ -19,7 +20,7 @@ internal static partial class PlaybackProbe
         Directory.CreateDirectory(directory);
         var panel = (PreviewPanel)window.Workbench.Tools.Single(tool => tool.Panel == WorkbenchPanel.Preview).Body.Content!;
         var model = (PlaybackViewModel)panel.DataContext!;
-        var button = panel.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "PreviewQuality");
+        var button = panel.Header.QualityButton;
         var flyout = (MenuFlyout)button.Flyout!;
         if (model.Quality != PreviewQuality.Full || model.PreviewFrameRate != 0)
         {
@@ -51,6 +52,17 @@ internal static partial class PlaybackProbe
                 throw new InvalidOperationException($"Preview quality selection did not persist: {quality}");
             }
             await SelectFrameRateAsync(panel, fps, token, Path.Combine(directory, $"fps-{language}.png"));
+            var grip = panel.Header.GetVisualAncestors().OfType<Grid>().Single(grid => grid.Name == "PART_Grip");
+            CaptureVisual(grip, Path.Combine(directory, $"header-{language}.png"));
+            var toolbar = window.GetVisualDescendants().OfType<LayerToolbar>().Single();
+            CaptureVisual(toolbar.FindAncestorOfType<ToolDockControl>()!, Path.Combine(directory, $"layers-{language}.png"));
+            panel.PreviewVolume.Value = 0.65;
+            panel.PreviewMute.IsChecked = language == "en-US";
+            await Task.Delay(100, token);
+            if (model.Audio.OutputVolume != (language == "en-US" ? 0 : 0.65))
+            {
+                throw new InvalidOperationException("Preview volume and mute state did not reach the playback model.");
+            }
             CaptureVisual(panel.GetVisualDescendants().OfType<TransportBar>().Single(),
                 Path.Combine(directory, $"toolbar-{language}.png"));
             var settings = new StudioHost(host.DirectoryPath).Settings;
@@ -140,7 +152,7 @@ internal static partial class PlaybackProbe
         string? image = null, Action? beforeSelection = null)
     {
         var model = (PlaybackViewModel)panel.DataContext!;
-        var button = panel.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "PreviewFrameRate");
+        var button = panel.Header.PreviewFrameRate;
         if (!button.IsEffectivelyVisible || !button.IsEffectivelyEnabled || button.Bounds.Width <= 0 ||
             button.Flyout is not MenuFlyout flyout)
         {

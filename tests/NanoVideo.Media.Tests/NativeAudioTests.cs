@@ -159,6 +159,9 @@ public sealed class NativeAudioTests
     public async Task RealDeviceClockDrainsSilenceAndPauses()
     {
         using var device = new NativeAudioOutput();
+        Assert.Equal(1, device.Gain);
+        device.Gain = 0;
+        Assert.Equal(0, device.Gain);
         device.Write(new float[24000]);
         Assert.Equal((0L, 12000), device.ReadClock());
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
@@ -167,11 +170,14 @@ public sealed class NativeAudioTests
         {
             await Task.Delay(5, timeout.Token);
         }
+        device.Gain = .375f;
+        Assert.Equal(.375f, device.Gain, 5);
         device.Pause(true);
         var paused = device.ReadClock();
         Assert.InRange(paused.Played, 960, 11999);
         await Task.Delay(50, timeout.Token);
         Assert.Equal(paused, device.ReadClock());
+        Assert.Equal(.375f, device.Gain, 5);
         device.Pause(false);
         while (device.ReadClock().Queued != 0)
         {

@@ -17,6 +17,21 @@ public sealed unsafe class NativeAudioOutput : SafeHandleZeroOrMinusOneIsInvalid
         SetHandle(session);
     }
 
+    public float Gain
+    {
+        get
+        {
+            var error = stackalloc byte[CAPACITY];
+            Check(NativeMethods.AudioOutputGetGain(this, out var gain, error, CAPACITY), error);
+            return gain;
+        }
+        set
+        {
+            var error = stackalloc byte[CAPACITY];
+            Check(NativeMethods.AudioOutputSetGain(this, value, error, CAPACITY), error);
+        }
+    }
+
     /// <summary>Query the frame counts already consumed by the device and still queued.</summary>
     public (long Played, int Queued) ReadClock()
     {

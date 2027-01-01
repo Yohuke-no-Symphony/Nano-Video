@@ -10,6 +10,7 @@ namespace NanoVideo.Desktop.Timeline;
 internal sealed partial class PlaybackViewModel : ObservableObject
 {
     public TimelineEditorViewModel Editor { get; }
+    public PreviewAudioViewModel Audio { get; } = new();
 
     public PlaybackViewModel()
     {

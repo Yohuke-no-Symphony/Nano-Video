@@ -13,5 +13,6 @@ public enum WorkbenchPanel
     Effects = 7,
     Styles,
     Console,
-    Source
+    Source,
+    Toolbar
 }

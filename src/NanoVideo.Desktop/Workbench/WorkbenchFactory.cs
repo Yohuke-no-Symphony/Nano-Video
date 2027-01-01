@@ -28,6 +28,14 @@ internal sealed class WorkbenchFactory : Factory
         return tabs;
     }
 
+    internal IToolDock CreateToolbarDock()
+    {
+        var tabs = CreateToolDock();
+        // Reserve the dock title and one row of layer actions at the minimum window height.
+        tabs.MinHeight = 68;
+        return tabs;
+    }
+
     public DockControl CreateHost()
     {
         DockControl host = new()
@@ -57,7 +65,7 @@ internal sealed class WorkbenchFactory : Factory
         IDock result;
         if (node.Children.Length == 0)
         {
-            var tabs = CreateToolDock();
+            var tabs = node.Tabs is [WorkbenchPanel.Toolbar] ? CreateToolbarDock() : CreateToolDock();
             tabs.VisibleDockables = CreateList<IDockable>(node.Tabs.Select(panel => (IDockable)tools[panel]).ToArray());
             foreach (var tab in node.Editors.OrderBy(item => item.Index))
             {

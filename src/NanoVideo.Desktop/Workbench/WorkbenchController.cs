@@ -100,6 +100,17 @@ internal sealed partial class WorkbenchController : IDisposable
                 factory.SplitToDock(target, source, DockOperation.Left);
                 factory.SetActiveDockable(tools[WorkbenchPanel.Preview]);
             }
+            else if (panel == WorkbenchPanel.Toolbar && target != originalTabs.GetValueOrDefault(panel) &&
+                     target.VisibleDockables?.Contains(tools[WorkbenchPanel.Assets]) == true &&
+                     target.VisibleDockables.All(item => item is WorkbenchTool { Panel: WorkbenchPanel.Assets or WorkbenchPanel.Library }))
+            {
+                var toolbar = factory.CreateToolbarDock();
+                toolbar.VisibleDockables = factory.CreateList<IDockable>(tool);
+                toolbar.ActiveDockable = tool;
+                factory.SplitToDock(target, toolbar, DockOperation.Bottom);
+                target.Proportion = 1 - WorkbenchLayout.TOOLBAR_SHARE;
+                toolbar.Proportion = WorkbenchLayout.TOOLBAR_SHARE;
+            }
             else
             {
                 factory.AddDockable(target, tool);
@@ -283,6 +294,7 @@ internal sealed partial class WorkbenchController : IDisposable
         {
             WorkbenchPanel.Console => WorkbenchPanel.Timeline,
             WorkbenchPanel.Source => WorkbenchPanel.Preview,
+            WorkbenchPanel.Toolbar => WorkbenchPanel.Assets,
             WorkbenchPanel.Styles => WorkbenchPanel.Properties,
             WorkbenchPanel.Properties => WorkbenchPanel.Styles,
             _ => WorkbenchPanel.Graph

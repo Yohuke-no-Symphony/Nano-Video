@@ -8,6 +8,9 @@ internal sealed class ControlledAudioOutput : IAudioOutput
     private volatile bool disconnected;
     private readonly Lock gate = new();
 
+    public float Gain { get; set; } = 1;
+    public float StartingGain { get; private set; }
+
     public int Queued
     {
         get
@@ -63,6 +66,10 @@ internal sealed class ControlledAudioOutput : IAudioOutput
         }
         lock (gate)
         {
+            if (!value)
+            {
+                StartingGain = Gain;
+            }
             paused = value;
         }
     }

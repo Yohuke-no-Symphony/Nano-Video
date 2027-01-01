@@ -24,7 +24,7 @@ internal sealed class WorkbenchLayoutStore
     {
         var layout = Read<WorkbenchLayout>(sessionPath) ?? WorkbenchLayout.Studio;
         EnsureValid(layout);
-        return layout;
+        return layout.MigrateStudioSession();
     }
 
     public void SaveSession(WorkbenchLayout layout)
@@ -32,7 +32,7 @@ internal sealed class WorkbenchLayoutStore
         EnsureValid(layout);
         if (sessionPath is not null)
         {
-            Write(sessionPath, layout);
+            Write(sessionPath, layout with { SessionVersion = 1 });
         }
     }
 

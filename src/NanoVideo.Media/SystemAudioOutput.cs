@@ -6,6 +6,12 @@ internal sealed class SystemAudioOutput : IAudioOutput
 {
     private readonly NativeAudioOutput device = new();
 
+    public float Gain
+    {
+        get => device.Gain;
+        set => device.Gain = value;
+    }
+
     public (long Played, int Queued) ReadClock() => device.ReadClock();
 
     public void Write(ReadOnlySpan<float> stereo) => device.Write(stereo);

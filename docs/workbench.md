@@ -2,7 +2,7 @@
 
 English · [简体中文](workbench.zh-CN.md)
 
-The workbench uses Dock.Avalonia. Main and floating windows share a top title bar design and retain system window buttons. Open Project, Templates and Node Groups, Node Graph, Inspector, Styles, Preview, Source Preview, Timeline, Console and Code Editor from View. Effects panels in older layouts merge into Inspector.
+The workbench uses Dock.Avalonia. Main and floating windows share a top title bar design and retain system window buttons. Open Project, Toolbar, Templates and Node Groups, Node Graph, Inspector, Styles, Preview, Source Preview, Timeline, Console and Code Editor from View. Effects panels in older layouts merge into Inspector.
 
 The welcome window groups pinned projects above recent projects. Double-click a project or select it and press Enter to open it. Click the pin to move between groups. Right-click to reveal the folder or remove the entry. The project name determines the initials and background color. Missing projects have gray icons.
 
@@ -125,9 +125,15 @@ Unsynchronized music, subtitles and MIDI remain in place during insertion, as do
 
 Overwriting, trimming or removing clips may also remove an effect or transition. If other properties or components still read that object, the timeline stays intact. Change the driver source or remove the binding before retrying.
 
-Select Preview Quality in the program toolbar. Initial quality is full. All local project windows share the last choice across restarts. Full, 1/2 and 1/4 fix quality for playback and scrubbing. At 1/2 a 1920 × 1080 picture processes at 960 × 540. Only selecting Automatic adapts quality to load. Complex pictures at fixed full quality may drop frames. Hover for actual dimensions.
+### Toolbar and Preview controls
 
-Click **fps** in the same toolbar to adjust preview rate during playback. Follow Timeline is default. Caps include 15, 24, 25, 30, 50 and 60 fps. Rate and quality persist independently across windows and restarts. With 30 fps selected on a 60 fps timeline, the toolbar shows “30 / 60 fps” when space permits and full quality retains original dimensions. Actual speed depends on hardware and workload. Timelines below the cap play at their own rate.
+In the Studio layout, Toolbar sits below Project on the left. Select Add text or Add shape to insert a layer at the playhead on the current timeline. Float, dock or hide Toolbar independently. Choose **View → Toolbar** to open it in an existing layout.
+
+Below Preview, the frame controls, play button and timecode are on the left. Monitoring and zoom controls are on the right. Click the speaker to mute or unmute. While muted, drag the slider to set the level for when you unmute. New windows use the last volume setting. Mute applies only to the current window. Monitoring leaves system volume, Source Preview, track mixing and exports unchanged.
+
+The Preview title bar shows the canvas size and includes toggles for simplified preview and the transparency grid. Select Preview Quality in the title bar to change the preview resolution. Initial quality is full. All local project windows share the last choice across restarts. Full, 1/2 and 1/4 fix quality for playback and scrubbing. At 1/2 a 1920 × 1080 picture processes at 960 × 540. Only selecting Automatic adapts quality to load. Complex pictures at fixed full quality may drop frames. Hover for actual dimensions.
+
+Click **fps** in the same title bar to adjust preview rate during playback. Follow Timeline is default. Caps include 15, 24, 25, 30, 50 and 60 fps. Rate and quality persist independently across windows and restarts. With 30 fps selected on a 60 fps timeline, the title bar shows “30 / 60 fps” when space permits and full quality retains original dimensions. Actual speed depends on hardware and workload. Timelines below the cap play at their own rate.
 
 Rate limiting only changes picture selection during program playback. Music, timeline speed, keys, source monitor and export remain unchanged. Pause, ruler scrubbing and stepping can reach every original frame. Materials and particles with history still need intermediate states, so 30 fps may require more than half the computation of 60 fps.
 
@@ -181,7 +187,7 @@ Compare old and new colors and confirm. Back in properties choose Apply Properti
 
 ### Preview and export codec settings
 
-Choose preview decoding, quality, frame rate and GPU texture cache under Preferences → Rendering Pipeline. Quality and rate synchronize with the preview toolbar. Applied settings persist locally across project windows and restarts.
+Choose preview decoding, quality, frame rate and GPU texture cache under Preferences → Rendering Pipeline. Quality and rate synchronize with the Preview title bar. Applied settings persist locally across project windows and restarts.
 
 GPU texture cache defaults to Automatic. Metal adapts to canvas size and available memory. Other backends keep existing defaults. Custom sets a per-context limit in MiB effective on the next draw after applying. Enter 1 through the local maximum shown, based on runtime-reported capacity which may differ from current free memory.
 

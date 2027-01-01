@@ -69,6 +69,8 @@ Native decoding uses v3 PCM keys and v2 spectrum keys. Audio processing settings
 
 With audio, C# prepares PCM in background blocks of up to 4096 frames. System output queues up to 12000 frames, 250 ms at 48 kHz. macOS uses CoreAudio and Windows uses WASAPI. `PositionSeconds` counts media sample frames played by the device. Queued frames and silence inserted for underruns never advance timeline time.
 
+`AudioPlayer.Volume` sets the gain of this output stream from 0 to 1, including audio already queued. Preview mute sets the output gain to zero while keeping the chosen volume in the window. The same device clock advances through mute. The player restores the gain before starting a new queue. Analysis and export still read the original mix.
+
 Pause saves the played position and releases the device queue. Resume or seek creates a new queue at the target. `IsPlaying` becomes false after draining. Device switches or clock errors stop playback and expose `Error`. `Stop()` clears the source and resets position. Release the player on project closure.
 
 ## Verification

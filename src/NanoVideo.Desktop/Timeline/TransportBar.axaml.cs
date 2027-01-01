@@ -33,6 +33,7 @@ internal sealed partial class TransportBar : UserControl
         WorkbenchTheme.Watch(this, Refresh);
         if (preview)
         {
+            Info.IsVisible = false;
             TimeFields.Children.Remove(BeatSource);
             TimeFields.Children.Remove(TimelineBeat);
         }
@@ -47,11 +48,10 @@ internal sealed partial class TransportBar : UserControl
             First.IsVisible = Last.IsVisible = !preview && width >= 365;
             if (preview)
             {
-                // Keep both preview selectors reachable as their localized captions and rates change.
+                // Reserve the preview volume and fit controls before allocating the clock.
                 var available = width - LayoutGrid.Margin.Left - LayoutGrid.Margin.Right - ToolsHost.DesiredSize.Width;
                 Previous.IsVisible = Next.IsVisible = available >= 90;
                 Clock.IsVisible = available >= 178;
-                Info.IsVisible = available >= 282;
             }
             else
             {
@@ -85,9 +85,11 @@ internal sealed partial class TransportBar : UserControl
                 UiLanguage.Bind(PlayButton, ToolTip.TipProperty, key);
                 UiLanguage.Bind(PlayButton, AutomationProperties.NameProperty, key);
             }
-            var detail = preview ? model.Dimensions : model.Status;
-            Info.Text = detail;
-            ToolTip.SetTip(Info, detail.Length > 0 ? detail : null);
+            if (!preview)
+            {
+                Info.Text = model.Status;
+                ToolTip.SetTip(Info, model.Status.Length > 0 ? model.Status : null);
+            }
             Layout();
         }
         SizeChanged += (_, _) => Layout();

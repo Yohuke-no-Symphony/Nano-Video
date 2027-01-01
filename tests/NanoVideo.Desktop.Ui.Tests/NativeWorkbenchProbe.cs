@@ -729,13 +729,11 @@ internal static class NativeWorkbenchProbe
         await host.Tasks.DrainAsync(token);
         await WaitForPreview(timeline, token);
         // A usable timeline can precede the first layout of the docked preview toolbar.
-        while (!preview.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>()
-                   .Any(button => button.Name == "PreviewTransparencyGrid" && button.IsEffectivelyVisible))
+        var grid = preview.Header.PreviewTransparencyGrid;
+        while (!grid.IsAttachedToVisualTree() || !grid.IsEffectivelyVisible)
         {
             await Task.Delay(40, token);
         }
-        var grid = preview.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>()
-            .Single(button => button.Name == "PreviewTransparencyGrid");
         var root = studio.Document.TimelineId;
         UiLanguage.Use("zh-CN");
         for (var depth = 0; depth <= 2; depth++)

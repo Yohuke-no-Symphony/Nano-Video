@@ -35,8 +35,10 @@ public sealed class AudioMixExportTests
         Assert.True(exported.Analyze(.8).Energy < .001);
     }
 
-    [Fact]
-    public async Task TwoTracksExportTheAudibleMixAndPreserveOffsets()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(.375)]
+    public async Task TwoTracksExportTheAudibleMixAndPreserveOffsets(double previewVolume)
     {
         using var audio = new AudioFixture(1);
         var file = AssetCatalog.Import(ProjectCreationService.Create(audio.DirectoryPath, new("混音", 160, 90, new(24))), audio.Path);
@@ -57,8 +59,21 @@ public sealed class AudioMixExportTests
                 }
             }
         };
+        using var mix = await AudioMix.LoadAsync(file.Document, asset => AssetCatalog.ResolvePlayback(file, asset));
+        using var device = new ControlledAudioOutput();
+        using var player = new AudioPlayer(() => device) { Volume = previewVolume };
+        player.Play(mix, 0, 1.25);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        while (player.IsPlaying && player.QueueSample is null)
+        {
+            await Task.Delay(5, timeout.Token);
+        }
+        Assert.Null(player.Error);
+        Assert.True(player.IsPlaying);
+        Assert.Equal((float)previewVolume, device.StartingGain);
         var output = Path.Combine(audio.DirectoryPath, "mix.mp4");
         await VideoExport.RunAsync(file, output, default);
+        Assert.Equal((float)previewVolume, device.Gain);
         using var exported = await AudioSource.LoadAsync(output);
         Assert.InRange(exported.DurationSeconds.TotalSeconds, 1.245, 1.28);
         Assert.InRange(exported.Analyze(.10).Energy, .08f, .10f);

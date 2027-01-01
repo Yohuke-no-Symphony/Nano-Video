@@ -49,6 +49,12 @@ internal sealed class WorkbenchStateStore
         set => Update(state with { TimelineHeaderWidth = value }, WidthsChanged);
     }
 
+    internal double PreviewVolume
+    {
+        get => Math.Clamp(state.PreviewVolume, 0, 1);
+        set => Update(state with { PreviewVolume = value });
+    }
+
     internal bool ProjectTwoColumns => state.ProjectTwoColumns;
     internal double ProjectThumbnailSize => state.ProjectThumbnailSize;
 

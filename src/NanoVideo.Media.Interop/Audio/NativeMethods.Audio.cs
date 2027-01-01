@@ -38,6 +38,12 @@ internal static unsafe partial class NativeMethods
     [LibraryImport(LIBRARY, EntryPoint = "nv_audio_output_pause")]
     internal static partial int AudioOutputPause(NativeAudioOutput session, int paused, byte* error, uint capacity);
 
+    [LibraryImport(LIBRARY, EntryPoint = "nv_audio_output_set_gain")]
+    internal static partial int AudioOutputSetGain(NativeAudioOutput session, float gain, byte* error, uint capacity);
+
+    [LibraryImport(LIBRARY, EntryPoint = "nv_audio_output_get_gain")]
+    internal static partial int AudioOutputGetGain(NativeAudioOutput session, out float gain, byte* error, uint capacity);
+
     [LibraryImport(LIBRARY, EntryPoint = "nv_audio_output_destroy")]
     internal static partial void AudioOutputDestroy(nint session);
 }

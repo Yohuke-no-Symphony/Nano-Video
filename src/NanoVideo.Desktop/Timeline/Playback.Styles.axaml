@@ -13,18 +13,38 @@
     <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
     <Setter Property="VerticalContentAlignment" Value="Stretch"/>
   </Style>
-  <Style Selector="t|PreviewPanel Button.selector">
-    <Setter Property="Height" Value="28"/>
+  <Style Selector="t|PreviewPanel Slider#PreviewVolume /template/ Thumb">
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Panel Background="Transparent">
+          <Border Width="16" Height="10" CornerRadius="5" HorizontalAlignment="Center" VerticalAlignment="Center"
+                  Background="{TemplateBinding Background}"/>
+        </Panel>
+      </ControlTemplate>
+    </Setter>
+  </Style>
+  <Style Selector="t|PreviewHeader Button.selector">
+    <Setter Property="MinHeight" Value="0"/>
+    <Setter Property="Height" Value="26"/>
     <Setter Property="MinWidth" Value="0"/>
     <Setter Property="FontSize" Value="12"/>
     <Setter Property="Padding" Value="5,0"/>
     <Setter Property="HorizontalContentAlignment" Value="Center"/>
   </Style>
-  <Style Selector="t|PreviewPanel ToggleButton.tool">
-    <Setter Property="Height" Value="28"/>
-    <Setter Property="Width" Value="28"/>
+  <Style Selector="t|PreviewHeader ToggleButton.tool, t|PreviewPanel ToggleButton.tool">
+    <Setter Property="Height" Value="26"/>
+    <Setter Property="Width" Value="26"/>
     <Setter Property="MinWidth" Value="0"/>
-    <Setter Property="Padding" Value="5"/>
+    <Setter Property="MinHeight" Value="0"/>
+    <Setter Property="Padding" Value="0"/>
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="BorderBrush" Value="Transparent"/>
+    <Setter Property="Foreground" Value="{DynamicResource WorkbenchTool}"/>
     <Setter Property="VerticalAlignment" Value="Center"/>
+  </Style>
+  <Style Selector="t|PreviewHeader ToggleButton.tool:checked /template/ ContentPresenter, t|PreviewPanel ToggleButton.tool:checked /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource WorkbenchListSelection}"/>
+    <Setter Property="BorderBrush" Value="Transparent"/>
+    <Setter Property="Foreground" Value="{DynamicResource WorkbenchAccent}"/>
   </Style>
 </Styles>

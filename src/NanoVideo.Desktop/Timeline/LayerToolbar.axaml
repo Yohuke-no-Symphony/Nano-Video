@@ -1,0 +1,48 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:w="using:NanoVideo.Desktop.Workbench"
+             xmlns:t="using:NanoVideo.Desktop.Timeline"
+             x:Class="NanoVideo.Desktop.Timeline.LayerToolbar" x:DataType="t:PlaybackViewModel"
+             Container.Sizing="Width">
+  <UserControl.Styles>
+    <Style Selector="Button">
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="MinWidth" Value="0"/>
+      <Setter Property="Padding" Value="5,2"/>
+      <Setter Property="ContentTemplate">
+        <DataTemplate x:DataType="x:String">
+          <Grid ColumnDefinitions="Auto,*">
+            <w:WorkbenchIcon Kind="{Binding $parent[Button].Tag}" Width="17" Height="17" VerticalAlignment="Center"/>
+            <TextBlock Grid.Column="1" Margin="5,0,0,0" VerticalAlignment="Center" FontSize="12"
+                       Text="{Binding .}" TextTrimming="CharacterEllipsis"/>
+          </Grid>
+        </DataTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="Button#AddTextLayer">
+      <Setter Property="Content" Value="{DynamicResource NV.NewTextLayer}"/>
+    </Style>
+    <Style Selector="Button#AddShapeLayer">
+      <Setter Property="Content" Value="{DynamicResource NV.NewShapeLayer}"/>
+    </Style>
+    <ContainerQuery Query="max-width:258">
+      <Style Selector="Button#AddTextLayer">
+        <Setter Property="Content" Value="{DynamicResource NV.LayerText}"/>
+      </Style>
+      <Style Selector="Button#AddShapeLayer">
+        <Setter Property="Content" Value="{DynamicResource NV.LayerShape}"/>
+      </Style>
+    </ContainerQuery>
+    <ContainerQuery Query="max-width:184">
+      <Style Selector="Button TextBlock">
+        <Setter Property="IsVisible" Value="False"/>
+      </Style>
+    </ContainerQuery>
+  </UserControl.Styles>
+  <UniformGrid Rows="1" Columns="2" ColumnSpacing="5" Margin="5,3" MaxWidth="300" VerticalAlignment="Center">
+    <Button x:Name="AddTextLayer" Tag="TextLayer" Command="{Binding InsertTextLayer}"
+            ToolTip.Tip="{DynamicResource NV.NewTextLayer}" AutomationProperties.Name="{DynamicResource NV.NewTextLayer}"/>
+    <Button x:Name="AddShapeLayer" Tag="ShapeLayer" Command="{Binding InsertShapeLayer}"
+            ToolTip.Tip="{DynamicResource NV.NewShapeLayer}" AutomationProperties.Name="{DynamicResource NV.NewShapeLayer}"/>
+  </UniformGrid>
+</UserControl>

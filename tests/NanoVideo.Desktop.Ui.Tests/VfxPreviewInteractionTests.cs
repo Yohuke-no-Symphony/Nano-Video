@@ -51,7 +51,7 @@ public sealed class VfxPreviewInteractionTests
             using var initial = window.CaptureRenderedFrame();
             var panel = window.GetVisualDescendants().OfType<PreviewPanel>().Single();
             var model = Assert.IsType<PlaybackViewModel>(panel.DataContext);
-            var toggle = panel.GetVisualDescendants().OfType<ToggleButton>().Single(t => t.Name == "SimplifiedPreview");
+            var toggle = panel.Header.SimplifiedPreview;
             var ruler = window.GetVisualDescendants().OfType<TimelineRuler>().Single();
             Point At(double time) => ruler.TranslatePoint(new(model.Editor.Range.Pixel(time, ruler.Bounds.Width), 8), window)!.Value;
 

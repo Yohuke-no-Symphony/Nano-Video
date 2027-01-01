@@ -498,4 +498,23 @@ int nv_audio_output_pause(void *output, int pause, char *error, uint32_t capacit
     return boundary(error, capacity, [&] { require(output, "Missing audio output");
         static_cast<AudioOutput *>(output)->pause(pause != 0); return 0; });
 }
+int nv_audio_output_set_gain(void *output, float gain, char *error, uint32_t capacity)
+{
+    return boundary(error, capacity, [&]
+    {
+        require(output, "Missing audio output");
+        require(std::isfinite(gain) && gain >= 0 && gain <= 1, "Invalid audio output gain");
+        static_cast<AudioOutput *>(output)->gain(gain);
+        return NV_AUDIO_OK;
+    });
+}
+int nv_audio_output_get_gain(void *output, float *gain, char *error, uint32_t capacity)
+{
+    return boundary(error, capacity, [&]
+    {
+        require(output && gain, "Missing audio output or gain destination");
+        *gain = static_cast<AudioOutput *>(output)->gain();
+        return NV_AUDIO_OK;
+    });
+}
 void nv_audio_output_destroy(void *output) { delete static_cast<AudioOutput *>(output); }
