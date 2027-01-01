@@ -44,7 +44,7 @@ Put MIDI or `.nvasset` event scores on any standard track. They provide notes an
 - `PositionAt(seconds)` gives meter, tempo and one-based bar and beat numbers. Both numbers are zero before the score. A meter change starts a new bar. Tempo changes preserve the current bar.
 - `Bars` enumerates bar lines on demand. `Markers` includes markers and cue points. A direct nonzero offset in `MidiSource.LoadAsync` shifts both along with `Notes` and `Tempos`. `DurationSeconds` keeps the original length. MIDI markers and timeline chapter markers are stored separately.
 
-Run `dotnet test Tests/NanoVideo.Media.Tests -c Release` to check video seeking, mixing, offsets of both signs, sustained notes across tempo changes, meter changes, multiple tracks, same pitch across channels, cache reuse and recovery from corruption.
+Run `dotnet test tests/NanoVideo.Media.Tests -c Release` to check video seeking, mixing, offsets of both signs, sustained notes across tempo changes, meter changes, multiple tracks, same pitch across channels, cache reuse and recovery from corruption.
 
 ## Align clip audio with the timeline
 

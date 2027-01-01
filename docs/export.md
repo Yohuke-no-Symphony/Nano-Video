@@ -95,14 +95,14 @@ For measurements set `NANOVIDEO_EXPORT_PROFILE` to an existing absolute director
 Prepare native libraries from the repository root using the [build instructions](../README.md), then run export regressions.
 
 ```sh
-dotnet test Tests/NanoVideo.Export.Tests -c Release
+dotnet test tests/NanoVideo.Export.Tests -c Release
 ```
 
 On a Mac with VideoToolbox, require actual use of both hardware encoders and verify 600 frames at 1080p60 plus export of a project with audio.
 
 ```sh
 NANOVIDEO_TEST_VIDEOTOOLBOX=1 NANOVIDEO_TEST_1080P=1 \
-dotnet test Tests/NanoVideo.Export.Tests -c Release --logger 'console;verbosity=detailed'
+dotnet test tests/NanoVideo.Export.Tests -c Release --logger 'console;verbosity=detailed'
 ```
 
 Tests cover 44.1 and 48 kHz stereo, fractional frame rates, AAC packets and timestamps, chapter titles, decoding, progress, cancellation, render failure and overwrite protection. Simple shape write times do not measure node evaluation or lighting costs in real projects.

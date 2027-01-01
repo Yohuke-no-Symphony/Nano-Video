@@ -45,4 +45,4 @@
 | [环形频谱与横条谱](Builtin/Builtin.LibraryRingAndBars.nvproj) | 为相应输入绑定音频、乐谱和一张图片。在音频输入节点上可另外选择 WAV 分析轨。横条默认按源轨道排布，可接入[轨道分组](../docs/note-groups.zh-CN.md)自定义显示。 |
 | [弧形光轨舞台](Builtin/Builtin.LibraryLightTrailStage.nvproj) | 绑定音频和 MIDI 输入，在「画面 → 场景与镜头」给序章分配曲绘，按音乐分段在播放头处添加场景并填写标题和锚点。调整弧高节点可以同时修改光轨与镜像频谱。 |
 
-只绑定音频输入即可启用频谱。随后在「素材库」导入曲绘和谱面，选中相应节点完成绑定。分组规则由图或特效实例保存。可继续[插入节点组](../NodeGroups/README.zh-CN.md)、[练习分支与循环](../docs/visual-programming.zh-CN.md)或[保存个人模板](../docs/library.zh-CN.md)。
+只绑定音频输入即可启用频谱。随后在「素材库」导入曲绘和谱面，选中相应节点完成绑定。分组规则由图或特效实例保存。可继续[插入节点组](../node-groups/README.zh-CN.md)、[练习分支与循环](../docs/visual-programming.zh-CN.md)或[保存个人模板](../docs/library.zh-CN.md)。

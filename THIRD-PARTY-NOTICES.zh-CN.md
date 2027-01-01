@@ -4,7 +4,7 @@
 
 ## 随附字体
 
-[Noto Sans SC 2.004](Fonts/NotoSansSC/OFL.txt) 和 [Noto Serif SC 2.003](Fonts/NotoSerifSC/OFL.txt) 是未经修改的可变字体，按 SIL Open Font License 1.1 分发。字体文件和各自的版权及许可文本位于应用的 `Fonts/` 目录。向他人分发字体时请一并保留对应的许可文本。
+[Noto Sans SC 2.004](fonts/NotoSansSC/OFL.txt) 和 [Noto Serif SC 2.003](fonts/NotoSerifSC/OFL.txt) 是未经修改的可变字体，按 SIL Open Font License 1.1 分发。字体文件和各自的版权及许可文本位于应用的 `Fonts/` 目录。向他人分发字体时请一并保留对应的许可文本。
 
 ## Intel oneVPL
 

@@ -183,7 +183,7 @@ Prepare the .NET SDK and media tools using the [README](../README.md). From the 
 
 ```sh
 NANOVIDEO_AUTOMATION_DIR="$PWD/artifacts/examples" \
-  dotnet test Tests/NanoVideo.Export.Tests -c Release --filter FullyQualifiedName~AutomationRecipeTests
+  dotnet test tests/NanoVideo.Export.Tests -c Release --filter FullyQualifiedName~AutomationRecipeTests
 ```
 
 Open `artifacts/examples/运动控制/运动控制.nvproj` beside the video, preview images and `sources/`. Choose another output location if that directory exists. Omit the environment variable for temporary verification only. The test samples ten frames and compares position, color and opacity with reverse-seek preview, allowing slight color variation from lossy compression.

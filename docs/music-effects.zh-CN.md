@@ -2,7 +2,7 @@
 
 [English](music-effects.md) · 简体中文
 
-[内置模板](../Templates/README.zh-CN.md)和[独立节点组](../NodeGroups/README.zh-CN.md)可直接用于新图，选择自己的分析来源即可。媒体输入可以分支，使用[轨道分组](note-groups.zh-CN.md)时只影响该分支的下游。
+[内置模板](../templates/README.zh-CN.md)和[独立节点组](../node-groups/README.zh-CN.md)可直接用于新图，选择自己的分析来源即可。媒体输入可以分支，使用[轨道分组](note-groups.zh-CN.md)时只影响该分支的下游。
 
 | 节点 | 输入与布局 |
 | --- | --- |

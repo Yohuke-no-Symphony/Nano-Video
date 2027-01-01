@@ -92,8 +92,8 @@
 先按 [README](../../README.zh-CN.md) 构建原生库和还原依赖。用已审核的本地工程副本执行脚本。每个场景单独运行，避开编译和其他占用 GPU 的任务。将 `NANOVIDEO_TRUSTED_CASE` 设为相应工程清单的绝对路径，`out` 指向同一场景独立的输出目录。
 
 ```sh
-dotnet build Tests/NanoVideo.Desktop.Ui.Tests -c Release --no-restore -p:NanoVideoPlaybackProbe=true
-probe=Tests/NanoVideo.Desktop.Ui.Tests/bin/PlaybackProbe/Release/net10.0/NanoVideo.Desktop.Ui.Tests
+dotnet build tests/NanoVideo.Desktop.Ui.Tests -c Release --no-restore -p:NanoVideoPlaybackProbe=true
+probe=tests/NanoVideo.Desktop.Ui.Tests/bin/PlaybackProbe/Release/net10.0/NanoVideo.Desktop.Ui.Tests
 "$probe" --quality-check
 "$probe" --quality-menu "$out/settings"
 "$probe" --trusted-case --profile

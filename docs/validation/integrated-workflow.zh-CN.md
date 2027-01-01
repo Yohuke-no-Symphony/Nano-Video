@@ -10,27 +10,27 @@
 
 | 阶段 | 关键检查 | 复跑依据 |
 | --- | --- | --- |
-| C1 | 首次全清、手动切档、跨窗口和跨重启记忆、写入失败后原值不变、全尺寸输出 | [画质用例](../../Tests/NanoVideo.Desktop.Ui.Tests/AdaptivePreviewTests.cs)、下方实测 |
+| C1 | 首次全清、手动切档、跨窗口和跨重启记忆、写入失败后原值不变、全尺寸输出 | [画质用例](../../tests/NanoVideo.Desktop.Ui.Tests/AdaptivePreviewTests.cs)、下方实测 |
 | C2、C3 | 只有标尺起手定位，空白清选或框选，跨行移键一次提交，独立 X/Y 曲线 | [时间线与动画](creative-editing.zh-CN.md) |
 | C4、C6 | 跟随与固定检查器、无常驻类型标签、折叠区、合法和拒绝悬停、样式关联及还原、视频贴图 | [检查器与拖放](inspector-and-components.zh-CN.md) |
-| C5 | 手工编辑、编辑器工具和 MCP 共用校验，预检副本隔离，会话、修订及两类历史分别核对 | [批次隔离](../../Tests/NanoVideo.Desktop.Ui.Tests/BatchIsolationTests.cs)、[历史](../../Tests/NanoVideo.Desktop.Ui.Tests/BatchHistoryTests.cs) |
+| C5 | 手工编辑、编辑器工具和 MCP 共用校验，预检副本隔离，会话、修订及两类历史分别核对 | [批次隔离](../../tests/NanoVideo.Desktop.Ui.Tests/BatchIsolationTests.cs)、[历史](../../tests/NanoVideo.Desktop.Ui.Tests/BatchHistoryTests.cs) |
 | C7、C8 | 换曲默认保留剪辑，选段、校正拍点、章节、指定跟拍和冲突恢复 | [配乐验收](creative-editing.zh-CN.md) |
 | C9 | 组件声明、编译回退、逐帧诊断、授权撤回、脚本和材质在工作进程内求值 | [组件与授权](inspector-and-components.zh-CN.md) |
 | C10、C11 | 从零创建或提取并原位关联，恢复公开参数默认值，保留覆盖和旧键，比较提取前后的真实画面 | [效果定义与提取](creative-editing.zh-CN.md) |
-| C12 | 跨工程导入、依赖重映射、独立覆盖和横竖版冻结交付 | [资产包用例](../../Tests/NanoVideo.Application.Tests/Library/AssetPackageTests.cs)、[导出用例](../../Tests/NanoVideo.Export.Tests/AssetPackageExportTests.cs) |
-| M1、M2 | 首窗为欢迎页，打开、替换、关闭、取消、并发关窗与退出 | [启动与关窗](../../Tests/NanoVideo.Desktop.Ui.Tests/DesktopStartupTests.cs) |
-| M3、M4、M5 | 本机服务、注册、撤权、跨进程会话发现、查询和过期请求 | [客户端接入](../mcp.zh-CN.md)、[SDK 往返](../../Tests/NanoVideo.Desktop.Ui.Tests/McpDesktopRoundTripTests.cs) |
+| C12 | 跨工程导入、依赖重映射、独立覆盖和横竖版冻结交付 | [资产包用例](../../tests/NanoVideo.Application.Tests/Library/AssetPackageTests.cs)、[导出用例](../../tests/NanoVideo.Export.Tests/AssetPackageExportTests.cs) |
+| M1、M2 | 首窗为欢迎页，打开、替换、关闭、取消、并发关窗与退出 | [启动与关窗](../../tests/NanoVideo.Desktop.Ui.Tests/DesktopStartupTests.cs) |
+| M3、M4、M5 | 本机服务、注册、撤权、跨进程会话发现、查询和过期请求 | [客户端接入](../mcp.zh-CN.md)、[SDK 往返](../../tests/NanoVideo.Desktop.Ui.Tests/McpDesktopRoundTripTests.cs) |
 | M6、M7 | 批量剪辑、属性、组件、图和关键帧，按历史头撤销，未知参数进入校验 | [调用样例与操作清单](../mcp-tools.zh-CN.md) |
-| M8 | 媒体复制、外链、重连、收集、复制时间线，外部更改、失败恢复和取消 | [文件操作](../../Tests/NanoVideo.Desktop.Ui.Tests/McpFileTests.cs)、[写盘中断](../../Tests/NanoVideo.Application.Tests/ProjectWritePlanTests.cs) |
-| M9、M10 | 原尺寸输出、版本、抢占、撤权、取消、真实发布包与双工程接续 | [输出安全](../../Tests/NanoVideo.Desktop.Ui.Tests/McpOutputSafetyTests.cs)、[《夜航》联验](../../Tests/NanoVideo.Desktop.Ui.Tests/McpNightVoyageTests.cs) |
+| M8 | 媒体复制、外链、重连、收集、复制时间线，外部更改、失败恢复和取消 | [文件操作](../../tests/NanoVideo.Desktop.Ui.Tests/McpFileTests.cs)、[写盘中断](../../tests/NanoVideo.Application.Tests/ProjectWritePlanTests.cs) |
+| M9、M10 | 原尺寸输出、版本、抢占、撤权、取消、真实发布包与双工程接续 | [输出安全](../../tests/NanoVideo.Desktop.Ui.Tests/McpOutputSafetyTests.cs)、[《夜航》联验](../../tests/NanoVideo.Desktop.Ui.Tests/McpNightVoyageTests.cs) |
 
 ## 从工程到成片
 
 - 以改动前的 `56f867a` 构建工程读写模块，生成空工程、含可编程内容的《夜航》、个人模板、节点组和保留版。新版只读打开前后工程文件内容和标识相同。插入旧节点组、以旧模板创建工程、复制作品、改名并重开后，4 条时间线、1 张图、3 份脚本、7 项素材、原有资源 ID 和 18 份 `.meta` 保留。保留版验证通过。将升级前备份还原到原临时路径后，旧程序也能打开和校验原版本，目录逐项比较无差异。
 - 本地完整历史在实施前未命中可达的 `rel/beta/*` 或 `rel/stable/*` 标签。继续写工程格式 v1，效果定义等新数据使用可选字段。该兼容检查验证旧工程可被新版读取。旧程序不能执行新式定义，回退使用原始备份，避免用旧程序覆盖更新后的文件。
-- [《夜航》联验](../../Tests/NanoVideo.Desktop.Ui.Tests/McpNightVoyageTests.cs)在星屑层提取效果，保留桌面设置的纹理和位置键。客户端将效果挂到当前作品的外层标题，绑定控制器和贴图并调整两处幅度。锁定第二目标时整批失败，解锁后预检、提交和撤销均核对现场。撤销后保留手工键、手工贴图及原有关联。换曲、重做、保存重开与两次冻结后，首版回放一致，第二版画面有差异。共享片头、另一作品和工程 B 不受本批影响。
+- [《夜航》联验](../../tests/NanoVideo.Desktop.Ui.Tests/McpNightVoyageTests.cs)在星屑层提取效果，保留桌面设置的纹理和位置键。客户端将效果挂到当前作品的外层标题，绑定控制器和贴图并调整两处幅度。锁定第二目标时整批失败，解锁后预检、提交和撤销均核对现场。撤销后保留手工键、手工贴图及原有关联。换曲、重做、保存重开与两次冻结后，首版回放一致，第二版画面有差异。共享片头、另一作品和工程 B 不受本批影响。
 - 将效果包导入有同名对象的第二工程，移走源工程，再从独立导出进程分别输出 1920 × 1080 和 1080 × 1920 各 6 帧。局部覆盖改变竖版，横版保持原值。用同一快照的 PNG 逐字节核对原始画面，MP4 解码结果与相应版本比较。冻结两次之间替换 HLSL 和贴图，两份任务各自保留输入。
-- [输出测试](../../Tests/NanoVideo.Desktop.Ui.Tests/McpOutputTests.cs)在 30000/1001 fps 下对照全清和 1/4 播放时的 PNG、CPU H.264 首中末帧。原尺寸、帧数、时间和画面一致。排队后抢占路径、撤销授权、关闭或取消 A 不会覆盖已有输出或中断 B。
+- [输出测试](../../tests/NanoVideo.Desktop.Ui.Tests/McpOutputTests.cs)在 30000/1001 fps 下对照全清和 1/4 播放时的 PNG、CPU H.264 首中末帧。原尺寸、帧数、时间和画面一致。排队后抢占路径、撤销授权、关闭或取消 A 不会覆盖已有输出或中断 B。
 
 ## 构建与回归
 
@@ -39,7 +39,7 @@ NANOVIDEO_TEST_AUDIO_DEVICE=1 NANOVIDEO_TEST_METAL=1 \
 NANOVIDEO_TEST_1080P=1 NANOVIDEO_TEST_VIDEOTOOLBOX=1 \
 NANOVIDEO_SPECTRUM_AUDIO="$signal" NANOVIDEO_SPECTRUM_FEATURES="$features" \
 pwsh -NoProfile -File ./scripts/build.ps1 -Configuration Release
-pwsh -NoProfile -File ./Tests/Build/Build.Tests.ps1
+pwsh -NoProfile -File ./tests/Build/Build.Tests.ps1
 ```
 
 本轮使用独立 C++ 双精度 FFT 参考，其中 112 点用直接 DFT 抽查。`signal` 为 24 秒、48 kHz、PCM16 立体声校准信号，左右声道分别使用宽带噪声和方向不同的扫频，10 至 10.5 秒静音。`features` 是独立计算的 8192 和 2048 点 Hann 双窗结果，每秒 60 帧，每帧依次写 96 个频带和 4 路包络的小端 float32。1,440 帧共 144,000 项，RMS 误差 `1.30e-8`，最大误差 `5.96e-8`。参考表和音频只在临时目录使用，未提供这两个变量时全曲对照会跳过。
@@ -52,7 +52,7 @@ pwsh -NoProfile -File ./Tests/Build/Build.Tests.ps1
 
 ### 保存变体的回归
 
-把《夜航》联验从直接调用改成客户端通过 HTTP 执行 `project_save`，发现自动同步竖版产生的新修订被当作其他写入拒绝。现在保存入口核对客户端提供的起始修订，控制器在准备文件及提交前核对同步后的修订、当前工程、草稿和外部修改。回执使用实际保存的修订。新增[专门用例](../../Tests/NanoVideo.Desktop.Ui.Tests/McpProjectLifecycleTests.cs)验证自动同步只前进一项历史，重开后帧率已同步，重发相同请求返回原回执，新请求沿用旧修订仍会失败。
+把《夜航》联验从直接调用改成客户端通过 HTTP 执行 `project_save`，发现自动同步竖版产生的新修订被当作其他写入拒绝。现在保存入口核对客户端提供的起始修订，控制器在准备文件及提交前核对同步后的修订、当前工程、草稿和外部修改。回执使用实际保存的修订。新增[专门用例](../../tests/NanoVideo.Desktop.Ui.Tests/McpProjectLifecycleTests.cs)验证自动同步只前进一项历史，重开后帧率已同步，重发相同请求返回原回执，新请求沿用旧修订仍会失败。
 
 修复后，Release 解决方案重新构建为 0 警告、0 错误，CTest 5 项和发布脚本测试通过。受限环境设置 `NANOVIDEO_PREFERENCES_DIRECTORY` 指向可写的临时目录，以便脚本缓存和调试符号均可落盘。桌面进程内运行 512 项，其余模块用 xUnit 执行器在进程内通过 852 项。共 1,364 项通过，10 项依赖 Metal 或真实音频设备的测试跳过，6 项需绑定回环端口的测试未计入。另用临时的 MCP SDK 客户端和服务端经双向内存流重跑《夜航》，完整走过保存、重开和三个渲染请求。该轮覆盖请求和响应的序列化，不覆盖 HTTP 监听、客户端注册和授权。下方发布版客户端记录来自单独的原生验收。
 
@@ -60,9 +60,9 @@ pwsh -NoProfile -File ./Tests/Build/Build.Tests.ps1
 
 在 2× macOS 原生窗口用 Metal 和静音 PCM 输出设备重放[同机样例](creator-workflow.zh-CN.md)。画质菜单在窄宽窗口及三种语言下均有选项，首次全清。分别锁定全清、1/2 和 1/4 后，播放实际尺寸依次为 1920 × 1080、960 × 540 和 480 × 270。每次暂停均恢复原尺寸。选择自动才启用自适应。偏好写盘失败时，其余窗口和已存值不变。
 
-[精度检查](../../Tests/NanoVideo.Desktop.Ui.Tests/PlaybackProbe.Quality.cs)在 1080p 和 4K 检查缩放、恢复与多遍渲染。预览前后逐像素核对原始画面，再对照 CPU H.264 解码帧，解码部分合计比较 62,208,000 像素，差异为 0。源时间偏差为 0。1080p 单遍按 1/4 渲染，4K 三遍强制原尺寸。各取 20 帧离屏渲染，P95 分别为 7.80 和 20.62 ms。4K 已超过 60 fps 的单帧预算，这项短测也未覆盖持续播放。
+[精度检查](../../tests/NanoVideo.Desktop.Ui.Tests/PlaybackProbe.Quality.cs)在 1080p 和 4K 检查缩放、恢复与多遍渲染。预览前后逐像素核对原始画面，再对照 CPU H.264 解码帧，解码部分合计比较 62,208,000 像素，差异为 0。源时间偏差为 0。1080p 单遍按 1/4 渲染，4K 三遍强制原尺寸。各取 20 帧离屏渲染，P95 分别为 7.80 和 20.62 ms。4K 已超过 60 fps 的单帧预算，这项短测也未覆盖持续播放。
 
-[原生播放探针](../../Tests/NanoVideo.Desktop.Ui.Tests/PlaybackProbe.cs)在每个进程内重新打开同一工程两次，记为冷、热。每次定位 37 次，再播放 30 秒，目标 1,800 帧。绘制数按 GPU 同步完成的不同帧计，按时要求完成时的音频时钟位于该帧区间，未测显示器实际出光。时差为音频时钟减该帧起点。工作集每 100 ms 采样。导出另计，空栏表示该轮没有导出。时间均以 ms 计，末列以秒计。旧版为 `56f867a`，仅指定探针档位。
+[原生播放探针](../../tests/NanoVideo.Desktop.Ui.Tests/PlaybackProbe.cs)在每个进程内重新打开同一工程两次，记为冷、热。每次定位 37 次，再播放 30 秒，目标 1,800 帧。绘制数按 GPU 同步完成的不同帧计，按时要求完成时的音频时钟位于该帧区间，未测显示器实际出光。时差为音频时钟减该帧起点。工作集每 100 ms 采样。导出另计，空栏表示该轮没有导出。时间均以 ms 计，末列以秒计。旧版为 `56f867a`，仅指定探针档位。
 
 | 档位与轮次 | 首帧 | 绘制 | 按时 | 定位 P50 / P95 | 时差 P95 | 峰值 MiB | 导出 s |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -92,5 +92,5 @@ pwsh -NoProfile -File ./Tests/Build/Build.Tests.ps1
 - 按[打包文档](../publishing.zh-CN.md)在本机生成独立的 macOS arm64 开发包，核对可执行程序、MCP 服务、内置 Skill、第三方声明、签名和压缩包清单。使用临时签名，未进行 Developer ID 签名或公证。
 - [发布版联验](../mcp.zh-CN.md)在独立配置启动原生窗口，按设置入口安装临时 Claude Code 配置与 Skill。使用 Codex CLI 0.180.0 的 `mcp list --json` 检查 HTTP 端点，再经 `app-server` 的 `mcpServerStatus/list` 发现 37 个工具。编辑请求由独立的 .NET MCP SDK 发出。未启动模型回合或真实 Claude 客户端，未写用户的客户端配置。
 - 两个窗口同时打开，聚焦 B，指定 A 修改标题。检查缺失媒体取消、重连、旧修订拒绝、相同请求回执、手工关键帧保留、撤销与重做。保存重开后旧会话不可写。1/4 档输出原尺寸 1920 × 1080 的 PNG 和 60 帧 MP4，解码首尾画面有差异。目标已存在时保留原文件，取消没有残片。关闭最后一项工程后只剩欢迎页，撤权返回 HTTP 401，退出释放监听端口。
-- [长片检查](../../Tests/NanoVideo.Export.Tests/NightVoyageRenderTests.cs)分别调用发布版桌面程序和开发构建。普通版、可编程版《夜航》、竖版保留版与《雨停以前》各 24 秒、30 fps、720 帧，逐项核对尺寸、音轨和 12 个章节。解码音画哈希与相应的开发构建一致。
+- [长片检查](../../tests/NanoVideo.Export.Tests/NightVoyageRenderTests.cs)分别调用发布版桌面程序和开发构建。普通版、可编程版《夜航》、竖版保留版与《雨停以前》各 24 秒、30 fps、720 帧，逐项核对尺寸、音轨和 12 个章节。解码音画哈希与相应的开发构建一致。
 - Windows 安装脚本用 NSIS 3.13 编译中文路径的模拟载荷，NanoInstaller 以隔离的 CLI 检查 7 项测试载荷，分别移除 MCP 或 Skill 均报告 NS302。尚未在 Windows x64 原生环境安装、升级、卸载或验收音视频，未测试 Linux 原生窗口。macOS 贴图验证使用真实窗口中投递的 Avalonia 拖放事件，物理鼠标拖放、跨窗以及 Rider 真实断点附加尚未验收。

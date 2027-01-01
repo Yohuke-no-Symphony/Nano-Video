@@ -17,4 +17,4 @@
 | [声控微粒](Builtin/Builtin.LibraryAudioParticles.json) | 音量与 0.16 比较，分支为粒子选择 1.05 或 0.48 的强度 |
 | [波形倒影](Builtin/Builtin.LibraryWaveMirror.json) | 以 0.45 和 −0.28 的垂直缩放叠加两层波形。非 1080 高度的画布可调整中心 Y 和垂直偏移 |
 
-完整组合见[工程模板](../Templates/README.zh-CN.md)。从零连线可参考[位移、换色和循环复制](../docs/visual-programming.zh-CN.md)。
+完整组合见[工程模板](../templates/README.zh-CN.md)。从零连线可参考[位移、换色和循环复制](../docs/visual-programming.zh-CN.md)。

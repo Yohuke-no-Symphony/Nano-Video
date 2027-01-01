@@ -100,8 +100,8 @@ Release 构建 0 警告、0 错误。9 个测试项目共通过 238 项，0 失�
 - 从 macOS 发行包为一个含 4 份 C# 和 1 份 SkSL 的本机工程生成 `NanoVideo.Scripts.csproj`，用 .NET 10 编译成功。SkSL 由应用实际渲染验证。IDE 联动测试直接修改磁盘文件，尚未逐项验收 Rider 在独立脚本工程中的交互。
 
 ```sh
-dotnet build Tests/NanoVideo.Desktop.Ui.Tests -c Release -p:NanoVideoNativeCheck=true
-dotnet Tests/NanoVideo.Desktop.Ui.Tests/bin/NativeCheck/Release/net10.0/NanoVideo.Desktop.Ui.Tests.dll "$PWD/artifacts/native"
+dotnet build tests/NanoVideo.Desktop.Ui.Tests -c Release -p:NanoVideoNativeCheck=true
+dotnet tests/NanoVideo.Desktop.Ui.Tests/bin/NativeCheck/Release/net10.0/NanoVideo.Desktop.Ui.Tests.dll "$PWD/artifacts/native"
 ```
 
 ## 原生预览

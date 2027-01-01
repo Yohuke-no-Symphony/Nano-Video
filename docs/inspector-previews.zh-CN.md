@@ -28,7 +28,7 @@
 
 ## 在工程脚本里自绘预览
 
-把 [Pulse.cs](../Examples/InspectorPreviews/Assets/Pulse.cs) 放到 `Assets/`，把 [PulsePreview.cs](../Examples/InspectorPreviews/Assets/Editor/PulsePreview.cs) 放到 `Assets/Editor/`。检查脚本后再信任工程。从创建菜单选择 **Examples / Pulse**，选中新建的 `.nvasset`，展开 Inspector 底部的预览。点击播放，在画布上用左键拖动定位，或用滚轮逐帧查看。保持画布焦点按空格键继续播放。将 **Duration** 设为零即可查看静态预览。
+把 [Pulse.cs](../examples/InspectorPreviews/Assets/Pulse.cs) 放到 `Assets/`，把 [PulsePreview.cs](../examples/InspectorPreviews/Assets/Editor/PulsePreview.cs) 放到 `Assets/Editor/`。检查脚本后再信任工程。从创建菜单选择 **Examples / Pulse**，选中新建的 `.nvasset`，展开 Inspector 底部的预览。点击播放，在画布上用左键拖动定位，或用滚轮逐帧查看。保持画布焦点按空格键继续播放。将 **Duration** 设为零即可查看静态预览。
 
 宿主统一处理鼠标中键拖动平移。点击 **−** 和 **+** 缩放，按 **Home** 或点击适配按钮复位。滚轮事件交给脚本处理。平移和缩放后，宿主会将指针位置换算回画布坐标再传入脚本。
 

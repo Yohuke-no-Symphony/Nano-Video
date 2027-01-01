@@ -76,8 +76,8 @@ Pause saves the played position and releases the device queue. Resume or seek cr
 Run these tests after the corresponding Release build at the repository root.
 
 ```sh
-dotnet test Tests/NanoVideo.Media.Tests -c Release
-dotnet test Tests/NanoVideo.Export.Tests -c Release --filter FullyQualifiedName~AudioMixExportTests
+dotnet test tests/NanoVideo.Media.Tests -c Release
+dotnet test tests/NanoVideo.Export.Tests -c Release --filter FullyQualifiedName~AudioMixExportTests
 ```
 
 Regular tests generate WAV, FLAC, variable-rate video, 10-bit HEVC and transparent media. A controlled device tests unplayed queues, disconnects, seeking and draining. Enable additional hardware checks with these variables.

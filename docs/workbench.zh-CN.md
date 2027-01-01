@@ -103,7 +103,7 @@
 
 「内置预设」区带有锁标记。三组共 30 个转场可以直接使用。需要定制时，右击预设选择「复制到工程…」，或选中切点的转场，在「检查器」中点「复制并替换」让这个切点使用独立副本。
 
-在「模板与节点组」中可按内置或个人来源筛选。双击版本匹配的模板可将模板的活动时间线及其依赖独立复制到工程中。打开可编辑图后，双击[节点组](../NodeGroups/README.zh-CN.md)可将其插入当前图。要套用整个工程，请从「文件 → 新建工程」选择模板。详见[资源复用](library.zh-CN.md)和[多时间线与子图](timelines.zh-CN.md)。
+在「模板与节点组」中可按内置或个人来源筛选。双击版本匹配的模板可将模板的活动时间线及其依赖独立复制到工程中。打开可编辑图后，双击[节点组](../node-groups/README.zh-CN.md)可将其插入当前图。要套用整个工程，请从「文件 → 新建工程」选择模板。详见[资源复用](library.zh-CN.md)和[多时间线与子图](timelines.zh-CN.md)。
 
 ## 从素材中选取一段
 
@@ -201,4 +201,4 @@ GPU 纹理缓存默认使用「自动」。Metal 按画布大小和可用内存�
 
 桌面组合入口用 `MainWindow.SetPanel` 填充停靠面板，用 `AddMenuCommand` 注册命令和快捷键。切换布局复用原控件和上下文。配色资源位于 `src/NanoVideo.Desktop/Workbench/WorkbenchTheme.axaml`。
 
-运行 `dotnet test Tests/NanoVideo.Desktop.Ui.Tests -c Release --filter FullyQualifiedName~WorkbenchLayoutTests`，检查快捷键、浮动、重新停靠、隐藏、控件保留、个人布局及跨屏校正。真实多显示器拖动和各系统原生窗口按钮需在相应设备上另行验收。
+运行 `dotnet test tests/NanoVideo.Desktop.Ui.Tests -c Release --filter FullyQualifiedName~WorkbenchLayoutTests`，检查快捷键、浮动、重新停靠、隐藏、控件保留、个人布局及跨屏校正。真实多显示器拖动和各系统原生窗口按钮需在相应设备上另行验收。

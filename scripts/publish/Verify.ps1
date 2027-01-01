@@ -55,15 +55,15 @@ function Test-NanoVideoResources
     param([string] $Payload)
     $ids = [Collections.Generic.HashSet[guid]]::new()
     $catalogs = @(
-        @{ Directory = 'Templates/Builtin'; Filter = 'Builtin.*.nvproj'; Count = 12 },
-        @{ Directory = 'NodeGroups/Builtin'; Filter = 'Builtin.*.json'; Count = 8 },
-        @{ Directory = 'Presets/Transitions'; Filter = '*.nvgraph'; Count = 30; Kind = 3 },
-        @{ Directory = 'Presets/Vfx'; Filter = '*.nvgraph'; Count = 3; Kind = 5 }
+        @{ Source = 'templates/Builtin'; Directory = 'Templates/Builtin'; Filter = 'Builtin.*.nvproj'; Count = 12 },
+        @{ Source = 'node-groups/Builtin'; Directory = 'NodeGroups/Builtin'; Filter = 'Builtin.*.json'; Count = 8 },
+        @{ Source = 'presets/Transitions'; Directory = 'Presets/Transitions'; Filter = '*.nvgraph'; Count = 30; Kind = 3 },
+        @{ Source = 'presets/Vfx'; Directory = 'Presets/Vfx'; Filter = '*.nvgraph'; Count = 3; Kind = 5 }
     )
     foreach ($catalog in $catalogs)
     {
         $dir = $catalog.Directory
-        $items = @(Get-ChildItem -LiteralPath "$script:RepositoryRoot/$dir" -Filter $catalog.Filter -File)
+        $items = @(Get-ChildItem -LiteralPath "$script:RepositoryRoot/$($catalog.Source)" -Filter $catalog.Filter -File)
         $shipped = @(Get-ChildItem -LiteralPath "$Payload/$dir" -File -Recurse -Force)
         if ($items.Count -ne $catalog.Count -or $shipped.Count -ne $catalog.Count)
         {
@@ -115,8 +115,8 @@ function Test-NanoVideoManagedPayload
     Assert-MatchingFile "$script:RepositoryRoot/src/NanoVideo.Desktop/Automation/Skills/nanovideo-mcp/SKILL.md" "$Payload/Skills/nanovideo-mcp/SKILL.md"
     foreach ($font in 'NotoSansSC','NotoSerifSC')
     {
-        Assert-MatchingFile "$script:RepositoryRoot/Fonts/$font/$font.ttf" "$Payload/Fonts/$font/$font.ttf"
-        Assert-MatchingFile "$script:RepositoryRoot/Fonts/$font/OFL.txt" "$Payload/Fonts/$font/OFL.txt"
+        Assert-MatchingFile "$script:RepositoryRoot/fonts/$font/$font.ttf" "$Payload/Fonts/$font/$font.ttf"
+        Assert-MatchingFile "$script:RepositoryRoot/fonts/$font/OFL.txt" "$Payload/Fonts/$font/OFL.txt"
     }
     foreach ($file in 'Tomlyn.dll','YamlDotNet.dll','mcp/ModelContextProtocol.dll','mcp/ModelContextProtocol.Core.dll',
         'mcp/ModelContextProtocol.AspNetCore.dll','mcp/Microsoft.Extensions.AI.Abstractions.dll','mcp/System.Private.CoreLib.dll')

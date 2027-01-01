@@ -17,4 +17,4 @@ With a group selected, press Ctrl/⌘ + G to expand or collapse it, or Ctrl/⌘ 
 | [Audio-driven particles](Builtin/Builtin.LibraryAudioParticles.json) | A branch compares volume to 0.16 and sets particle strength to 1.05 or 0.48. |
 | [Waveform reflection](Builtin/Builtin.LibraryWaveMirror.json) | Two waveforms overlap with vertical scales of 0.45 and −0.28. Adjust center Y and vertical offset for canvases other than 1080 pixels high. |
 
-See [project templates](../Templates/README.md) for complete arrangements. To wire a graph from scratch, try [motion, color changes and looped copies](../docs/visual-programming.md).
+See [project templates](../templates/README.md) for complete arrangements. To wire a graph from scratch, try [motion, color changes and looped copies](../docs/visual-programming.md).

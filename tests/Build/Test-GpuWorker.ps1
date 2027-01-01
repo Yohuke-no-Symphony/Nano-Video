@@ -30,7 +30,7 @@ try
         $previous[$key] = [Environment]::GetEnvironmentVariable($key)
         [Environment]::SetEnvironmentVariable($key, $variables[$key])
     }
-    $arguments = @('test', 'Tests/NanoVideo.Export.Tests/NanoVideo.Export.Tests.csproj',
+    $arguments = @('test', 'tests/NanoVideo.Export.tests/NanoVideo.Export.Tests.csproj',
         '-c', 'Release', '--filter', 'FullyQualifiedName~GpuWorkerExportTests', '--logger', 'console;verbosity=normal')
     if ($NoBuild) { $arguments += '--no-build' }
     if ($OutputDirectory) { Write-Host "验收工程、视频与性能记录保存在 $run" }

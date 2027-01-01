@@ -2,9 +2,9 @@
 
 [English](creator-workflow.md) · 简体中文
 
-打开「文件 → 新建工程」，选择[《夜航》](../Templates/NightVoyage/README.zh-CN.md)。先用普通版就能改标题、剪声音、做动画和导出。需要修改组件或生成章节标题时，再创建可编程版。两个版本的图层和测试音频都保存在工程中。
+打开「文件 → 新建工程」，选择[《夜航》](../templates/NightVoyage/README.zh-CN.md)。先用普通版就能改标题、剪声音、做动画和导出。需要修改组件或生成章节标题时，再创建可编程版。两个版本的图层和测试音频都保存在工程中。
 
-[![《夜航》开场画面](../Templates/NightVoyage/Assets/封面.png)](../Templates/NightVoyage/README.zh-CN.md)
+[![《夜航》开场画面](../templates/NightVoyage/Assets/封面.png)](../templates/NightVoyage/README.zh-CN.md)
 
 想确认实际播放表现、复制后的空间占用或发布包中的导出结果，可以看[创作工作流验收](validation/creator-workflow.zh-CN.md)。
 
@@ -65,9 +65,9 @@
 
 | 文件 | 在哪里试 | 何时运算 |
 | --- | --- | --- |
-| [Pulse.cs](../Templates/NightVoyage/Assets/Pulse.cs) | 选「星屑」调「起伏幅度」，观察「星光亮度」如何驱动不透明度 | 预览和导出求值时运行。可单独停用组件 |
-| [星光.hlsl](../Templates/NightVoyage/Assets/星光.hlsl) 和工程里的 `星光.nvmat` | 在实例里改 `warmth`，恢复后再双击共享材质对照 | 渲染时按材质的处理步骤执行 |
-| [Chapters.cs](../Templates/NightVoyage/Assets/Chapters.cs) | 在任一成片里打开「代码 → 工程编辑工具」，选择「潮汐来信/生成章节标题」。先取消，再预览并全部应用 | 手动执行。一次应用新增 12 段标题及入场动画，一次撤销可移除整批 |
+| [Pulse.cs](../templates/NightVoyage/Assets/Pulse.cs) | 选「星屑」调「起伏幅度」，观察「星光亮度」如何驱动不透明度 | 预览和导出求值时运行。可单独停用组件 |
+| [星光.hlsl](../templates/NightVoyage/Assets/星光.hlsl) 和工程里的 `星光.nvmat` | 在实例里改 `warmth`，恢复后再双击共享材质对照 | 渲染时按材质的处理步骤执行 |
+| [Chapters.cs](../templates/NightVoyage/Assets/Chapters.cs) | 在任一成片里打开「代码 → 工程编辑工具」，选择「潮汐来信/生成章节标题」。先取消，再预览并全部应用 | 手动执行。一次应用新增 12 段标题及入场动画，一次撤销可移除整批 |
 
 实时组件可挂在片段、轨道或组上。脚本也可以作为节点使用，节点图可直接接入材质。编译出错时，从控制台查看问题和实际使用的版本，分别定位对象或源码。可信工程的预览可继续使用上次成功版本，当前源码保留在磁盘。修复后再导出。详见[脚本与 IDE](script-projects.zh-CN.md)。
 

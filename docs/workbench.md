@@ -103,7 +103,7 @@ To share across projects, select files or folders in Project and use File → Ex
 
 Built-in Presets shows a lock. All 30 transitions in three groups are ready to use. To customize, right-click and choose Copy to Project or select a cut's transition and choose Duplicate and Replace in Inspector for an independent copy at that cut.
 
-Filter Templates and Node Groups by built-in or personal origin. Double-click a compatible template to copy its active timeline and dependencies into a new timeline. With an editable graph open, double-click a [node group](../NodeGroups/README.md) to insert it. For whole-project templates use File → New Project. See [Asset reuse](library.md) and [Multiple timelines and subgraphs](timelines.md).
+Filter Templates and Node Groups by built-in or personal origin. Double-click a compatible template to copy its active timeline and dependencies into a new timeline. With an editable graph open, double-click a [node group](../node-groups/README.md) to insert it. For whole-project templates use File → New Project. See [Asset reuse](library.md) and [Multiple timelines and subgraphs](timelines.md).
 
 ## Select part of a source
 
@@ -201,4 +201,4 @@ Layout offers creation, programming and preview presets. Save Layout As records 
 
 The desktop composition entry uses `MainWindow.SetPanel` for docked panels and `AddMenuCommand` for commands and shortcuts. Layout changes reuse controls and contexts. Theme resources live in `src/NanoVideo.Desktop/Workbench/WorkbenchTheme.axaml`.
 
-Run `dotnet test Tests/NanoVideo.Desktop.Ui.Tests -c Release --filter FullyQualifiedName~WorkbenchLayoutTests` for shortcuts, floating, redocking, hiding, retained controls, personal layouts and cross-display correction. Verify real multi-monitor dragging and native window buttons on each system separately.
+Run `dotnet test tests/NanoVideo.Desktop.Ui.Tests -c Release --filter FullyQualifiedName~WorkbenchLayoutTests` for shortcuts, floating, redocking, hiding, retained controls, personal layouts and cross-display correction. Verify real multi-monitor dragging and native window buttons on each system separately.

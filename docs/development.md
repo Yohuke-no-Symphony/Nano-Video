@@ -30,7 +30,7 @@ For a new note visualization, define its inputs, parameters and category first, 
 
 1. Define a stable name, category, ports and editing options in [MusicVisual](../src/NanoVideo.Builtins/MusicVisual.cs). Register the sample window, layout and drawing delegate in [MusicRenderer](../src/NanoVideo.Effects/Music/MusicRenderer.cs). The node palette, property editor and runtime use the same descriptor for common parameters. For new parameters, add persistence, defaults, validation and labels in all three UI languages.
 2. [ModuleCatalog](../src/NanoVideo.Core/ModuleCatalog.cs) indexes registrations by module. Duplicate errors include the key and both owners. [EngineModules.LoadDefaults](../src/NanoVideo.Pipeline/EngineModules.cs) composes the default catalog at desktop, CLI and export worker startup and checks that nodes and renderers match. Direct frame sessions also receive these defaults. The desktop lists templates and node groups from the installation on demand. The MCP service routes requests to desktop instances.
-3. In a separate host or test, call `WithMusic` to derive a catalog and `CreateNode` to construct a node. Pass the catalog to the frame session and its child compositions. The defaults remain unchanged. See [EngineModulesTests](../Tests/NanoVideo.Export.Tests/EngineModulesTests.cs). Register shipped features in the defaults and verify the release package. Projects cannot name arbitrary assemblies to load.
+3. In a separate host or test, call `WithMusic` to derive a catalog and `CreateNode` to construct a node. Pass the catalog to the frame session and its child compositions. The defaults remain unchanged. See [EngineModulesTests](../tests/NanoVideo.Export.Tests/EngineModulesTests.cs). Register shipped features in the defaults and verify the release package. Projects cannot name arbitrary assemblies to load.
 4. `GraphSchedule` computes reachability, topological order and cycles over explicit and synthetic edges. `FlowProgram` determines branch, loop and demand evaluation semantics. `ComponentLifecycle` checks attachment, edits and removal. `IStatefulComponent` and `ComponentHistory` manage script and simulation state. Keep mutable state local to each instance and session. Scope compiled programs by catalog and subgraph dependencies.
 5. Use [IFrameSession](../src/NanoVideo.Rendering/Sessions/IFrameSession.cs) for exact evaluation. Dispose the lease from `FrameSessionLifetime.Enter` when the request finishes. Closing cancels pending work and releases resources when the last lease returns. Interactive rate limits, caches and downsampling must preserve paused seeks and offline output.
 6. Resolve project definitions before installed presets. When freezing output or saving versions, `VersionScope` captures referenced built-in VFX and transition graphs. Compare the same frame after reopening, loading a version and rendering in a separate worker. Identify shipped shaders by their complete source. Edited code still requires permission. Preview can retain the last successful build when project compilation fails. Export must report the error.
@@ -80,11 +80,11 @@ Publication fetches the complete SDK for the target host and verifies its digest
 Prepare the matching native runtime first. Run the relevant groups below, then follow the [workbench checks](workbench-panels.md#running-the-checks) for UI changes.
 
 ```sh
-dotnet test Tests/NanoVideo.Application.Tests -c Release --filter FullyQualifiedName~ImportMetadataTests
-dotnet test Tests/NanoVideo.Media.Tests -c Release --filter FullyQualifiedName~MediaImportAudioTests
-dotnet test Tests/NanoVideo.Scripting.Tests -c Release --filter "FullyQualifiedName~ScriptAssemblyTests|FullyQualifiedName~ScriptExtensionTests"
-dotnet test Tests/NanoVideo.Export.Tests -c Release --filter "FullyQualifiedName~MediaImportTests|FullyQualifiedName~ProjectImportTests|FullyQualifiedName~ScriptedAssetPackageTests|FullyQualifiedName~VersionExportTests"
-dotnet test Tests/NanoVideo.Desktop.Ui.Tests -c Release --filter "FullyQualifiedName~DataAssetUiTests|FullyQualifiedName~ImportRefreshTests|FullyQualifiedName~IdeSyncTests"
+dotnet test tests/NanoVideo.Application.Tests -c Release --filter FullyQualifiedName~ImportMetadataTests
+dotnet test tests/NanoVideo.Media.Tests -c Release --filter FullyQualifiedName~MediaImportAudioTests
+dotnet test tests/NanoVideo.Scripting.Tests -c Release --filter "FullyQualifiedName~ScriptAssemblyTests|FullyQualifiedName~ScriptExtensionTests"
+dotnet test tests/NanoVideo.Export.Tests -c Release --filter "FullyQualifiedName~MediaImportTests|FullyQualifiedName~ProjectImportTests|FullyQualifiedName~ScriptedAssetPackageTests|FullyQualifiedName~VersionExportTests"
+dotnet test tests/NanoVideo.Desktop.Ui.Tests -c Release --filter "FullyQualifiedName~DataAssetUiTests|FullyQualifiedName~ImportRefreshTests|FullyQualifiedName~IdeSyncTests"
 ```
 
 ## Transfer between projects
@@ -102,10 +102,10 @@ Write source comments, XML documentation, template code comments and build scrip
 Run from the repository root with the SDK selected by `global.json`. Prepare dependencies and native libraries following the [README](../README.md). Run affected tests before verifying the entire solution.
 
 ```sh
-dotnet test Tests/NanoVideo.Core.Tests -c Release --filter FullyQualifiedName~ModuleCatalog
-dotnet test Tests/NanoVideo.Export.Tests -c Release --filter FullyQualifiedName~EngineModules
-dotnet test Tests/NanoVideo.Application.Tests -c Release --filter FullyQualifiedName~AssetPackage
-dotnet test Tests/NanoVideo.Desktop.Ui.Tests -c Release --filter FullyQualifiedName~AssetPackage
+dotnet test tests/NanoVideo.Core.Tests -c Release --filter FullyQualifiedName~ModuleCatalog
+dotnet test tests/NanoVideo.Export.Tests -c Release --filter FullyQualifiedName~EngineModules
+dotnet test tests/NanoVideo.Application.Tests -c Release --filter FullyQualifiedName~AssetPackage
+dotnet test tests/NanoVideo.Desktop.Ui.Tests -c Release --filter FullyQualifiedName~AssetPackage
 dotnet build NanoVideo.sln -c Release
 dotnet test NanoVideo.sln -c Release --no-build
 ```

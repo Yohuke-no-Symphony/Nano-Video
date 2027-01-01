@@ -241,4 +241,4 @@ Write plans stage new files and originals under project `.nv-write-<UUID>/`. `re
 2. Compare disk content with old and new digests and `.old` backups. Save any third version separately and decide manually which to keep. Check assets, matching `.meta` files, timelines, graphs and project manifest together. Never automate moves or deletion from diagnostic files.
 3. Once consistent, move the complete recovery directory outside the project, reopen and check files and references. Use the latest session and revision for subsequent operations.
 
-See [rollback tests](../Tests/NanoVideo.Application.Tests/ProjectWritePlanTests.cs), [integration tests](../Tests/NanoVideo.Desktop.Ui.Tests/McpNightVoyageTests.cs) and [release verification commands](mcp.md#isolated-startup-and-release-verification).
+See [rollback tests](../tests/NanoVideo.Application.Tests/ProjectWritePlanTests.cs), [integration tests](../tests/NanoVideo.Desktop.Ui.Tests/McpNightVoyageTests.cs) and [release verification commands](mcp.md#isolated-startup-and-release-verification).

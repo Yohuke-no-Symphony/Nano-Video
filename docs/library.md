@@ -12,7 +12,7 @@ In **Templates and node groups**, search by name and filter by type and source. 
 
 ### Apply a template as an independent timeline
 
-Categories in **New project** start collapsed. Expand **Video effects** to choose from [two openers and two transition templates](../Templates/README.md) or **Music visualization** to browse the eight bundled visualizers. In an open project, applying a template always creates a separate timeline. The current timeline keeps its clips, markers and selection. For example, applying a silent template to a project with a soundtrack leaves the new timeline silent.
+Categories in **New project** start collapsed. Expand **Video effects** to choose from [two openers and two transition templates](../templates/README.md) or **Music visualization** to browse the eight bundled visualizers. In an open project, applying a template always creates a separate timeline. The current timeline keeps its clips, markers and selection. For example, applying a silent template to a project with a soundtrack leaves the new timeline silent.
 
 The copy starts from the timeline selected when the template was saved. It keeps that timeline’s canvas, frame rate, tracks, audio and MIDI clips, transitions, markers, range, animation timing, export settings and explicit sampling bindings. Nested compositions and referenced assets get new IDs. Unbound inputs stay unbound. Trusted projects ask before importing external scripts.
 
@@ -60,6 +60,6 @@ Check media and font permissions before distribution. Inspect source for persona
 
 The [Templates module](../src/NanoVideo.Templates/Library) supplies `BuiltinLibrary`, `LibraryEntry`, `TimelineTemplate` and `LibraryCatalog`. `LibraryCatalog` handles library I/O and dependencies. `LibraryView` refreshes the project and canvas selection with `SetContext` and registers the target canvas with `AttachDropTarget`. Templates use `CreateProject` or `CreateTimeline` depending on project state. The latter checks scripts and imports with the same `TimelineTemplate`. Node groups call `GraphChanged` or `ProjectChanged` according to scope.
 
-Run `dotnet test Tests/NanoVideo.Application.Tests -c Release --filter FullyQualifiedName~Library` for cross-project reuse, dependencies and file protection. Run `dotnet test Tests/NanoVideo.Desktop.Ui.Tests -c Release --filter FullyQualifiedName~LibraryTests` for template and node group buttons in a headless window.
+Run `dotnet test tests/NanoVideo.Application.Tests -c Release --filter FullyQualifiedName~Library` for cross-project reuse, dependencies and file protection. Run `dotnet test tests/NanoVideo.Desktop.Ui.Tests -c Release --filter FullyQualifiedName~LibraryTests` for template and node group buttons in a headless window.
 
-Use `FullyQualifiedName~AssetPackage` in `Tests/NanoVideo.Application.Tests`, `Tests/NanoVideo.Desktop.Ui.Tests` and `Tests/NanoVideo.Export.Tests` for dependencies, conflicts, rollback, dialogs and [independent rendering](export.md#render-an-imported-effect).
+Use `FullyQualifiedName~AssetPackage` in `tests/NanoVideo.Application.Tests`, `tests/NanoVideo.Desktop.Ui.Tests` and `tests/NanoVideo.Export.Tests` for dependencies, conflicts, rollback, dialogs and [independent rendering](export.md#render-an-imported-effect).

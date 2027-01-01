@@ -88,7 +88,7 @@ This release probe creates temporary projects, preferences, client configuration
 Prepare native libraries and restore dependencies at the repository root using the [README](../README.md). For macOS arm64 set `APP` to the target `NanoVideo.app` and match the package version. For basic tests on other platforms substitute the RID and executable path.
 
 ```sh
-ui=Tests/NanoVideo.Desktop.Ui.Tests
+ui=tests/NanoVideo.Desktop.Ui.Tests
 native="$PWD/artifacts/native/osx-arm64/Release/"
 evidence="$(mktemp -d)"
 dotnet build "$ui" -c McpAcceptance --no-restore -p:NanoVideoMcpProbe=true \

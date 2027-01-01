@@ -21,29 +21,29 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NanoVideo.Rendering", "src\
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NanoVideo.Export", "src\NanoVideo.Export\NanoVideo.Export.csproj", "{FD02EF88-ED4E-4D5F-ABB0-8750F0A1FAD3}"
 EndProject
-Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Tests", "Tests", "{0AB3BF05-4346-4AA6-1389-037BE0695223}"
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{0AB3BF05-4346-4AA6-1389-037BE0695223}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NanoVideo.Architecture.Tests", "Tests\NanoVideo.Architecture.Tests\NanoVideo.Architecture.Tests.csproj", "{30DCE022-06D6-4014-A946-EC8E4E87A4EA}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NanoVideo.Architecture.Tests", "tests\NanoVideo.Architecture.Tests\NanoVideo.Architecture.Tests.csproj", "{30DCE022-06D6-4014-A946-EC8E4E87A4EA}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NanoVideo.Core.Tests", "Tests\NanoVideo.Core.Tests\NanoVideo.Core.Tests.csproj", "{47DD7E2B-1D5C-4074-8FAB-B60BB1DC4E74}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NanoVideo.Core.Tests", "tests\NanoVideo.Core.Tests\NanoVideo.Core.Tests.csproj", "{47DD7E2B-1D5C-4074-8FAB-B60BB1DC4E74}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NanoVideo.Desktop.Ui.Tests", "Tests\NanoVideo.Desktop.Ui.Tests\NanoVideo.Desktop.Ui.Tests.csproj", "{E19F3B61-BD4E-4773-8386-6D9954B5640F}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NanoVideo.Desktop.Ui.Tests", "tests\NanoVideo.Desktop.Ui.Tests\NanoVideo.Desktop.Ui.Tests.csproj", "{E19F3B61-BD4E-4773-8386-6D9954B5640F}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NanoVideo.Graph.Tests", "Tests\NanoVideo.Graph.Tests\NanoVideo.Graph.Tests.csproj", "{A020D0C9-E150-481B-B9B1-637D1776BD7C}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NanoVideo.Graph.Tests", "tests\NanoVideo.Graph.Tests\NanoVideo.Graph.Tests.csproj", "{A020D0C9-E150-481B-B9B1-637D1776BD7C}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NanoVideo.Rendering.Tests", "Tests\NanoVideo.Rendering.Tests\NanoVideo.Rendering.Tests.csproj", "{725797A0-3783-455E-9757-8E183705BD24}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NanoVideo.Rendering.Tests", "tests\NanoVideo.Rendering.Tests\NanoVideo.Rendering.Tests.csproj", "{725797A0-3783-455E-9757-8E183705BD24}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NanoVideo.Scripting.Tests", "Tests\NanoVideo.Scripting.Tests\NanoVideo.Scripting.Tests.csproj", "{522BFE36-1E80-4C4C-92EA-6D4838203D70}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NanoVideo.Scripting.Tests", "tests\NanoVideo.Scripting.Tests\NanoVideo.Scripting.Tests.csproj", "{522BFE36-1E80-4C4C-92EA-6D4838203D70}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NanoVideo.Application.Tests", "Tests\NanoVideo.Application.Tests\NanoVideo.Application.Tests.csproj", "{AE3D8323-7367-441F-9DD6-5C0CF63D302D}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NanoVideo.Application.Tests", "tests\NanoVideo.Application.Tests\NanoVideo.Application.Tests.csproj", "{AE3D8323-7367-441F-9DD6-5C0CF63D302D}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NanoVideo.Media.Tests", "Tests\NanoVideo.Media.Tests\NanoVideo.Media.Tests.csproj", "{69D03113-C3A4-488C-B200-E870275472AB}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NanoVideo.Media.Tests", "tests\NanoVideo.Media.Tests\NanoVideo.Media.Tests.csproj", "{69D03113-C3A4-488C-B200-E870275472AB}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NanoVideo.Export.Tests", "Tests\NanoVideo.Export.Tests\NanoVideo.Export.Tests.csproj", "{ED63B833-F167-49FB-9FE8-E54E1CD453D8}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NanoVideo.Export.Tests", "tests\NanoVideo.Export.Tests\NanoVideo.Export.Tests.csproj", "{ED63B833-F167-49FB-9FE8-E54E1CD453D8}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NanoVideo.Timeline", "src\NanoVideo.Timeline\NanoVideo.Timeline.csproj", "{8D8262CD-3F6E-45A2-9D48-4218D4EC0FBF}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NanoVideo.Timeline.Tests", "Tests\NanoVideo.Timeline.Tests\NanoVideo.Timeline.Tests.csproj", "{601834E7-2FDD-4DC4-83B6-52DC8D4D0B89}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NanoVideo.Timeline.Tests", "tests\NanoVideo.Timeline.Tests\NanoVideo.Timeline.Tests.csproj", "{601834E7-2FDD-4DC4-83B6-52DC8D4D0B89}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NanoVideo.Media.Interop", "src\NanoVideo.Media.Interop\NanoVideo.Media.Interop.csproj", "{02C1FD3A-25B2-4D99-8A48-AEDDF8E970A1}"
 EndProject
@@ -57,7 +57,7 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NanoVideo.Mcp.Protocol", "s
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NanoVideo.Mcp", "src\NanoVideo.Mcp\NanoVideo.Mcp.csproj", "{C7E079AD-E07C-4ACF-BEF9-4515E220D11D}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NanoVideo.Mcp.Tests", "Tests\NanoVideo.Mcp.Tests\NanoVideo.Mcp.Tests.csproj", "{4D3A35F1-3524-4F01-8DA4-63E238B98ABC}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NanoVideo.Mcp.Tests", "tests\NanoVideo.Mcp.Tests\NanoVideo.Mcp.Tests.csproj", "{4D3A35F1-3524-4F01-8DA4-63E238B98ABC}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NanoVideo.Builtins", "src\NanoVideo.Builtins\NanoVideo.Builtins.csproj", "{E61DDC27-FEA5-4229-A38D-7252C6B565B3}"
 EndProject

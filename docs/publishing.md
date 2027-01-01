@@ -26,7 +26,7 @@ Pass `-FfmpegRoot <directory>` at any entry point for a complete custom SDK with
 ```powershell
 pwsh -NoProfile -File ./build-native.ps1 -Configuration Debug -Jobs 4
 pwsh -NoProfile -File ./scripts/build.ps1 -Configuration Release
-pwsh -NoProfile -File ./Tests/Build/Build.Tests.ps1
+pwsh -NoProfile -File ./tests/Build/Build.Tests.ps1
 ```
 
 [build-native.ps1](../build-native.ps1) runs CMake, Ninja and CTest in `native/media`, defaulting to Release. Output goes to `artifacts/native/<RID>/<configuration>/`. Its root holds the media library and dependencies. `tools/` holds ffmpeg, ffprobe and required libraries. `native-manifest.json` records RID, configuration, ABI, SDK versions and file digests. Mac rewrites dependency paths on copies only. The script invokes native entry points to verify ABI and FFmpeg versions.
@@ -45,7 +45,7 @@ pwsh -NoProfile -File ./build-native.ps1 -CheckEnvironment
 pwsh -NoProfile -File ./build-native.ps1 -Configuration Debug
 dotnet restore NanoVideo.sln
 dotnet build NanoVideo.sln -c Debug --no-restore
-dotnet test Tests/NanoVideo.Desktop.Ui.Tests -c Debug --no-build --filter "FullyQualifiedName~ImportRefreshTests"
+dotnet test tests/NanoVideo.Desktop.Ui.Tests -c Debug --no-build --filter "FullyQualifiedName~ImportRefreshTests"
 dotnet run --project src/NanoVideo.Desktop -c Debug --no-build
 ```
 

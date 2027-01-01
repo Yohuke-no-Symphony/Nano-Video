@@ -92,8 +92,8 @@ Native windows in Chinese, English and Japanese applied 2,048 MiB, the machine's
 Follow the [README](../../README.md) to build native libraries and restore dependencies. Run the script with reviewed local project copies. Run each scenario separately, avoiding compilation and competing GPU tasks. Set `NANOVIDEO_TRUSTED_CASE` to the absolute path of the project manifest and `out` to a separate output directory for that scenario.
 
 ```sh
-dotnet build Tests/NanoVideo.Desktop.Ui.Tests -c Release --no-restore -p:NanoVideoPlaybackProbe=true
-probe=Tests/NanoVideo.Desktop.Ui.Tests/bin/PlaybackProbe/Release/net10.0/NanoVideo.Desktop.Ui.Tests
+dotnet build tests/NanoVideo.Desktop.Ui.Tests -c Release --no-restore -p:NanoVideoPlaybackProbe=true
+probe=tests/NanoVideo.Desktop.Ui.Tests/bin/PlaybackProbe/Release/net10.0/NanoVideo.Desktop.Ui.Tests
 "$probe" --quality-check
 "$probe" --quality-menu "$out/settings"
 "$probe" --trusted-case --profile

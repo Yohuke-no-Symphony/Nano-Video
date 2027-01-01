@@ -100,8 +100,8 @@ The Release build recorded 0 warnings and 0 errors. Across 9 projects, 238 cases
 - The macOS release generated `NanoVideo.Scripts.csproj` for a local project with 4 C# files and 1 SkSL file. It compiled successfully with .NET 10. The application rendered SkSL for verification. IDE integration tests edited files directly on disk. Interaction in a standalone Rider script project still required a full review.
 
 ```sh
-dotnet build Tests/NanoVideo.Desktop.Ui.Tests -c Release -p:NanoVideoNativeCheck=true
-dotnet Tests/NanoVideo.Desktop.Ui.Tests/bin/NativeCheck/Release/net10.0/NanoVideo.Desktop.Ui.Tests.dll "$PWD/artifacts/native"
+dotnet build tests/NanoVideo.Desktop.Ui.Tests -c Release -p:NanoVideoNativeCheck=true
+dotnet tests/NanoVideo.Desktop.Ui.Tests/bin/NativeCheck/Release/net10.0/NanoVideo.Desktop.Ui.Tests.dll "$PWD/artifacts/native"
 ```
 
 ## Native preview

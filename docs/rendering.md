@@ -69,13 +69,13 @@ Use progress at the cut. Each adjacent clip has its own local time, so a transit
 Complete the [native build](hlsl.md#build-select-backends-and-publish), then run regular tests from the repository root. Metal tests skip by default.
 
 ```sh
-dotnet test Tests/NanoVideo.Rendering.Tests -c Release
+dotnet test tests/NanoVideo.Rendering.Tests -c Release
 ```
 
 On a Metal-capable Mac, run the following. Tests create the default GPU's command queue and a Skia Metal context, check the actual backend and read offscreen pixels. Once enabled, GPU context creation failure fails the tests.
 
 ```sh
-NANOVIDEO_TEST_METAL=1 dotnet test Tests/NanoVideo.Rendering.Tests -c Release --logger 'console;verbosity=detailed'
+NANOVIDEO_TEST_METAL=1 dotnet test tests/NanoVideo.Rendering.Tests -c Release --logger 'console;verbosity=detailed'
 ```
 
 ## Measurements

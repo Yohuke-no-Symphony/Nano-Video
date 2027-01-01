@@ -7,11 +7,11 @@
 按[构建说明](../../README.zh-CN.md)准备依赖，在已登录并能显示原生窗口的桌面上，从仓库根目录用 PowerShell 7.2 或更新版本运行对应的一行。使用双显卡时，让系统将 NanoVideo 和探针分配到待测显卡。远程会话可能改变显示设备。
 
 ```powershell
-pwsh -NoProfile -File Tests/Build/Test-GpuPipeline.ps1 -Backend videotoolbox
-pwsh -NoProfile -File Tests/Build/Test-GpuPipeline.ps1 -Backend qsv
-pwsh -NoProfile -File Tests/Build/Test-GpuPipeline.ps1 -Backend intel_mf
-pwsh -NoProfile -File Tests/Build/Test-GpuPipeline.ps1 -Backend nvenc
-pwsh -NoProfile -File Tests/Build/Test-GpuPipeline.ps1 -Backend amf
+pwsh -NoProfile -File tests/Build/Test-GpuPipeline.ps1 -Backend videotoolbox
+pwsh -NoProfile -File tests/Build/Test-GpuPipeline.ps1 -Backend qsv
+pwsh -NoProfile -File tests/Build/Test-GpuPipeline.ps1 -Backend intel_mf
+pwsh -NoProfile -File tests/Build/Test-GpuPipeline.ps1 -Backend nvenc
+pwsh -NoProfile -File tests/Build/Test-GpuPipeline.ps1 -Backend amf
 ```
 
 脚本编译 Release，生成 1080p60 和 2160p60 两种尺寸各一份 H.264 和 HEVC 一秒视频及叠字工程。无需真实工程或脚本授权。每次使用独立的 `artifacts/gpu-validation/gpu-*/` 目录。可用 `-OutputDirectory` 改目录，已有对应版本的原生库、测试和探针时可加 `-NoBuild`。无交互桌面时只测导出可用 `-SkipWindow`，报告中窗口会标为 `skipped`。

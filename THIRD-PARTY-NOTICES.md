@@ -4,7 +4,7 @@ English · [简体中文](THIRD-PARTY-NOTICES.zh-CN.md)
 
 ## Bundled fonts
 
-[Noto Sans SC 2.004](Fonts/NotoSansSC/OFL.txt) and [Noto Serif SC 2.003](Fonts/NotoSerifSC/OFL.txt) are unmodified variable fonts distributed under the SIL Open Font License 1.1. The application includes each font with its copyright and license text in `Fonts/`. Keep the corresponding license with any fonts you redistribute.
+[Noto Sans SC 2.004](fonts/NotoSansSC/OFL.txt) and [Noto Serif SC 2.003](fonts/NotoSerifSC/OFL.txt) are unmodified variable fonts distributed under the SIL Open Font License 1.1. The application includes each font with its copyright and license text in `Fonts/`. Keep the corresponding license with any fonts you redistribute.
 
 ## Intel oneVPL
 

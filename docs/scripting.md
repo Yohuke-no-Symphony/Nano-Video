@@ -52,7 +52,7 @@ Select a host clip or track and expand Current Frame Debug in Inspector for fram
 
 ## Verification
 
-Run `dotnet test Tests/NanoVideo.Scripting.Tests -c Release` from the repository root. Tests cover separate processes, frame rates and energy inputs, drawing, error locations, unexpected exits, cancellation, timeouts and recovery.
+Run `dotnet test tests/NanoVideo.Scripting.Tests -c Release` from the repository root. Tests cover separate processes, frame rates and energy inputs, drawing, error locations, unexpected exits, cancellation, timeouts and recovery.
 
 For a self-contained package, start the worker in the actual desktop release directory, write one UTF-8 JSON line to standard input and close input. Expect `Value = 1.75` and `Success = true`.
 

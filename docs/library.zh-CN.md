@@ -12,7 +12,7 @@
 
 ### 在已有工程中独立套用模板
 
-「新建工程」中的分类默认收起。展开「视频特效」可选[两套片头和两套过场](../Templates/README.zh-CN.md)，展开「音乐可视化」可选 8 套音乐模板。在已有工程中套用模板时，始终新建一条独立时间轴。原时间轴的片段、标记和选段保持原样。例如，在已有配乐的工程套用无声模板，新时间轴仍然无声。
+「新建工程」中的分类默认收起。展开「视频特效」可选[两套片头和两套过场](../templates/README.zh-CN.md)，展开「音乐可视化」可选 8 套音乐模板。在已有工程中套用模板时，始终新建一条独立时间轴。原时间轴的片段、标记和选段保持原样。例如，在已有配乐的工程套用无声模板，新时间轴仍然无声。
 
 复制以模板保存时选中的时间轴为起点，保留模板自身的画布、帧率、轨道、音频和 MIDI 片段、转场、标记、选段、动画时间模式、导出设置和显式采样绑定。嵌套合成及所需素材会分配新标识。未绑定的输入保持未绑定。已信任的工程在导入外部脚本前会请求确认。
 
@@ -60,6 +60,6 @@ macOS 的默认模板目录是 `~/Library/Application Support/NanoVideo/Library/
 
 [Templates 模块](../src/NanoVideo.Templates/Library)提供 `BuiltinLibrary`、`LibraryEntry`、`TimelineTemplate` 和 `LibraryCatalog`。`LibraryCatalog` 负责资源读写和依赖收集。`LibraryView` 通过 `SetContext` 更新工程及画布选区，`AttachDropTarget` 注册目标画布。模板按工程状态分流到 `CreateProject` 或 `CreateTimeline`，后者使用同一份 `TimelineTemplate` 检查脚本并导入。节点组按变更范围调用 `GraphChanged` 或 `ProjectChanged`。
 
-运行 `dotnet test Tests/NanoVideo.Application.Tests -c Release --filter FullyQualifiedName~Library` 验证跨工程复用、素材依赖与文件保护。运行 `dotnet test Tests/NanoVideo.Desktop.Ui.Tests -c Release --filter FullyQualifiedName~LibraryTests` 验证无头窗口中的工程模板和节点组按钮。
+运行 `dotnet test tests/NanoVideo.Application.Tests -c Release --filter FullyQualifiedName~Library` 验证跨工程复用、素材依赖与文件保护。运行 `dotnet test tests/NanoVideo.Desktop.Ui.Tests -c Release --filter FullyQualifiedName~LibraryTests` 验证无头窗口中的工程模板和节点组按钮。
 
-将测试筛选改为 `FullyQualifiedName~AssetPackage`，分别运行 `Tests/NanoVideo.Application.Tests`、`Tests/NanoVideo.Desktop.Ui.Tests` 和 `Tests/NanoVideo.Export.Tests`，可验证资产包依赖、冲突与回滚、窗口交互及[独立输出](export.zh-CN.md#输出从其他工程导入的效果)。
+将测试筛选改为 `FullyQualifiedName~AssetPackage`，分别运行 `tests/NanoVideo.Application.Tests`、`tests/NanoVideo.Desktop.Ui.Tests` 和 `tests/NanoVideo.Export.Tests`，可验证资产包依赖、冲突与回滚、窗口交互及[独立输出](export.zh-CN.md#输出从其他工程导入的效果)。

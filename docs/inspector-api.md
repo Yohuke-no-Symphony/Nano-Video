@@ -217,10 +217,10 @@ public sealed class SetCaption
 
 ## Validate the examples
 
-[Documentation regression tests](../Tests/NanoVideo.Scripting.Tests/InspectorDocumentationTests.cs) compile the C# examples on this page directly. A [native window probe](../Tests/NanoVideo.Desktop.Ui.Tests/NativeInspectorExample.cs) opens the same examples in a temporary project and invokes Set Half on a built-in transform and a list. Expect opacity 0.5, input volume 1, breathing amplitude 0.18, first weight 0.5 and live brightness 0.09.
+[Documentation regression tests](../tests/NanoVideo.Scripting.Tests/InspectorDocumentationTests.cs) compile the C# examples on this page directly. A [native window probe](../tests/NanoVideo.Desktop.Ui.Tests/NativeInspectorExample.cs) opens the same examples in a temporary project and invokes Set Half on a built-in transform and a list. Expect opacity 0.5, input volume 1, breathing amplitude 0.18, first weight 0.5 and live brightness 0.09.
 
 ```sh
-ui=Tests/NanoVideo.Desktop.Ui.Tests
+ui=tests/NanoVideo.Desktop.Ui.Tests
 dotnet build "$ui" -c Release --no-restore -m:1 -p:NanoVideoVariantProbe=true
 output=$(mktemp -d)
 dotnet "$ui/bin/VariantProbe/Release/net10.0/NanoVideo.Desktop.Ui.Tests.dll" "$output" --inspector-api

@@ -30,7 +30,7 @@
 
 1. 在 [MusicVisual](../src/NanoVideo.Builtins/MusicVisual.cs) 里定义图层的稳定名称、类别、端口和可编辑参数，在 [MusicRenderer](../src/NanoVideo.Effects/Music/MusicRenderer.cs) 里注册采样窗口、布局和绘制委托。沿用通用参数时，节点面板、属性编辑器和运行时均从描述获取信息。新参数还需补充读写、默认值、边界校验和三语文案。
 2. [ModuleCatalog](../src/NanoVideo.Core/ModuleCatalog.cs) 按模块建立只读索引。重复键的错误包含键及双方模块名。[EngineModules.LoadDefaults](../src/NanoVideo.Pipeline/EngineModules.cs) 在桌面、命令行及独立导出入口装配默认目录，并核对节点和绘制实现。直接创建帧会话也会得到这些默认值。模板和节点组从安装包按需列出。MCP 服务把操作路由给桌面实例。
-3. 可用 `WithMusic` 在独立宿主或测试中创建派生目录，用 `CreateNode` 创建节点，向帧会话及其子合成传入同一目录。默认目录保持不变。示例见 [EngineModulesTests](../Tests/NanoVideo.Export.Tests/EngineModulesTests.cs)。随产品分发的功能须在默认注册表中提供，并通过发布检查。工程文件不能指定任意程序集。
+3. 可用 `WithMusic` 在独立宿主或测试中创建派生目录，用 `CreateNode` 创建节点，向帧会话及其子合成传入同一目录。默认目录保持不变。示例见 [EngineModulesTests](../tests/NanoVideo.Export.Tests/EngineModulesTests.cs)。随产品分发的功能须在默认注册表中提供，并通过发布检查。工程文件不能指定任意程序集。
 4. 由 `GraphSchedule` 按显式连线和合成依赖执行可达性、拓扑排序和环检测。`FlowProgram` 决定分支、循环和按需求值语义。`ComponentLifecycle` 校验挂载、变更及移除。`IStatefulComponent` 与 `ComponentHistory` 处理脚本或模拟状态。每个实例和会话独立持有可变状态，编译缓存要区分注册目录及子图依赖。
 5. 用 [IFrameSession](../src/NanoVideo.Rendering/Sessions/IFrameSession.cs) 做精确求值。`FrameSessionLifetime.Enter` 返回的租约须在请求结束时释放。关闭时取消在途工作，最后一个租约归还后释放资源。交互预览的限帧、缓存和降采样策略不能改变暂停定位和离线输出。
 6. 解析图时优先使用工程内定义，再查内置图。冻结输出或保存版本时，`VersionScope` 固定引用的内置转场和 VFX 图。对照重开、历史版本和独立 Worker 的同帧结果。随包着色器按完整源码识别，编辑过的代码仍要检查授权。工程脚本编译失败时，预览可以继续使用上次成功版本，导出必须报告错误。
@@ -80,11 +80,11 @@ git tag --merged HEAD --list 'rel/beta/*' 'rel/stable/*'
 先准备对应配置的原生运行库，按改动选择下列测试组。涉及界面时继续执行[工作台验证](workbench-panels.zh-CN.md#验证命令)。
 
 ```sh
-dotnet test Tests/NanoVideo.Application.Tests -c Release --filter FullyQualifiedName~ImportMetadataTests
-dotnet test Tests/NanoVideo.Media.Tests -c Release --filter FullyQualifiedName~MediaImportAudioTests
-dotnet test Tests/NanoVideo.Scripting.Tests -c Release --filter "FullyQualifiedName~ScriptAssemblyTests|FullyQualifiedName~ScriptExtensionTests"
-dotnet test Tests/NanoVideo.Export.Tests -c Release --filter "FullyQualifiedName~MediaImportTests|FullyQualifiedName~ProjectImportTests|FullyQualifiedName~ScriptedAssetPackageTests|FullyQualifiedName~VersionExportTests"
-dotnet test Tests/NanoVideo.Desktop.Ui.Tests -c Release --filter "FullyQualifiedName~DataAssetUiTests|FullyQualifiedName~ImportRefreshTests|FullyQualifiedName~IdeSyncTests"
+dotnet test tests/NanoVideo.Application.Tests -c Release --filter FullyQualifiedName~ImportMetadataTests
+dotnet test tests/NanoVideo.Media.Tests -c Release --filter FullyQualifiedName~MediaImportAudioTests
+dotnet test tests/NanoVideo.Scripting.Tests -c Release --filter "FullyQualifiedName~ScriptAssemblyTests|FullyQualifiedName~ScriptExtensionTests"
+dotnet test tests/NanoVideo.Export.Tests -c Release --filter "FullyQualifiedName~MediaImportTests|FullyQualifiedName~ProjectImportTests|FullyQualifiedName~ScriptedAssetPackageTests|FullyQualifiedName~VersionExportTests"
+dotnet test tests/NanoVideo.Desktop.Ui.Tests -c Release --filter "FullyQualifiedName~DataAssetUiTests|FullyQualifiedName~ImportRefreshTests|FullyQualifiedName~IdeSyncTests"
 ```
 
 ## 跨工程传递
@@ -102,10 +102,10 @@ dotnet test Tests/NanoVideo.Desktop.Ui.Tests -c Release --filter "FullyQualified
 从仓库根目录使用 `global.json` 指定的 SDK。按 [README](../README.zh-CN.md) 准备依赖和原生库。先跑受影响的测试，再检查完整解决方案。
 
 ```sh
-dotnet test Tests/NanoVideo.Core.Tests -c Release --filter FullyQualifiedName~ModuleCatalog
-dotnet test Tests/NanoVideo.Export.Tests -c Release --filter FullyQualifiedName~EngineModules
-dotnet test Tests/NanoVideo.Application.Tests -c Release --filter FullyQualifiedName~AssetPackage
-dotnet test Tests/NanoVideo.Desktop.Ui.Tests -c Release --filter FullyQualifiedName~AssetPackage
+dotnet test tests/NanoVideo.Core.Tests -c Release --filter FullyQualifiedName~ModuleCatalog
+dotnet test tests/NanoVideo.Export.Tests -c Release --filter FullyQualifiedName~EngineModules
+dotnet test tests/NanoVideo.Application.Tests -c Release --filter FullyQualifiedName~AssetPackage
+dotnet test tests/NanoVideo.Desktop.Ui.Tests -c Release --filter FullyQualifiedName~AssetPackage
 dotnet build NanoVideo.sln -c Release
 dotnet test NanoVideo.sln -c Release --no-build
 ```

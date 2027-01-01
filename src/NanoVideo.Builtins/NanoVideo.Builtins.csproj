@@ -3,9 +3,9 @@
     <AssemblyName>nv-builtins</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
-    <Content Include="../../Presets/Vfx/*.nvgraph" Link="Presets/Vfx/%(Filename)%(Extension)"
+    <Content Include="../../presets/Vfx/*.nvgraph" Link="Presets/Vfx/%(Filename)%(Extension)"
              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="../../Presets/Transitions/*.nvgraph" Link="Presets/Transitions/%(Filename)%(Extension)"
+    <Content Include="../../presets/Transitions/*.nvgraph" Link="Presets/Transitions/%(Filename)%(Extension)"
              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <ProjectReference Include="../NanoVideo.Core/NanoVideo.Core.csproj" />
   </ItemGroup>

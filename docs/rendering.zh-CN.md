@@ -69,13 +69,13 @@ float4 PSMain(float4 position : SV_Position) : SV_Target
 先完成[原生构建](hlsl.zh-CN.md#构建选择后端和发布)，再在仓库根目录运行常规测试。Metal 专项默认跳过。
 
 ```sh
-dotnet test Tests/NanoVideo.Rendering.Tests -c Release
+dotnet test tests/NanoVideo.Rendering.Tests -c Release
 ```
 
 在可用 Metal 的 Mac 上运行以下命令。测试直接创建系统默认 GPU 的命令队列和 Skia Metal 上下文，检查真实渲染后端并从离屏表面读回像素。启用后无法创建 GPU 上下文会导致测试失败。
 
 ```sh
-NANOVIDEO_TEST_METAL=1 dotnet test Tests/NanoVideo.Rendering.Tests -c Release --logger 'console;verbosity=detailed'
+NANOVIDEO_TEST_METAL=1 dotnet test tests/NanoVideo.Rendering.Tests -c Release --logger 'console;verbosity=detailed'
 ```
 
 ## 实测结果

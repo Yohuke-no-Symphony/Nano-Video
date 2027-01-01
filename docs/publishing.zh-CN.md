@@ -26,7 +26,7 @@ pwsh -NoProfile -File ./build-native.ps1 -CheckEnvironment
 ```powershell
 pwsh -NoProfile -File ./build-native.ps1 -Configuration Debug -Jobs 4
 pwsh -NoProfile -File ./scripts/build.ps1 -Configuration Release
-pwsh -NoProfile -File ./Tests/Build/Build.Tests.ps1
+pwsh -NoProfile -File ./tests/Build/Build.Tests.ps1
 ```
 
 [build-native.ps1](../build-native.ps1) 在 `native/media` 执行 CMake、Ninja 和 CTest，默认 Release。输出位于 `artifacts/native/<RID>/<配置>/`。媒体动态库与其依赖放在根目录，`tools/` 放置 ffmpeg、ffprobe 和所需的动态库。`native-manifest.json` 记录 RID、配置、ABI、SDK 版本及文件摘要。Mac 仅重写副本的依赖路径。脚本实际调用原生入口检查 ABI 和 FFmpeg 版本。
@@ -45,7 +45,7 @@ pwsh -NoProfile -File ./build-native.ps1 -CheckEnvironment
 pwsh -NoProfile -File ./build-native.ps1 -Configuration Debug
 dotnet restore NanoVideo.sln
 dotnet build NanoVideo.sln -c Debug --no-restore
-dotnet test Tests/NanoVideo.Desktop.Ui.Tests -c Debug --no-build --filter "FullyQualifiedName~ImportRefreshTests"
+dotnet test tests/NanoVideo.Desktop.Ui.Tests -c Debug --no-build --filter "FullyQualifiedName~ImportRefreshTests"
 dotnet run --project src/NanoVideo.Desktop -c Debug --no-build
 ```
 

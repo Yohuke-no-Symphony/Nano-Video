@@ -2,9 +2,9 @@
 
 English · [简体中文](creator-workflow.zh-CN.md)
 
-Select [Night Voyage](../Templates/NightVoyage/README.md) in File → New Project. Start with the standard edition to edit titles and sound, animate and export. Create the programmable edition to edit components or generate chapter titles. Both store their layers and test audio in the project.
+Select [Night Voyage](../templates/NightVoyage/README.md) in File → New Project. Start with the standard edition to edit titles and sound, animate and export. Create the programmable edition to edit components or generate chapter titles. Both store their layers and test audio in the project.
 
-[![Night Voyage opening](../Templates/NightVoyage/Assets/封面.png)](../Templates/NightVoyage/README.md)
+[![Night Voyage opening](../templates/NightVoyage/Assets/封面.png)](../templates/NightVoyage/README.md)
 
 See [creator workflow validation](validation/creator-workflow.md) for playback, disk use after copying and export from a release package.
 
@@ -65,9 +65,9 @@ Create the programmable Night Voyage edition. Inspect scripts before granting tr
 
 | File | Try it | Execution |
 | --- | --- | --- |
-| [Pulse.cs](../Templates/NightVoyage/Assets/Pulse.cs) | Select 星屑, adjust 起伏幅度 and observe 星光亮度 driving opacity | During preview and export. Disable the component individually |
-| [星光.hlsl](../Templates/NightVoyage/Assets/星光.hlsl) and project material `星光.nvmat` | Adjust instance `warmth`, reset and double-click the shared material to compare | During rendering in material pass order |
-| [Chapters.cs](../Templates/NightVoyage/Assets/Chapters.cs) | In either production go to Code → Project Editor Tools and choose 潮汐来信/生成章节标题. Cancel once, then preview and apply all | Manual. One application adds 12 titles and entrance animations. One undo removes the batch |
+| [Pulse.cs](../templates/NightVoyage/Assets/Pulse.cs) | Select 星屑, adjust 起伏幅度 and observe 星光亮度 driving opacity | During preview and export. Disable the component individually |
+| [星光.hlsl](../templates/NightVoyage/Assets/星光.hlsl) and project material `星光.nvmat` | Adjust instance `warmth`, reset and double-click the shared material to compare | During rendering in material pass order |
+| [Chapters.cs](../templates/NightVoyage/Assets/Chapters.cs) | In either production go to Code → Project Editor Tools and choose 潮汐来信/生成章节标题. Cancel once, then preview and apply all | Manual. One application adds 12 titles and entrance animations. One undo removes the batch |
 
 Live components attach to clips, tracks or groups. Scripts also work as nodes and graphs can connect directly to materials. For compilation errors, inspect Console for diagnostics and the version in use, then navigate to the object or source. Trusted preview can use the last successful version while current source remains on disk. Fix errors before exporting. See [Scripts and IDEs](script-projects.md).
 

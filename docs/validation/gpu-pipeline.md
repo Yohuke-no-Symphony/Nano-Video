@@ -7,11 +7,11 @@ English · [简体中文](gpu-pipeline.zh-CN.md)
 Prepare the [build prerequisites](../../README.md). From the repository root on a signed-in desktop that can show a native window, run the matching line in PowerShell 7.2 or later. On a hybrid GPU machine, assign NanoVideo and the probe to the intended adapter. A remote session may change the display adapter.
 
 ```powershell
-pwsh -NoProfile -File Tests/Build/Test-GpuPipeline.ps1 -Backend videotoolbox
-pwsh -NoProfile -File Tests/Build/Test-GpuPipeline.ps1 -Backend qsv
-pwsh -NoProfile -File Tests/Build/Test-GpuPipeline.ps1 -Backend intel_mf
-pwsh -NoProfile -File Tests/Build/Test-GpuPipeline.ps1 -Backend nvenc
-pwsh -NoProfile -File Tests/Build/Test-GpuPipeline.ps1 -Backend amf
+pwsh -NoProfile -File tests/Build/Test-GpuPipeline.ps1 -Backend videotoolbox
+pwsh -NoProfile -File tests/Build/Test-GpuPipeline.ps1 -Backend qsv
+pwsh -NoProfile -File tests/Build/Test-GpuPipeline.ps1 -Backend intel_mf
+pwsh -NoProfile -File tests/Build/Test-GpuPipeline.ps1 -Backend nvenc
+pwsh -NoProfile -File tests/Build/Test-GpuPipeline.ps1 -Backend amf
 ```
 
 The script builds Release and generates one-second H.264 and HEVC clips at 1080p60 and 2160p60, each in a project with a title. It requires no private content or script authorization. Each run gets a separate directory under `artifacts/gpu-validation/gpu-*/`. Use `-OutputDirectory` to select another directory. Use `-NoBuild` only with matching native libraries, tests and probe already built. For export checks without an interactive desktop use `-SkipWindow`. The window result will be `skipped`.

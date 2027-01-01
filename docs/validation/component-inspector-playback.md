@@ -155,19 +155,19 @@ Set `NANOVIDEO_SPECTRUM_AUDIO` and `NANOVIDEO_SPECTRUM_FEATURES` in advance for 
 ```sh
 dotnet build NanoVideo.sln -c Release --no-restore
 NANOVIDEO_TEST_METAL=1 NANOVIDEO_TEST_AUDIO_DEVICE=1 NANOVIDEO_TEST_VIDEOTOOLBOX=1 NANOVIDEO_TEST_1080P=1 dotnet test NanoVideo.sln -c Release --no-build
-dotnet build Tests/NanoVideo.Desktop.Ui.Tests -c Release --no-restore -p:NanoVideoPlaybackProbe=true
-probe=Tests/NanoVideo.Desktop.Ui.Tests/bin/PlaybackProbe/Release/net10.0/NanoVideo.Desktop.Ui.Tests
+dotnet build tests/NanoVideo.Desktop.Ui.Tests -c Release --no-restore -p:NanoVideoPlaybackProbe=true
+probe=tests/NanoVideo.Desktop.Ui.Tests/bin/PlaybackProbe/Release/net10.0/NanoVideo.Desktop.Ui.Tests
 "$probe" --quality-check
 NANOVIDEO_PLAYBACK_EVIDENCE="$TMPDIR/half" "$probe" --half
 NANOVIDEO_PLAYBACK_EVIDENCE="$TMPDIR/full" "$probe" --full
 NANOVIDEO_PLAYBACK_EVIDENCE="$TMPDIR/fps-30" "$probe" --full --fps=30 --sequential
 NANOVIDEO_PLAYBACK_EVIDENCE="$TMPDIR/fps-24" "$probe" --half --fps=24 --sequential
 NANOVIDEO_PLAYBACK_EVIDENCE="$TMPDIR/uhd" "$probe" --uhd --long --sequential
-dotnet build Tests/NanoVideo.Desktop.Ui.Tests -c Release --no-restore -p:NanoVideoNativeCheck=true
-Tests/NanoVideo.Desktop.Ui.Tests/bin/NativeCheck/Release/net10.0/NanoVideo.Desktop.Ui.Tests "$TMPDIR/workbench"
-Tests/NanoVideo.Desktop.Ui.Tests/bin/NativeCheck/Release/net10.0/NanoVideo.Desktop.Ui.Tests "$TMPDIR/graph-inspectors" --native-stack
-dotnet build Tests/NanoVideo.Desktop.Ui.Tests -c Release --no-restore -p:NanoVideoInspectorProbe=true
-Tests/NanoVideo.Desktop.Ui.Tests/bin/InspectorProbe/Release/net10.0/NanoVideo.Desktop.Ui.Tests "$TMPDIR/inspector"
+dotnet build tests/NanoVideo.Desktop.Ui.Tests -c Release --no-restore -p:NanoVideoNativeCheck=true
+tests/NanoVideo.Desktop.Ui.Tests/bin/NativeCheck/Release/net10.0/NanoVideo.Desktop.Ui.Tests "$TMPDIR/workbench"
+tests/NanoVideo.Desktop.Ui.Tests/bin/NativeCheck/Release/net10.0/NanoVideo.Desktop.Ui.Tests "$TMPDIR/graph-inspectors" --native-stack
+dotnet build tests/NanoVideo.Desktop.Ui.Tests -c Release --no-restore -p:NanoVideoInspectorProbe=true
+tests/NanoVideo.Desktop.Ui.Tests/bin/InspectorProbe/Release/net10.0/NanoVideo.Desktop.Ui.Tests "$TMPDIR/inspector"
 ```
 
 Enable real projects only in environments with reviewed scripts. Point `NANOVIDEO_TRUSTED_CASE_BASELINE` and `NANOVIDEO_TRUSTED_CASE` to the original and component project files respectively. Set `NANOVIDEO_CASE_EVIDENCE` to retain comparison PNGs. To run the stress copy, point `NANOVIDEO_TRUSTED_CASE` at that copy separately. Use `--trusted-case --profile` for offscreen recording and backward scrubbing comparisons, and `--trusted-case --sequential --long` for continuous playback. Choose a separate `NANOVIDEO_PLAYBACK_EVIDENCE` directory per run. The frame CSV is written after timing ends, recording five states of unrequested, undrawn, early, late and on time. Use `--no-wait` only to investigate synchronous waiting costs.

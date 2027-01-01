@@ -6,7 +6,7 @@ Use **View → Editor windows** to open tools. Selecting an existing window focu
 
 ## Build a persistent project window
 
-The [project example](../Examples/EditorWindows/Project/Assets/Editor/Guides.cs) includes a window, a local style sheet and an [Inspector drawer](../Examples/EditorWindows/Project/Assets/Editor/Fade.cs). Place these three window files together under `Assets/Editor/`. Refresh assets, review the C# and grant project trust to run **Tools → Guides**. Open a second instance to compare two positions. The vector fields and drawing surface share a worker-owned value. Only use scripts you trust. Worker code runs with your operating system permissions.
+The [project example](../examples/EditorWindows/Project/Assets/Editor/Guides.cs) includes a window, a local style sheet and an [Inspector drawer](../examples/EditorWindows/Project/Assets/Editor/Fade.cs). Place these three window files together under `Assets/Editor/`. Refresh assets, review the C# and grant project trust to run **Tools → Guides**. Open a second instance to compare two positions. The vector fields and drawing surface share a worker-owned value. Only use scripts you trust. Worker code runs with your operating system permissions.
 
 **Guides.cs**
 
@@ -217,13 +217,13 @@ Project AXAML uses a checked subset of Avalonia markup. The host constructs the 
 
 ## Install a full Avalonia extension
 
-Build the [native sample](../Examples/EditorWindows/Native/Guides.csproj) from the repository root.
+Build the [native sample](../examples/EditorWindows/Native/Guides.csproj) from the repository root.
 
 ```sh
-dotnet build Examples/EditorWindows/Native/Guides.csproj -c Release
+dotnet build examples/EditorWindows/Native/Guides.csproj -c Release
 ```
 
-Install `Examples/EditorWindows/Native/bin/Release/net10.0/extension.json` using the steps below. Open **Guides → Timeline** and toggle **Selected clips only**. Select a clip and click **50 %** in its transform Inspector. This uses the host field and undo history. Switch the card to its standard form to hide the custom drawer. The example runs without project script trust.
+Install `examples/EditorWindows/Native/bin/Release/net10.0/extension.json` using the steps below. Open **Guides → Timeline** and toggle **Selected clips only**. Select a clip and click **50 %** in its transform Inspector. This uses the host field and undo history. Switch the card to its standard form to hide the custom drawer. The example runs without project script trust.
 
 Compile a .NET 10 class library against the matching NanoVideo Desktop and Avalonia assemblies. Use the public [desktop registry](../src/NanoVideo.Desktop/Extensions/DesktopExtensionRegistry.cs) for windows, commands, Inspectors, field drawers and local styles. Return your own compiled `UserControl` with templates and code-behind. A window receives [DesktopEditorContext](../src/NanoVideo.Desktop/Extensions/DesktopEditorContext.cs) with snapshot, selection, open, close, history and edit services. Dispose subscriptions when the control or extension closes.
 

@@ -167,14 +167,14 @@ Skia and Vulkan use separate devices. Passes in one material exchange images and
 ## Validation and timing
 
 ```sh
-dotnet test Tests/NanoVideo.Rendering.Tests -c Release --no-build
-NANOVIDEO_TEST_METAL=1 dotnet test Tests/NanoVideo.Rendering.Tests -c Release --no-build
-NANOVIDEO_TEST_METAL=1 dotnet test Tests/NanoVideo.Rendering.Tests -c Release --no-build --filter FullyQualifiedName~HlslTimingTests --logger 'console;verbosity=detailed'
+dotnet test tests/NanoVideo.Rendering.Tests -c Release --no-build
+NANOVIDEO_TEST_METAL=1 dotnet test tests/NanoVideo.Rendering.Tests -c Release --no-build
+NANOVIDEO_TEST_METAL=1 dotnet test tests/NanoVideo.Rendering.Tests -c Release --no-build --filter FullyQualifiedName~HlslTimingTests --logger 'console;verbosity=detailed'
 ```
 
-[Rendering tests](../Tests/NanoVideo.Rendering.Tests/HlslPipelineTests.cs) draw first, middle and last frames for all 30 built-in transitions on SwiftShader and check endpoint colors. Separate tests cover custom entries, shared vertex and pixel constants, textures and samplers, partial compute groups, resizing and missing parameter reset. [Intermediate tests](../Tests/NanoVideo.Rendering.Tests/HlslIntermediateTests.cs) use consecutive passes to check preservation of negative values, 174000.25 and 0.125 across Vulkan and Skia, plus scaling and keyword-enabled passes. [Resource tests](../Tests/NanoVideo.Rendering.Tests/HlslResourceTests.cs) cover incompatible interfaces, disposed textures, dynamic buffer sizes and stage bindings. Set `NANOVIDEO_TEST_METAL=1` on Mac for MoltenVK template, precision and timing tests.
+[Rendering tests](../tests/NanoVideo.Rendering.Tests/HlslPipelineTests.cs) draw first, middle and last frames for all 30 built-in transitions on SwiftShader and check endpoint colors. Separate tests cover custom entries, shared vertex and pixel constants, textures and samplers, partial compute groups, resizing and missing parameter reset. [Intermediate tests](../tests/NanoVideo.Rendering.Tests/HlslIntermediateTests.cs) use consecutive passes to check preservation of negative values, 174000.25 and 0.125 across Vulkan and Skia, plus scaling and keyword-enabled passes. [Resource tests](../tests/NanoVideo.Rendering.Tests/HlslResourceTests.cs) cover incompatible interfaces, disposed textures, dynamic buffer sizes and stage bindings. Set `NANOVIDEO_TEST_METAL=1` on Mac for MoltenVK template, precision and timing tests.
 
-These baselines predate batched Vulkan multi-pass submission. [HlslTimingTests](../Tests/NanoVideo.Rendering.Tests/HlslTimingTests.cs) ran independently on Apple M5 Max, macOS 27.3 and .NET 10 Release on 2026-12-29. Both used RGBA8 input, one filter template pass at 1080p and three sequential passes with two full-size RGBA32F intermediates at 4K. First-draw timing includes compilation and pipeline creation. Per-frame timing includes input reads, Vulkan upload and execution, synchronous readback and final Skia compositing.
+These baselines predate batched Vulkan multi-pass submission. [HlslTimingTests](../tests/NanoVideo.Rendering.Tests/HlslTimingTests.cs) ran independently on Apple M5 Max, macOS 27.3 and .NET 10 Release on 2026-12-29. Both used RGBA8 input, one filter template pass at 1080p and three sequential passes with two full-size RGBA32F intermediates at 4K. First-draw timing includes compilation and pipeline creation. Per-frame timing includes input reads, Vulkan upload and execution, synchronous readback and final Skia compositing.
 
 | Size and workload | Backend | First | Later samples | Later median | Later P95 |
 | --- | --- | ---: | ---: | ---: | ---: |

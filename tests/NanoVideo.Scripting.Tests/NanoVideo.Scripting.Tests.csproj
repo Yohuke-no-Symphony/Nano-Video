@@ -3,7 +3,7 @@
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
   <ItemGroup>
-    <EmbeddedResource Include="../../Examples/InspectorPreviews/Assets/**/*.cs" LogicalName="PreviewSample.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../examples/InspectorPreviews/Assets/**/*.cs" LogicalName="PreviewSample.%(Filename)%(Extension)" />
     <EmbeddedResource Include="../../docs/inspector-api.md" LogicalName="InspectorApi.md" />
     <EmbeddedResource Include="../../docs/inspector-api.zh-CN.md" WithCulture="false" LogicalName="InspectorApi.zh-CN.md" />
     <EmbeddedResource Include="../../docs/asset-scripts.md" LogicalName="AssetScripts.md" />

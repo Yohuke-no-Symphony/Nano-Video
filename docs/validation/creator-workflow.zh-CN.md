@@ -27,7 +27,7 @@ Release 构建通过，0 警告，0 错误。原生 CTest 通过 5 项。10 个�
 | 组件、工具与 IDE | 测试出错时预览保留上一版、安全模式、脚本诊断和行列定位。用独立 VS Code 实例读回实际光标，`Pulse.cs` 第 22 行第 13 列和 `星光.hlsl` 第 6 行第 8 列均匹配。批量生成 12 段章节标题覆盖取消、确认、撤销和重做。 |
 | 合成与导出 | 检查实例隔离、变体三方合并、取消审阅、嵌套依赖、未保留的旧媒体缺失、排队后修改素材和目标文件。按输出作品检查依赖，无关作品保留导出能力。 |
 
-原生检查使用独立窗口。以 `-p:NanoVideoNativeCheck=true` 构建 [UI 测试项目](../../Tests/NanoVideo.Desktop.Ui.Tests/NanoVideo.Desktop.Ui.Tests.csproj)，用 `--native-example`、`--native-project`、`--native-components`、`--native-source`、`--native-inspector` 和默认场景运行 [NativeWorkbenchProbe](../../Tests/NanoVideo.Desktop.Ui.Tests/NativeWorkbenchProbe.cs)。以 `-p:NanoVideoVariantProbe=true` 构建并运行 [NativeVariantProbe](../../Tests/NanoVideo.Desktop.Ui.Tests/NativeVariantProbe.cs)。每次运行的首个参数为截图输出目录。两轮各采集 154 张截图，其中字符格式与九点锚位的 12 张三语局部截图逐字节一致。检查中英日三语、右键菜单、停靠与浮窗、固定检查器和变体对比。素材预览另测 240 逻辑像素宽度下的静音和剪辑入口。
+原生检查使用独立窗口。以 `-p:NanoVideoNativeCheck=true` 构建 [UI 测试项目](../../tests/NanoVideo.Desktop.Ui.tests/NanoVideo.Desktop.Ui.Tests.csproj)，用 `--native-example`、`--native-project`、`--native-components`、`--native-source`、`--native-inspector` 和默认场景运行 [NativeWorkbenchProbe](../../tests/NanoVideo.Desktop.Ui.Tests/NativeWorkbenchProbe.cs)。以 `-p:NanoVideoVariantProbe=true` 构建并运行 [NativeVariantProbe](../../tests/NanoVideo.Desktop.Ui.Tests/NativeVariantProbe.cs)。每次运行的首个参数为截图输出目录。两轮各采集 154 张截图，其中字符格式与九点锚位的 12 张三语局部截图逐字节一致。检查中英日三语、右键菜单、停靠与浮窗、固定检查器和变体对比。素材预览另测 240 逻辑像素宽度下的静音和剪辑入口。
 
 ### 文件复制
 
@@ -42,7 +42,7 @@ Release 构建通过，0 警告，0 错误。原生 CTest 通过 5 项。10 个�
 ## 实际窗口的播放与拖动
 
 ```sh
-ui=Tests/NanoVideo.Desktop.Ui.Tests
+ui=tests/NanoVideo.Desktop.Ui.Tests
 dotnet build "$ui" -c Release --no-restore -p:NanoVideoPlaybackProbe=true
 probe="$ui/bin/PlaybackProbe/Release/net10.0/NanoVideo.Desktop.Ui.Tests.dll"
 dotnet "$probe" --quality-check
@@ -50,7 +50,7 @@ dotnet "$probe" --export
 dotnet "$probe" --export
 ```
 
-[探针](../../Tests/NanoVideo.Desktop.Ui.Tests/PlaybackProbe.cs)创建 32 秒的 1920 × 1080、60 fps 工程。C# 组件控制前景旋转，背景是单遍 HLSL，CoreAudio 输出全零 PCM。窗口为 1512 × 920 逻辑像素、2 倍缩放，使用 Metal 和 GPU 着色器。统计第 1 秒起的 30 秒。以首次打开和同进程重新打开区分冷热，每次测 37 次拖动。自动质量本轮始终全清，生成图层没有视频代理请求。
+[探针](../../tests/NanoVideo.Desktop.Ui.Tests/PlaybackProbe.cs)创建 32 秒的 1920 × 1080、60 fps 工程。C# 组件控制前景旋转，背景是单遍 HLSL，CoreAudio 输出全零 PCM。窗口为 1512 × 920 逻辑像素、2 倍缩放，使用 Metal 和 GPU 着色器。统计第 1 秒起的 30 秒。以首次打开和同进程重新打开区分冷热，每次测 37 次拖动。自动质量本轮始终全清，生成图层没有视频代理请求。
 
 每个不同的目标帧在 Skia 绘制和同步 GPU 完成时计一次，此时音频时钟落在该帧区间内才算按时。指标覆盖工作台绘制，不包含物理屏幕扫描和扬声器延迟。拖动时间从松手算到目标原尺寸帧完成。性能复测使用 `0aed4e7`，后续改动为输出路径、剪辑引用和项目依赖保护。
 
@@ -78,6 +78,6 @@ dotnet "$probe" --export
 
 用包内应用导出普通版《夜航》《雨停以前》，以 `--version` 指定竖屏保留版，对可编程版显式传入 `--trust-code`。四份成片都是 24 秒、30 fps，每份含 720 帧 H.264 和 1,125 帧 48 kHz AAC。横屏为 1920 × 1080，竖屏为 1080 × 1920。用 `ffprobe` 逐项核对 12 个章节名称及起止时间，解码后的音视频 SHA-256 与对应的开发构建导出结果一致。
 
-另以 `pwsh -NoProfile -File ./Tests/Build/Build.Tests.ps1` 在临时目录验证平台、SDK、版本、依赖合并、摘要校验及 NSIS 测试安装器编译。
+另以 `pwsh -NoProfile -File ./tests/Build/Build.Tests.ps1` 在临时目录验证平台、SDK、版本、依赖合并、摘要校验及 NSIS 测试安装器编译。
 
 Windows x64 的文件系统、安装包、WASAPI、显卡和导出尚待实机验证。外部 IDE 未在真实 Rider 窗口测行列定位。macOS 开发包使用本机临时签名，未进行 Developer ID 签名和 Apple 公证。

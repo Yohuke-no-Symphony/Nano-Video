@@ -28,7 +28,7 @@ Call `registry.RegisterPreview("Timeline", context => new MyTimelinePreview(cont
 
 ## Draw a preview from a project script
 
-Copy [Pulse.cs](../Examples/InspectorPreviews/Assets/Pulse.cs) into `Assets/` and [PulsePreview.cs](../Examples/InspectorPreviews/Assets/Editor/PulsePreview.cs) into `Assets/Editor/`. Trust the project only after reviewing its code. Create **Examples / Pulse**, select the new `.nvasset` and expand the preview at the bottom of the Inspector. Press Play, drag with the left button to seek or roll the wheel to step through frames. With the canvas focused, press Space to resume. Set **Duration** to zero to try a static preview.
+Copy [Pulse.cs](../examples/InspectorPreviews/Assets/Pulse.cs) into `Assets/` and [PulsePreview.cs](../examples/InspectorPreviews/Assets/Editor/PulsePreview.cs) into `Assets/Editor/`. Trust the project only after reviewing its code. Create **Examples / Pulse**, select the new `.nvasset` and expand the preview at the bottom of the Inspector. Press Play, drag with the left button to seek or roll the wheel to step through frames. With the canvas focused, press Space to resume. Set **Duration** to zero to try a static preview.
 
 The host reserves middle-button dragging for panning. Use **−** and **+** to zoom. Press **Home** or click **Fit** to reset the view. Scripts receive wheel events and pointer coordinates mapped back to the drawing canvas, even after panning or zooming.
 

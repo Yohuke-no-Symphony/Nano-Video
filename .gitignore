@@ -38,7 +38,7 @@ output/
 *.webm
 
 # Distributable templates and test fixtures only
-!Templates/**/*.nvproj
-!Tests/**/Fixtures/**/*.wav
-!Tests/**/Fixtures/**/*.mid
-!Tests/**/Fixtures/**/*.midi
+!templates/**/*.nvproj
+!tests/**/Fixtures/**/*.wav
+!tests/**/Fixtures/**/*.mid
+!tests/**/Fixtures/**/*.midi

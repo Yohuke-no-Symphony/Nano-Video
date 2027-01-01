@@ -8,9 +8,9 @@ The workbench and IDE share source files anywhere under `Assets/`. Organize by s
 
 | Goal | Entry | Example |
 | --- | --- | --- |
-| Add adjustable behavior to a clip, track or group | Create a live component with `[AddComponentMenu]`. Use Add Component or drop the script | [Pulse.cs](../Templates/NightVoyage/Assets/Pulse.cs) connects `energy` to a music source, uses manual amplitude `gain` and supplies `light` to drivers |
+| Add adjustable behavior to a clip, track or group | Create a live component with `[AddComponentMenu]`. Use Add Component or drop the script | [Pulse.cs](../templates/NightVoyage/Assets/Pulse.cs) connects `energy` to a music source, uses manual amplitude `gain` and supplies `light` to drivers |
 | Compute or draw in a graph | Create a compute or drawing script, declare a `[NodeMenu]` entry and ports, then add to a graph | Spectrum glow below. Runtime materials, textures and styles also follow [dependency collection rules](materials-and-styles.md#graphs-and-scripts) |
-| Batch-generate editable content from the current project | Create an editor tool with `[EditorTool]` and run it through Code → Project Editor Tools | [Chapters.cs](../Templates/NightVoyage/Assets/Chapters.cs) generates titles and entrance animations for 12 chapters |
+| Batch-generate editable content from the current project | Create an editor tool with `[EditorTool]` and run it through Code → Project Editor Tools | [Chapters.cs](../templates/NightVoyage/Assets/Chapters.cs) generates titles and entrance animations for 12 chapters |
 | Keep a tool open or customize Inspector controls | Register an editor window in `Assets/Editor/` | [Editor windows and desktop extensions](editor-windows.md) |
 
 Component `Evaluate(FrameContext frame, ComponentInputs inputs)` sets outputs from the frame and declared inputs. Compute from inputs and time independently of previous calls to reproduce results during backward scrubbing and offline export. Keep input and output IDs when renaming labels so existing instances still match.

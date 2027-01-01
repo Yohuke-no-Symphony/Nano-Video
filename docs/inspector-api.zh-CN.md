@@ -217,10 +217,10 @@ public sealed class SetCaption
 
 ## 校验示例
 
-[文档回归测试](../Tests/NanoVideo.Scripting.Tests/InspectorDocumentationTests.cs)直接编译本页的 C# 片段。[原生窗口探针](../Tests/NanoVideo.Desktop.Ui.Tests/NativeInspectorExample.cs)使用临时工程打开相同示例，分别在内置变换和列表中调用「设为一半」。预期透明度为 0.5，输入音量为 1，呼吸强度为 0.18，首项权重为 0.5，实时亮度输出为 0.09。
+[文档回归测试](../tests/NanoVideo.Scripting.Tests/InspectorDocumentationTests.cs)直接编译本页的 C# 片段。[原生窗口探针](../tests/NanoVideo.Desktop.Ui.Tests/NativeInspectorExample.cs)使用临时工程打开相同示例，分别在内置变换和列表中调用「设为一半」。预期透明度为 0.5，输入音量为 1，呼吸强度为 0.18，首项权重为 0.5，实时亮度输出为 0.09。
 
 ```sh
-ui=Tests/NanoVideo.Desktop.Ui.Tests
+ui=tests/NanoVideo.Desktop.Ui.Tests
 dotnet build "$ui" -c Release --no-restore -m:1 -p:NanoVideoVariantProbe=true
 output=$(mktemp -d)
 dotnet "$ui/bin/VariantProbe/Release/net10.0/NanoVideo.Desktop.Ui.Tests.dll" "$output" --inspector-api

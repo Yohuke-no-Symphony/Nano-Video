@@ -93,7 +93,7 @@ try
         foreach ($project in 'Export','Rendering','Desktop.Ui')
         {
             if ($SkipWindow -and $project -eq 'Desktop.Ui') { continue }
-            $options = @('build',"Tests/NanoVideo.$project.Tests",'-c','Release')
+            $options = @('build',"tests/NanoVideo.$project.Tests",'-c','Release')
             if ($project -eq 'Desktop.Ui') { $options += '-p:NanoVideoPlaybackProbe=true' }
             Invoke-ValidationTool "build-$project" 'dotnet' $options
         }
@@ -108,20 +108,20 @@ try
     $report.pixelChecks = @($native -split '\r?\n' | Where-Object { $_ -match 'rotation \d+ max |plane \d+ PSNR ' })
     $report.optionalCodecs = @($native -split '\r?\n' | Where-Object { $_ -match 'Optional (vp9|av1)_' })
     if (!$report.pixelChecks.Count) { throw '缺少硬件像素对照。' }
-    Invoke-ValidationTool 'textures' 'dotnet' @('test','Tests/NanoVideo.Rendering.Tests','--no-build','-c','Release',
+    Invoke-ValidationTool 'textures' 'dotnet' @('test','tests/NanoVideo.Rendering.Tests','--no-build','-c','Release',
         '--filter','FullyQualifiedName~ShaderTextureTests|FullyQualifiedName~GpuRenderSessionTests','--logger','console;verbosity=detailed')
     $report.composition = (Select-String -Path "$run/textures.log" -SimpleMatch '4K shader and composition').Line
     if (!$report.composition)
     {
         throw '未获得 4K 材质互通测量。'
     }
-    Invoke-ValidationTool 'worker' 'pwsh' @('-NoProfile','-File','Tests/Build/Test-GpuWorker.ps1',
+    Invoke-ValidationTool 'worker' 'pwsh' @('-NoProfile','-File','tests/Build/Test-GpuWorker.ps1',
         '-Backend',$Backend,'-OutputDirectory',$run,'-NoBuild')
     $profiles = @(Get-ChildItem $run -Recurse -Filter 'export-*.json' -File)
     if ($profiles.Count -ne 4) { throw '缺少完整的编码矩阵。' }
     $report.exports = @()
     $report.presentation = @()
-    $probe = 'Tests/NanoVideo.Desktop.Ui.Tests/bin/PlaybackProbe/Release/net10.0/NanoVideo.Desktop.Ui.Tests.dll'
+    $probe = 'tests/NanoVideo.Desktop.Ui.Tests/bin/PlaybackProbe/Release/net10.0/NanoVideo.Desktop.Ui.Tests.dll'
     foreach ($profile in $profiles)
     {
         $case = $profile.Directory.Parent

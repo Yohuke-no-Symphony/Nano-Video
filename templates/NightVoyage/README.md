@@ -40,9 +40,9 @@ Review the project scripts before enabling execution. The project includes three
 After completing the [repository setup](../../README.md), run these commands from the repository root. The first redraws the five image layers and writes the editable node graph. The tests verify project creation and copying, ordinary and trusted rendering, editor tool output, catalog contents and short offline exports.
 
 ```sh
-dotnet run --project Templates/NightVoyage/Illustration -c Release -- Templates/NightVoyage/Assets
-dotnet test Tests/NanoVideo.Application.Tests -c Release --filter 'FullyQualifiedName~NightVoyageProjectTests'
-dotnet test Tests/NanoVideo.Export.Tests -c Release --filter 'FullyQualifiedName~NightVoyageRenderTests'
+dotnet run --project templates/NightVoyage/Illustration -c Release -- templates/NightVoyage/Assets
+dotnet test tests/NanoVideo.Application.Tests -c Release --filter 'FullyQualifiedName~NightVoyageProjectTests'
+dotnet test tests/NanoVideo.Export.Tests -c Release --filter 'FullyQualifiedName~NightVoyageRenderTests'
 ```
 
-Set `NANOVIDEO_VOYAGE_PROJECTS` to an empty destination to keep the two generated projects from the application tests. Set `NANOVIDEO_VOYAGE_PREVIEWS` to an output directory to keep the rendered previews from the export tests. The generated `封面.png` is a 960 × 540 render of the ordinary edition's first frame. Copy that file to `Templates/NightVoyage/Assets` after reviewing it. The PNG files use Git LFS.
+Set `NANOVIDEO_VOYAGE_PROJECTS` to an empty destination to keep the two generated projects from the application tests. Set `NANOVIDEO_VOYAGE_PREVIEWS` to an output directory to keep the rendered previews from the export tests. The generated `封面.png` is a 960 × 540 render of the ordinary edition's first frame. Copy that file to `templates/NightVoyage/Assets` after reviewing it. The PNG files use Git LFS.

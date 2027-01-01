@@ -6,7 +6,7 @@
 
 ## 编写常驻工程窗口
 
-[工程示例](../Examples/EditorWindows/Project/Assets/Editor/Guides.cs)包含窗口、局部样式与 [Inspector 绘制器](../Examples/EditorWindows/Project/Assets/Editor/Fade.cs)。将下面三个窗口文件放在 `Assets/Editor/` 下，刷新素材。审阅 C# 并授予工程信任后，打开「Tools → Guides」。再新建一个实例，比较两组独立的参考线。向量输入和画布共用工作进程维护的坐标。工作进程拥有当前用户的系统权限，请只运行可信脚本。
+[工程示例](../examples/EditorWindows/Project/Assets/Editor/Guides.cs)包含窗口、局部样式与 [Inspector 绘制器](../examples/EditorWindows/Project/Assets/Editor/Fade.cs)。将下面三个窗口文件放在 `Assets/Editor/` 下，刷新素材。审阅 C# 并授予工程信任后，打开「Tools → Guides」。再新建一个实例，比较两组独立的参考线。向量输入和画布共用工作进程维护的坐标。工作进程拥有当前用户的系统权限，请只运行可信脚本。
 
 **Guides.cs**
 
@@ -217,13 +217,13 @@ public sealed class Fade : IInspectorEditor
 
 ## 安装完整 Avalonia 扩展
 
-在仓库根目录构建[原生扩展示例](../Examples/EditorWindows/Native/Guides.csproj)。
+在仓库根目录构建[原生扩展示例](../examples/EditorWindows/Native/Guides.csproj)。
 
 ```sh
-dotnet build Examples/EditorWindows/Native/Guides.csproj -c Release
+dotnet build examples/EditorWindows/Native/Guides.csproj -c Release
 ```
 
-按下面的步骤安装 `Examples/EditorWindows/Native/bin/Release/net10.0/extension.json`。打开「Guides → Timeline」，切换「Selected clips only」。选择一个片段，在变换 Inspector 中单击「50 %」，查看宿主字段和撤销记录。切换为标准表单可隐藏自定义绘制器。示例无需授权工程脚本。
+按下面的步骤安装 `examples/EditorWindows/Native/bin/Release/net10.0/extension.json`。打开「Guides → Timeline」，切换「Selected clips only」。选择一个片段，在变换 Inspector 中单击「50 %」，查看宿主字段和撤销记录。切换为标准表单可隐藏自定义绘制器。示例无需授权工程脚本。
 
 用匹配版本的 NanoVideo Desktop 和 Avalonia 程序集编译 .NET 10 类库。通过[桌面注册接口](../src/NanoVideo.Desktop/Extensions/DesktopExtensionRegistry.cs)注册窗口、命令、Inspector、字段绘制器和局部样式。可以返回自行编译的 `UserControl`，使用模板与代码后置。窗口通过 [DesktopEditorContext](../src/NanoVideo.Desktop/Extensions/DesktopEditorContext.cs) 访问快照、选择、打开、关闭、历史和编辑服务。控件或扩展关闭时应释放订阅。
 

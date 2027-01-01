@@ -33,7 +33,7 @@
 
 按[原生窗口复测步骤](validation/gpu-playback.zh-CN.md#复测)构建探针，将 `NANOVIDEO_TRUSTED_CASE` 指向已审核脚本的本地工程副本。使用至少 32 秒的 60 fps 时间线，运行 `"$probe" --trusted-case --scrub-range <源时间秒数>`。目标时间从源文件零点算起，须在时间线范围内，且比入点至少晚一秒。
 
-[拖动探针](../Tests/NanoVideo.Desktop.Ui.Tests/PlaybackProbe.Range.cs)先测首次远跳，再以 1/4、闪电开启、预览 24 fps 在目标和入点间往返六轮。每轮从 UI 线程发起 120 次定位，相邻请求间等待 8 ms，最后一次定位后立即松手。最长更新间隔计入开始到首帧、末帧到松手的空档。默认在窗口绘制后等待 GPU，追加 `--no-wait` 可单独测量正常绘制回调。两组均未测量物理鼠标和显示器延迟。
+[拖动探针](../tests/NanoVideo.Desktop.Ui.Tests/PlaybackProbe.Range.cs)先测首次远跳，再以 1/4、闪电开启、预览 24 fps 在目标和入点间往返六轮。每轮从 UI 线程发起 120 次定位，相邻请求间等待 8 ms，最后一次定位后立即松手。最长更新间隔计入开始到首帧、末帧到松手的空档。默认在窗口绘制后等待 GPU，追加 `--no-wait` 可单独测量正常绘制回调。两组均未测量物理鼠标和显示器延迟。
 
 追加 `--full` 可在全清、关闭简化、不限制帧率的条件下往返 30 轮，每次松手落点不同。`--rounds=N` 指定轮数，`--particles` 为临时场景增加粒子轨道。将 `--trusted-case` 换成 `--uhd` 可测生成的三遍材质。原有 60 次输入序列使用 `--trusted-case --scrub`，追加 `--resume` 可分别测量松手后目标帧首次显示和观察到播放时钟前进的时间。各渲染阶段可能重叠。
 

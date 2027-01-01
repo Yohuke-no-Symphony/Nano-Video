@@ -95,7 +95,7 @@ public sealed class ProjectDependencyTests
         var project = XDocument.Load(ProjectPath(FindRoot(), module));
         var includes = project.Descendants().Attributes("Include").Select(a => a.Value.Replace('\\', '/'));
         Assert.DoesNotContain(includes, include => include.Split('/').Any(segment =>
-            segment is "Presets" or "Templates" or "NodeGroups"));
+            segment is "presets" or "templates" or "node-groups"));
     }
 
     [Fact]
@@ -130,7 +130,7 @@ public sealed class ProjectDependencyTests
             RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
         var privatePath = new Regex(@"(?:/(?:Users|Volumes|home)/|[A-Z]:/+Users/+)[^/\r\n""']+/",
             RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
-        foreach (var folder in new[] { "src", "native", "Templates/Builtin", "NodeGroups/Builtin", "Presets/Transitions" })
+        foreach (var folder in new[] { "src", "native", "templates/Builtin", "node-groups/Builtin", "presets/Transitions" })
         {
             foreach (var file in Directory.EnumerateFiles(Path.Combine(root, folder), "*", SearchOption.AllDirectories))
             {

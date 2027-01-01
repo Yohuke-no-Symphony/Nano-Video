@@ -241,4 +241,4 @@
 2. 将磁盘现有内容和清单中的旧摘要、新摘要及 `.old` 备份逐一比对。遇到第三种内容时另存，人工确认要保留的版本。同步核对素材及其 `.meta`、时间线、图和工程清单。不要照着诊断文件自动执行移动或删除。
 3. 核对一致后将完整恢复目录移出工程、重新打开工程，检查文件与引用，再用最新会话和修订执行需要的操作。
 
-可复查[写盘回滚测试](../Tests/NanoVideo.Application.Tests/ProjectWritePlanTests.cs)、[联动测试](../Tests/NanoVideo.Desktop.Ui.Tests/McpNightVoyageTests.cs)、[发布包复跑命令](mcp.zh-CN.md#隔离启动与发布包验证)。
+可复查[写盘回滚测试](../tests/NanoVideo.Application.Tests/ProjectWritePlanTests.cs)、[联动测试](../tests/NanoVideo.Desktop.Ui.Tests/McpNightVoyageTests.cs)、[发布包复跑命令](mcp.zh-CN.md#隔离启动与发布包验证)。

@@ -2,7 +2,7 @@
 
 English · [简体中文](music-effects.zh-CN.md)
 
-Start with a [built-in template](../Templates/README.md) or a [standalone node group](../NodeGroups/README.md) and choose your analysis source. Media inputs can branch. [Track grouping](note-groups.md) affects only nodes downstream of its branch.
+Start with a [built-in template](../templates/README.md) or a [standalone node group](../node-groups/README.md) and choose your analysis source. Media inputs can branch. [Track grouping](note-groups.md) affects only nodes downstream of its branch.
 
 | Node | Input and layout |
 | --- | --- |

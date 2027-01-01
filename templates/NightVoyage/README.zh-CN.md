@@ -40,9 +40,9 @@
 按[仓库说明](../../README.zh-CN.md)完成环境配置，从仓库根目录运行以下命令。第一条命令重绘五张图层图片并写入可编辑的节点图。测试覆盖工程创建与复制、普通及受信任渲染、编辑工具输出、目录内容和短片离线导出。
 
 ```sh
-dotnet run --project Templates/NightVoyage/Illustration -c Release -- Templates/NightVoyage/Assets
-dotnet test Tests/NanoVideo.Application.Tests -c Release --filter 'FullyQualifiedName~NightVoyageProjectTests'
-dotnet test Tests/NanoVideo.Export.Tests -c Release --filter 'FullyQualifiedName~NightVoyageRenderTests'
+dotnet run --project templates/NightVoyage/Illustration -c Release -- templates/NightVoyage/Assets
+dotnet test tests/NanoVideo.Application.Tests -c Release --filter 'FullyQualifiedName~NightVoyageProjectTests'
+dotnet test tests/NanoVideo.Export.Tests -c Release --filter 'FullyQualifiedName~NightVoyageRenderTests'
 ```
 
-设置 `NANOVIDEO_VOYAGE_PROJECTS` 指向空目录，可保留应用测试生成的两个工程。设置 `NANOVIDEO_VOYAGE_PREVIEWS` 指向输出目录，可保留导出测试生成的预览。生成的 `封面.png` 是普通版第一帧的 960 × 540 渲染图。检查后将它复制到 `Templates/NightVoyage/Assets`。PNG 使用 Git LFS。
+设置 `NANOVIDEO_VOYAGE_PROJECTS` 指向空目录，可保留应用测试生成的两个工程。设置 `NANOVIDEO_VOYAGE_PREVIEWS` 指向输出目录，可保留导出测试生成的预览。生成的 `封面.png` 是普通版第一帧的 960 × 540 渲染图。检查后将它复制到 `templates/NightVoyage/Assets`。PNG 使用 Git LFS。

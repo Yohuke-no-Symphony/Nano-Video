@@ -52,7 +52,7 @@ var result = await worker.ExecuteAsync(
 
 ## 验证
 
-从仓库根目录运行 `dotnet test Tests/NanoVideo.Scripting.Tests -c Release`。测试覆盖独立进程、帧率与能量输入、绘图、错误定位、意外退出、取消、超时和恢复。
+从仓库根目录运行 `dotnet test tests/NanoVideo.Scripting.Tests -c Release`。测试覆盖独立进程、帧率与能量输入、绘图、错误定位、意外退出、取消、超时和恢复。
 
 验证自包含包时，从实际桌面发布目录启动工作进程，为标准输入写入一行 UTF-8 JSON，再关闭输入。下面的请求应返回 `Value = 1.75` 和 `Success = true`。
 

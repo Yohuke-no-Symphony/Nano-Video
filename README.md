@@ -19,9 +19,9 @@
 
 Animate titles, images and paths directly on the canvas. Each track can hold text, graphics, video with sound, audio, MIDI and nested compositions. Start with an empty timeline or replace shots in an [opener or transition template](#templates). Open the graph editor for custom effects or data-driven animation.
 
-**Try an editable opening sequence.** Choose [夜航 · Night Voyage](Templates/NightVoyage/README.md) in the new project window. Change one title and compare the landscape, portrait and second film. The [creator guide](docs/creator-workflow.md) follows the same design from source selection to export.
+**Try an editable opening sequence.** Choose [夜航 · Night Voyage](templates/NightVoyage/README.md) in the new project window. Change one title and compare the landscape, portrait and second film. The [creator guide](docs/creator-workflow.md) follows the same design from source selection to export.
 
-[![Night Voyage opening frame with a sailboat in moonlight](Templates/NightVoyage/Assets/封面.png)](Templates/NightVoyage/README.md)
+[![Night Voyage opening frame with a sailboat in moonlight](templates/NightVoyage/Assets/封面.png)](templates/NightVoyage/README.md)
 
 ## Features
 
@@ -64,7 +64,7 @@ To work with a local client, open **Preferences → MCP** in the welcome window 
 
 ## Templates
 
-Expand **Video effects** in **New project** and choose a [cinematic opener, snowfall opener, ribbon transition or vertical speed cut](Templates/README.md). Import your footage, select **Shot A** or another sample shot and change its source under **Content**. Animation curves and transitions stay in place.
+Expand **Video effects** in **New project** and choose a [cinematic opener, snowfall opener, ribbon transition or vertical speed cut](templates/README.md). Import your footage, select **Shot A** or another sample shot and change its source under **Content**. Animation curves and transitions stay in place.
 
 | Cinematic opener | Snowfall opener | Ribbon transition | Vertical speed cuts |
 | :---: | :---: | :---: | :---: |
@@ -81,7 +81,7 @@ The Night Voyage sample includes original artwork and test audio. Enable the pro
 
 </details>
 
-For examples of music-driven layers, see [note grouping](docs/note-groups.md) and [music effects](docs/music-effects.md). Drag a [node group](NodeGroups/README.md) into an editable graph and connect its layer to the graph output or a compositor. [Save a personal template or install one in a custom category](docs/library.md) to reuse a complete arrangement. Applying a template to an open project creates an independent copy of the template’s active timeline, including its clips, markers, range and sampling bindings.
+For examples of music-driven layers, see [note grouping](docs/note-groups.md) and [music effects](docs/music-effects.md). Drag a [node group](node-groups/README.md) into an editable graph and connect its layer to the graph output or a compositor. [Save a personal template or install one in a custom category](docs/library.md) to reuse a complete arrangement. Applying a template to an open project creates an independent copy of the template’s active timeline, including its clips, markers, range and sampling bindings.
 
 ## Make a vertical cut
 

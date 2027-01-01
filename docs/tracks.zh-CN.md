@@ -44,7 +44,7 @@ MIDI 和 `.nvasset` 事件谱可放在任意通用轨道。它们提供音符和
 - `PositionAt(seconds)` 返回拍号、速度和从 1 起算的小节及拍序。谱面起点前的小节与拍序均为 0。拍号变化从新小节开始，变速不会中断小节。
 - `Bars` 按需枚举小节线，`Markers` 包含标记与提示点。直接调用 `MidiSource.LoadAsync` 并传入非零偏移时，二者和 `Notes`、`Tempos` 一起平移，`DurationSeconds` 保持素材原长。MIDI 文件标记和时间线上的独立章节标记各自保存。
 
-使用 `dotnet test Tests/NanoVideo.Media.Tests -c Release` 检查视频定位、混音、正负偏移、跨变速长音、变拍号、多轨道、多通道同音高、缓存复用和损坏恢复。
+使用 `dotnet test tests/NanoVideo.Media.Tests -c Release` 检查视频定位、混音、正负偏移、跨变速长音、变拍号、多轨道、多通道同音高、缓存复用和损坏恢复。
 
 ## 时间轴音频与片段对齐
 

@@ -83,7 +83,7 @@ public sealed class LocateSource
 | 查找主对象 | `db.GetMainAssetAtPath(path)` 返回标有 `IsMainOutput` 的产物，未指定时返回源文件。按路径查询指定类型时优先使用类型匹配的主产物。 |
 | 绑定多个同类型产物中的一个 | 按 `ParentAssetId` 和 `LocalKey` 找到子资产，再保存 `db.GetReference<T>(child.Id)`。`db.GUIDToAssetPath(child.Id)` 返回父资产路径，单靠路径无法区分这些子资产。 |
 
-重新导入后，用保存的 ID 再次查询。修改显示名会沿用原 ID，修改产物的键会生成新 ID。详见[导入流程](development.zh-CN.md#资产导入与脚本构建)和[读写往返测试](../Tests/NanoVideo.Export.Tests/ProjectImportTests.cs)。
+重新导入后，用保存的 ID 再次查询。修改显示名会沿用原 ID，修改产物的键会生成新 ID。详见[导入流程](development.zh-CN.md#资产导入与脚本构建)和[读写往返测试](../tests/NanoVideo.Export.Tests/ProjectImportTests.cs)。
 
 ## 读取内容
 

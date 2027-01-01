@@ -183,7 +183,7 @@ project = EffectInputs.Reset(project, effect.Id, speed.Id);
 
 ```sh
 NANOVIDEO_AUTOMATION_DIR="$PWD/artifacts/examples" \
-  dotnet test Tests/NanoVideo.Export.Tests -c Release --filter FullyQualifiedName~AutomationRecipeTests
+  dotnet test tests/NanoVideo.Export.Tests -c Release --filter FullyQualifiedName~AutomationRecipeTests
 ```
 
 打开 `artifacts/examples/运动控制/运动控制.nvproj`，旁边有成片、预览图和 `sources/`。已有同名目录时请换一个输出位置。省略环境变量只做临时验证。测试会抽取 10 帧，与倒序跳转的预览分别核对位置、颜色和透明度，允许视频有损压缩产生轻微色差。

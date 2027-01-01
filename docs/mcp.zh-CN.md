@@ -88,7 +88,7 @@
 在仓库根目录按 [README](../README.zh-CN.md) 准备原生库和还原依赖。下例适用于 macOS arm64，`APP` 指向待验收的 `NanoVideo.app`，版本号须与实际发布包对应。其他平台可按相应 RID 和可执行文件路径运行基础测试。
 
 ```sh
-ui=Tests/NanoVideo.Desktop.Ui.Tests
+ui=tests/NanoVideo.Desktop.Ui.Tests
 native="$PWD/artifacts/native/osx-arm64/Release/"
 evidence="$(mktemp -d)"
 dotnet build "$ui" -c McpAcceptance --no-restore -p:NanoVideoMcpProbe=true \

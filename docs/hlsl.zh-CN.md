@@ -167,14 +167,14 @@ Skia 画布和 Vulkan 使用各自的设备。同一个材质内的多个 Pass �
 ## 验证和计时
 
 ```sh
-dotnet test Tests/NanoVideo.Rendering.Tests -c Release --no-build
-NANOVIDEO_TEST_METAL=1 dotnet test Tests/NanoVideo.Rendering.Tests -c Release --no-build
-NANOVIDEO_TEST_METAL=1 dotnet test Tests/NanoVideo.Rendering.Tests -c Release --no-build --filter FullyQualifiedName~HlslTimingTests --logger 'console;verbosity=detailed'
+dotnet test tests/NanoVideo.Rendering.Tests -c Release --no-build
+NANOVIDEO_TEST_METAL=1 dotnet test tests/NanoVideo.Rendering.Tests -c Release --no-build
+NANOVIDEO_TEST_METAL=1 dotnet test tests/NanoVideo.Rendering.Tests -c Release --no-build --filter FullyQualifiedName~HlslTimingTests --logger 'console;verbosity=detailed'
 ```
 
-[渲染测试](../Tests/NanoVideo.Rendering.Tests/HlslPipelineTests.cs) 在 SwiftShader 上绘制全部 30 个内置转场的首帧、中间帧和尾帧，检查首尾颜色。独立测试覆盖自定义入口、顶点与像素阶段共享常量、纹理和采样器、非整数组大小的计算任务、尺寸改变和缺失参数重置。[中间结果测试](../Tests/NanoVideo.Rendering.Tests/HlslIntermediateTests.cs) 使用两个连续 Pass，核对负值、174000.25 和 0.125 能否跨越 Vulkan 与 Skia 边界后保留，还会检查缩放和按关键字启用的 Pass。[资源测试](../Tests/NanoVideo.Rendering.Tests/HlslResourceTests.cs) 覆盖不兼容的着色器接口、已释放的纹理、动态缓冲区大小和阶段绑定。设置 `NANOVIDEO_TEST_METAL=1` 后，Mac 还会在 MoltenVK 上运行各个模板、精度和计时测试。
+[渲染测试](../tests/NanoVideo.Rendering.Tests/HlslPipelineTests.cs) 在 SwiftShader 上绘制全部 30 个内置转场的首帧、中间帧和尾帧，检查首尾颜色。独立测试覆盖自定义入口、顶点与像素阶段共享常量、纹理和采样器、非整数组大小的计算任务、尺寸改变和缺失参数重置。[中间结果测试](../tests/NanoVideo.Rendering.Tests/HlslIntermediateTests.cs) 使用两个连续 Pass，核对负值、174000.25 和 0.125 能否跨越 Vulkan 与 Skia 边界后保留，还会检查缩放和按关键字启用的 Pass。[资源测试](../tests/NanoVideo.Rendering.Tests/HlslResourceTests.cs) 覆盖不兼容的着色器接口、已释放的纹理、动态缓冲区大小和阶段绑定。设置 `NANOVIDEO_TEST_METAL=1` 后，Mac 还会在 MoltenVK 上运行各个模板、精度和计时测试。
 
-以下为引入 Vulkan 多 Pass 批量提交前的基线数据。2026-12-29 在 Apple M5 Max、macOS 27.3、.NET 10 Release 上单独运行 [HlslTimingTests](../Tests/NanoVideo.Rendering.Tests/HlslTimingTests.cs)。两组都使用 RGBA8 输入。1080p 执行一遍滤镜模板，4K 连续执行三遍，保留两个全尺寸 RGBA32F 中间结果。首次耗时包括编译、创建管线和第一次绘制。每帧计时包含读取输入、Vulkan 上传与执行、同步回读和最终 Skia 画布合成。
+以下为引入 Vulkan 多 Pass 批量提交前的基线数据。2026-12-29 在 Apple M5 Max、macOS 27.3、.NET 10 Release 上单独运行 [HlslTimingTests](../tests/NanoVideo.Rendering.Tests/HlslTimingTests.cs)。两组都使用 RGBA8 输入。1080p 执行一遍滤镜模板，4K 连续执行三遍，保留两个全尺寸 RGBA32F 中间结果。首次耗时包括编译、创建管线和第一次绘制。每帧计时包含读取输入、Vulkan 上传与执行、同步回读和最终 Skia 画布合成。
 
 | 尺寸与负载 | 后端 | 首次 | 后续采样数 | 后续中位数 | 后续 P95 |
 | --- | --- | ---: | ---: | ---: | ---: |

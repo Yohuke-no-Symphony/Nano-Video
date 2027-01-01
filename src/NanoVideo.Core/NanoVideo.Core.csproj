@@ -5,7 +5,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="nv-scripting" />
     <ProjectReference Include="../NanoVideo.Localization/NanoVideo.Localization.csproj" />
-    <Content Include="../../Fonts/**/*" Link="Fonts/%(RecursiveDir)%(Filename)%(Extension)"
+    <Content Include="../../fonts/**/*" Link="Fonts/%(RecursiveDir)%(Filename)%(Extension)"
              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

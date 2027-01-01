@@ -14,19 +14,19 @@
 
 ## 复查交互和输出
 
-1. [选择与固定](../../Tests/NanoVideo.Desktop.Ui.Tests/UnifiedInspectorTests.cs)。单击项目文件或使用键盘移动选择，检查器显示当前文件。拖动开始时保留先前目标。固定的多个文字实例互不改写，删除后撤销可恢复对应面板。渲染顺序的自动和手动状态即使数值相同也可区分。
-2. [引用字段](../../Tests/NanoVideo.Desktop.Ui.Tests/ProjectDropTests.cs)。将文字样式拖到检查器和时间线，两处均应建立引用。换绑后检查局部覆盖并还原。向继承中的实例拖入与来源相同的贴图会建立显式覆盖。对已经写入的引用重复拖入同一文件，不产生变更。重复拖入工程字体保留所选字面。被移动或改名的文件仍按对象 ID 关联。
-3. [视频贴图](../../Tests/NanoVideo.Export.Tests/CompositionTextureVersionTests.cs)。为继承值和实例覆盖分别生成红、蓝两段视频，在第 3 帧和第 24 帧检查预览，再解码导出成片检查对应颜色。另用[预合成字体测试](../../Tests/NanoVideo.Export.Tests/CompositionInstanceTests.cs)核对工程字体、实例覆盖、还原与文本内容的像素差异。
-4. [组件和工作进程](../../Tests/NanoVideo.Scripting.Tests/ComponentLifetimeTests.cs)。同一脚本跨实例和预合成路径求值，分别核对帧号、编译版本、实例标识与进程号。按第 9、2、9 帧重复调用，切换版本后检查旧资源释放和新资源准备。强制终止工作进程后，重新执行不会使用旧进程的资源。
-5. [错误和撤权](../../Tests/NanoVideo.Desktop.Ui.Tests/ComponentDebugTests.cs)。合法脚本先运行一帧，再写入含未定义符号的源文件。授权预览标记上次成功版本，诊断指向新草稿。执行「停止并撤销授权」后，旧帧输入输出和 PID 消失，重开仍保留错误草稿。修复脚本不会自动恢复授权。另用[着色器测试](../../Tests/NanoVideo.Desktop.Ui.Tests/ScriptProjectTests.cs)实际编译含相对引用的 HLSL，检查错误位于对应 `.hlsli` 第 2 行、只影响启用该 Pass 的材质，修正后重新编译通过。
-6. [组合工程](../../Tests/NanoVideo.Export.Tests/DrawVersionTests.cs)。C# 编辑工具根据章节生成标题，保存重开后实时组件输出缩放向量 `(1.5, 1.5)`。绘制脚本使用带贴图的 HLSL 材质，预览和独立进程导出 MP4 解码后的中心像素均满足红通道大于绿通道、绿通道大于蓝通道。未授权时管线拒绝运行项目代码。
+1. [选择与固定](../../tests/NanoVideo.Desktop.Ui.Tests/UnifiedInspectorTests.cs)。单击项目文件或使用键盘移动选择，检查器显示当前文件。拖动开始时保留先前目标。固定的多个文字实例互不改写，删除后撤销可恢复对应面板。渲染顺序的自动和手动状态即使数值相同也可区分。
+2. [引用字段](../../tests/NanoVideo.Desktop.Ui.Tests/ProjectDropTests.cs)。将文字样式拖到检查器和时间线，两处均应建立引用。换绑后检查局部覆盖并还原。向继承中的实例拖入与来源相同的贴图会建立显式覆盖。对已经写入的引用重复拖入同一文件，不产生变更。重复拖入工程字体保留所选字面。被移动或改名的文件仍按对象 ID 关联。
+3. [视频贴图](../../tests/NanoVideo.Export.Tests/CompositionTextureVersionTests.cs)。为继承值和实例覆盖分别生成红、蓝两段视频，在第 3 帧和第 24 帧检查预览，再解码导出成片检查对应颜色。另用[预合成字体测试](../../tests/NanoVideo.Export.Tests/CompositionInstanceTests.cs)核对工程字体、实例覆盖、还原与文本内容的像素差异。
+4. [组件和工作进程](../../tests/NanoVideo.Scripting.Tests/ComponentLifetimeTests.cs)。同一脚本跨实例和预合成路径求值，分别核对帧号、编译版本、实例标识与进程号。按第 9、2、9 帧重复调用，切换版本后检查旧资源释放和新资源准备。强制终止工作进程后，重新执行不会使用旧进程的资源。
+5. [错误和撤权](../../tests/NanoVideo.Desktop.Ui.Tests/ComponentDebugTests.cs)。合法脚本先运行一帧，再写入含未定义符号的源文件。授权预览标记上次成功版本，诊断指向新草稿。执行「停止并撤销授权」后，旧帧输入输出和 PID 消失，重开仍保留错误草稿。修复脚本不会自动恢复授权。另用[着色器测试](../../tests/NanoVideo.Desktop.Ui.Tests/ScriptProjectTests.cs)实际编译含相对引用的 HLSL，检查错误位于对应 `.hlsli` 第 2 行、只影响启用该 Pass 的材质，修正后重新编译通过。
+6. [组合工程](../../tests/NanoVideo.Export.Tests/DrawVersionTests.cs)。C# 编辑工具根据章节生成标题，保存重开后实时组件输出缩放向量 `(1.5, 1.5)`。绘制脚本使用带贴图的 HLSL 材质，预览和独立进程导出 MP4 解码后的中心像素均满足红通道大于绿通道、绿通道大于蓝通道。未授权时管线拒绝运行项目代码。
 
 ## 复跑命令
 
 在仓库根目录按 [README](../../README.zh-CN.md) 完成依赖准备后运行。筛选器按测试类名称匹配。
 
 ```sh
-ui=Tests/NanoVideo.Desktop.Ui.Tests
+ui=tests/NanoVideo.Desktop.Ui.Tests
 desktopFilter=$(printf 'FullyQualifiedName~%s|' \
         ProjectDropTests CompositionFieldTests MaterialInspectorTests StylePanelTests \
         UnifiedInspectorTests BlackboardTests MusicEditorTests MaterialGraphTests \
@@ -38,29 +38,29 @@ exportFilter=$(printf 'FullyQualifiedName~%s|' \
         EditorToolPlanTests CompositionTextureVersionTests DrawVersionTests \
         CompositionInstanceTests WorkerProtocolTests)
 dotnet test "$ui" -c Debug --no-restore -m:1 --filter "${desktopFilter%|}"
-dotnet test Tests/NanoVideo.Scripting.Tests -c Debug --no-restore -m:1 --filter 'FullyQualifiedName~NanoVideo.Scripting.Tests'
-dotnet test Tests/NanoVideo.Export.Tests -c Debug --no-restore -m:1 --filter "${exportFilter%|}"
+dotnet test tests/NanoVideo.Scripting.Tests -c Debug --no-restore -m:1 --filter 'FullyQualifiedName~NanoVideo.Scripting.Tests'
+dotnet test tests/NanoVideo.Export.Tests -c Debug --no-restore -m:1 --filter "${exportFilter%|}"
 ```
 
 ## 原生窗口
 
-[原生窗口探针](../../Tests/NanoVideo.Desktop.Ui.Tests/NativeVariantProbe.cs)打开 1600 × 1020 的工作台。将检查器宽度设为 264 逻辑像素，依次选择样式文件、图形片段和文字片段，检查文件名只显示一次、渲染顺序默认折叠、展开后可见参数、关联样式的下拉框保留所选项。组件面板宽 320 逻辑像素。第 0 帧的实时输出与「当前帧调试」同时显示 24，单位为 px，另核对 PID 和可用的 `Project.pdb` 路径。
+[原生窗口探针](../../tests/NanoVideo.Desktop.Ui.Tests/NativeVariantProbe.cs)打开 1600 × 1020 的工作台。将检查器宽度设为 264 逻辑像素，依次选择样式文件、图形片段和文字片段，检查文件名只显示一次、渲染顺序默认折叠、展开后可见参数、关联样式的下拉框保留所选项。组件面板宽 320 逻辑像素。第 0 帧的实时输出与「当前帧调试」同时显示 24，单位为 px，另核对 PID 和可用的 `Project.pdb` 路径。
 
 ```sh
-ui=Tests/NanoVideo.Desktop.Ui.Tests
+ui=tests/NanoVideo.Desktop.Ui.Tests
 dotnet build "$ui" -c Release --no-restore -m:1 -p:NanoVideoVariantProbe=true
 images=$(mktemp -d)
 dotnet "$ui/bin/VariantProbe/Release/net10.0/NanoVideo.Desktop.Ui.Tests.dll" "$images" --inspectors
 printf '%s\n' "$images"
 ```
 
-[文件切换和贴图测试](../../Tests/NanoVideo.Desktop.Ui.Tests/InspectorFileTests.cs)在 264 和 380 两种逻辑宽度轮换图片、视频、静音音频、无音符 MIDI、字体、样式、材质、时间线、图、C#、HLSL、包含文件、目录、未知类型和缺失文件，再检验混选与片段选择。每步核对标题，媒体预览核对对象 ID。整个切换过程保留未授权状态。原生截图按每逻辑像素 1 个输出像素保存。
+[文件切换和贴图测试](../../tests/NanoVideo.Desktop.Ui.Tests/InspectorFileTests.cs)在 264 和 380 两种逻辑宽度轮换图片、视频、静音音频、无音符 MIDI、字体、样式、材质、时间线、图、C#、HLSL、包含文件、目录、未知类型和缺失文件，再检验混选与片段选择。每步核对标题，媒体预览核对对象 ID。整个切换过程保留未授权状态。原生截图按每逻辑像素 1 个输出像素保存。
 
 在这两个宽度下，用 Avalonia 事件分别向特效实例的 `Textures.pattern` 投递音频与图片。橙色提示要求图片或视频，绿色提示允许引用。离开和拒绝都保留原工程。放下 `Card.png` 后断言实例覆盖生效、共享材质未被改写。固定检查器，再切换主面板到音频，固定窗仍显示该图片。可在 `inspector-drop.json` 核对实例、字段、来源、覆盖状态与资产 ID。
 
 ## Release 工作台对照
 
-[工作台探针](../../Tests/NanoVideo.Desktop.Ui.Tests/NativeWorkbenchProbe.cs)对原生窗口与无头环境执行同一组操作。每次使用独立的工程、偏好设置和输出目录。
+[工作台探针](../../tests/NanoVideo.Desktop.Ui.Tests/NativeWorkbenchProbe.cs)对原生窗口与无头环境执行同一组操作。每次使用独立的工程、偏好设置和输出目录。
 
 | 场景 | 每种环境的截图数 | 核对项 |
 | --- | ---: | --- |
@@ -70,7 +70,7 @@ printf '%s\n' "$images"
 | `source` | 12 | 素材与成片播放头独立、选段、失联项与浮窗 |
 
 ```sh
-ui=Tests/NanoVideo.Desktop.Ui.Tests
+ui=tests/NanoVideo.Desktop.Ui.Tests
 dotnet build "$ui" -c Release --no-restore -m:1 -p:NanoVideoNativeCheck=true
 probe="$ui/bin/NativeCheck/Release/net10.0/NanoVideo.Desktop.Ui.Tests.dll"
 images=$(mktemp -d)

@@ -27,7 +27,7 @@ The full-length comparison additionally set `NANOVIDEO_SPECTRUM_AUDIO` and `NANO
 | Components, tools and IDE | Checks covered preview fallback to the previous version on error, safe mode, script diagnostics and line/column navigation. A separate VS Code instance reported matching cursor positions at line 22, column 13 of `Pulse.cs` and line 6, column 8 of `星光.hlsl`. Batch generation of 12 chapter titles covered cancellation, confirmation, undo and redo. |
 | Composition and export | Checks covered instance isolation, three-way variant merges, cancelling review, nested dependencies, missing unretained media, and changes to sources and destinations after queuing. Dependencies were checked per output work, allowing unrelated works to export. |
 
-Native checks used separate windows. The [UI test project](../../Tests/NanoVideo.Desktop.Ui.Tests/NanoVideo.Desktop.Ui.Tests.csproj) built with `-p:NanoVideoNativeCheck=true` ran [NativeWorkbenchProbe](../../Tests/NanoVideo.Desktop.Ui.Tests/NativeWorkbenchProbe.cs) with `--native-example`, `--native-project`, `--native-components`, `--native-source`, `--native-inspector` and the default scenario. [NativeVariantProbe](../../Tests/NanoVideo.Desktop.Ui.Tests/NativeVariantProbe.cs) built and ran with `-p:NanoVideoVariantProbe=true`. Each run's first argument was its screenshot output directory. Two rounds produced 154 screenshots each. The 12 crops of character formatting and nine-point anchors in three languages matched byte for byte. Checks covered Chinese, English and Japanese, context menus, docked and floating windows, pinned inspectors and variant comparisons. Source preview also tested mute and editing controls at a width of 240 logical pixels.
+Native checks used separate windows. The [UI test project](../../tests/NanoVideo.Desktop.Ui.tests/NanoVideo.Desktop.Ui.Tests.csproj) built with `-p:NanoVideoNativeCheck=true` ran [NativeWorkbenchProbe](../../tests/NanoVideo.Desktop.Ui.Tests/NativeWorkbenchProbe.cs) with `--native-example`, `--native-project`, `--native-components`, `--native-source`, `--native-inspector` and the default scenario. [NativeVariantProbe](../../tests/NanoVideo.Desktop.Ui.Tests/NativeVariantProbe.cs) built and ran with `-p:NanoVideoVariantProbe=true`. Each run's first argument was its screenshot output directory. Two rounds produced 154 screenshots each. The 12 crops of character formatting and nine-point anchors in three languages matched byte for byte. Checks covered Chinese, English and Japanese, context menus, docked and floating windows, pinned inspectors and variant comparisons. Source preview also tested mute and editing controls at a width of 240 logical pixels.
 
 ### File copying
 
@@ -42,7 +42,7 @@ A separate temporary project duplicated a drawing script that depended on a shar
 ## Playback and scrubbing in a native window
 
 ```sh
-ui=Tests/NanoVideo.Desktop.Ui.Tests
+ui=tests/NanoVideo.Desktop.Ui.Tests
 dotnet build "$ui" -c Release --no-restore -p:NanoVideoPlaybackProbe=true
 probe="$ui/bin/PlaybackProbe/Release/net10.0/NanoVideo.Desktop.Ui.Tests.dll"
 dotnet "$probe" --quality-check
@@ -50,7 +50,7 @@ dotnet "$probe" --export
 dotnet "$probe" --export
 ```
 
-The [probe](../../Tests/NanoVideo.Desktop.Ui.Tests/PlaybackProbe.cs) created a 32-second, 1920 × 1080, 60 fps project. A C# component rotated the foreground, single-pass HLSL drew the background and CoreAudio played zero-valued PCM. The window measured 1512 × 920 logical pixels at 2× scale using Metal and GPU shaders. Sampling covered 30 seconds starting at second 1. Cold and warm refer to the first open and a reopen in the same process, with 37 scrubs each time. Automatic quality remained full throughout. Generated layers requested no video proxies.
+The [probe](../../tests/NanoVideo.Desktop.Ui.Tests/PlaybackProbe.cs) created a 32-second, 1920 × 1080, 60 fps project. A C# component rotated the foreground, single-pass HLSL drew the background and CoreAudio played zero-valued PCM. The window measured 1512 × 920 logical pixels at 2× scale using Metal and GPU shaders. Sampling covered 30 seconds starting at second 1. Cold and warm refer to the first open and a reopen in the same process, with 37 scrubs each time. Automatic quality remained full throughout. Generated layers requested no video proxies.
 
 Each distinct target frame counted once after Skia drawing and GPU synchronization. It counted as on time only when the audio clock fell within that frame's interval at completion. The measurement includes workbench drawing and excludes physical scanout and speaker latency. Scrub time starts at release and ends when the full-size target frame finishes. The performance retest used `0aed4e7`. Later changes protected output paths, clip references and project dependencies.
 
@@ -78,6 +78,6 @@ Separate tests imported personal templates and node groups with textures, styles
 
 The packaged application exported the standard Night Voyage and Before the Rain Stops, selected the retained portrait version through `--version` and explicitly passed `--trust-code` for the programmable version. All four outputs ran 24 seconds at 30 fps, each containing 720 H.264 frames and 1,125 frames of 48 kHz AAC. Landscape measured 1920 × 1080 and portrait 1080 × 1920. `ffprobe` verified the names and start and end times of all 12 chapters. SHA-256 hashes of decoded audio and video matched corresponding development-build exports.
 
-In a temporary directory, `pwsh -NoProfile -File ./Tests/Build/Build.Tests.ps1` verified platform, SDK, versions, dependency merging, digest validation and compilation of a test NSIS installer.
+In a temporary directory, `pwsh -NoProfile -File ./tests/Build/Build.Tests.ps1` verified platform, SDK, versions, dependency merging, digest validation and compilation of a test NSIS installer.
 
 Windows x64 filesystem behavior, installer, WASAPI, graphics hardware and export still needed physical-machine checks. External IDE line and column navigation was not tested in a real Rider window. The macOS development package used local ad hoc signing without Developer ID signing or Apple notarization.

@@ -83,7 +83,7 @@ For `Assets/Theme.mid`, use `db.AssetPathToGUID(path)` for the source ID. Expand
 | Find the selected main object | `db.GetMainAssetAtPath(path)` returns the output marked `IsMainOutput`, otherwise the source. Typed lookups by path prefer a compatible main output. |
 | Bind one of several outputs of the same type | Find the child by `ParentAssetId` and `LocalKey`, then store `db.GetReference<T>(child.Id)`. `db.GUIDToAssetPath(child.Id)` returns the parent path, so a path alone cannot identify that child. |
 
-After reimport, look up the stored ID again. A display-name change keeps it. A changed output key creates a new ID. See the [import lifecycle](development.md#asset-import-and-script-builds) and [round-trip tests](../Tests/NanoVideo.Export.Tests/ProjectImportTests.cs).
+After reimport, look up the stored ID again. A display-name change keeps it. A changed output key creates a new ID. See the [import lifecycle](development.md#asset-import-and-script-builds) and [round-trip tests](../tests/NanoVideo.Export.Tests/ProjectImportTests.cs).
 
 ## Read content
 

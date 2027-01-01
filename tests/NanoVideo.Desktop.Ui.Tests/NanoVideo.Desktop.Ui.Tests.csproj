@@ -21,7 +21,7 @@
     <Compile Include="VariantReviewProject.cs" />
   </ItemGroup>
   <ItemGroup Condition="'$(NanoVideoVariantProbe)' != 'true'">
-    <EmbeddedResource Include="../../Examples/EditorWindows/Project/Assets/Editor/*" LogicalName="EditorSample.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../../examples/EditorWindows/Project/Assets/Editor/*" LogicalName="EditorSample.%(Filename)%(Extension)" />
     <Compile Remove="NativeVariantProbe.cs" />
     <Compile Remove="NativeEditorWindowProbe.cs" />
     <Compile Remove="NativeInspectorExample.cs" />

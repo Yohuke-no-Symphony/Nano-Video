@@ -19,9 +19,9 @@
 
 在画布上编辑文字、图片和路径，在时间线上编排动画。每条通用轨道都能放入文字、形状、图片、视频、音频、MIDI、特效和预合成。做片头和节目过场可以从空白工程开始，也可以直接替换[内置模板](#工程模板)里的镜头。需要自定义效果或让音频驱动画面时，再打开节点图。
 
-**试做一个片头**　在新建工程窗口选择[《夜航》](Templates/NightVoyage/README.zh-CN.md)。改一次标题，比较横屏、竖屏和另一部作品，再打开[创作指南](docs/creator-workflow.zh-CN.md)尝试素材选段、音乐驱动和可复用的效果。
+**试做一个片头**　在新建工程窗口选择[《夜航》](templates/NightVoyage/README.zh-CN.md)。改一次标题，比较横屏、竖屏和另一部作品，再打开[创作指南](docs/creator-workflow.zh-CN.md)尝试素材选段、音乐驱动和可复用的效果。
 
-[![《夜航》首帧，灯塔前的帆船掠过月光](Templates/NightVoyage/Assets/封面.png)](Templates/NightVoyage/README.zh-CN.md)
+[![《夜航》首帧，灯塔前的帆船掠过月光](templates/NightVoyage/Assets/封面.png)](templates/NightVoyage/README.zh-CN.md)
 
 ## 功能
 
@@ -64,7 +64,7 @@
 
 ## 工程模板
 
-在 **新建工程** 中展开 **视频特效**，选择[电影遮幅片头、飘雪片头、彩带推幕过场或竖屏快切过场](Templates/README.zh-CN.md)。导入视频，选中「镜头 A」等示例片段，在「主内容 → 来源」中替换画面。动画曲线和转场会保留。
+在 **新建工程** 中展开 **视频特效**，选择[电影遮幅片头、飘雪片头、彩带推幕过场或竖屏快切过场](templates/README.zh-CN.md)。导入视频，选中「镜头 A」等示例片段，在「主内容 → 来源」中替换画面。动画曲线和转场会保留。
 
 | 电影遮幅片头 | 飘雪片头 | 彩带推幕过场 | 竖屏快切过场 |
 | :---: | :---: | :---: | :---: |
@@ -81,7 +81,7 @@
 
 </details>
 
-效果组合可参考[轨道分组](docs/note-groups.zh-CN.md)和[音符与频谱效果](docs/music-effects.zh-CN.md)。在可编辑图中拖入[节点组](NodeGroups/README.zh-CN.md)，把图层接到图输出或先合成多层。常用编排可[保存为个人模板或安装到自定义分类](docs/library.zh-CN.md)。在已打开的工程中套用模板会独立复制模板保存时选中的时间线，保留模板自身的片段、标记、选段和采样绑定。
+效果组合可参考[轨道分组](docs/note-groups.zh-CN.md)和[音符与频谱效果](docs/music-effects.zh-CN.md)。在可编辑图中拖入[节点组](node-groups/README.zh-CN.md)，把图层接到图输出或先合成多层。常用编排可[保存为个人模板或安装到自定义分类](docs/library.zh-CN.md)。在已打开的工程中套用模板会独立复制模板保存时选中的时间线，保留模板自身的片段、标记、选段和采样绑定。
 
 ## 从横屏完整版制作竖屏短版
 

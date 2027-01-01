@@ -95,14 +95,14 @@ nano-video --export "夜航/Assets/潮汐来信/夜航 · 竖屏.nvtimeline" "�
 在仓库根目录按[构建说明](../README.zh-CN.md)准备原生库，再运行导出回归测试。
 
 ```sh
-dotnet test Tests/NanoVideo.Export.Tests -c Release
+dotnet test tests/NanoVideo.Export.Tests -c Release
 ```
 
 在具备 VideoToolbox 的 Mac 上，可强制断言两种硬件编码器都实际启用，并以 1080p60 验证 600 帧写入及音频工程导出。
 
 ```sh
 NANOVIDEO_TEST_VIDEOTOOLBOX=1 NANOVIDEO_TEST_1080P=1 \
-dotnet test Tests/NanoVideo.Export.Tests -c Release --logger 'console;verbosity=detailed'
+dotnet test tests/NanoVideo.Export.Tests -c Release --logger 'console;verbosity=detailed'
 ```
 
 测试覆盖 44.1 和 48 kHz 立体声、分数帧率、AAC 包及时间戳、章节标题、解码、进度、取消、渲染失败和覆盖保护。简易图形的写帧用时不代表实际工程中节点求值和光效绘制的成本。

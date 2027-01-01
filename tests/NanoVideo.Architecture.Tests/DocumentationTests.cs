@@ -9,7 +9,7 @@ public sealed class DocumentationTests
     private static readonly string root = FindRoot();
     private static readonly Regex fences = new(@"(?ms)^```[^\n]*\n.*?^```[ \t]*$");
     private static readonly Regex links = new(@"\]\((?<target>[^)\n]+)\)|(?:href|src)=""(?<target>[^""]+)""");
-    private static readonly Regex sourcePaths = new(@"`((?:src|Tests|native|scripts|docs|Templates|NodeGroups|Presets)/[^`\s]+)`");
+    private static readonly Regex sourcePaths = new(@"`((?:src|tests|native|scripts|docs|templates|node-groups|presets)/[^`\s]+)`");
 
     [Fact]
     public void DocumentsHaveReciprocalLanguageLinksAndTheSameExamples()
@@ -151,7 +151,7 @@ public sealed class DocumentationTests
     private static IEnumerable<string> Documents()
     {
         // Scan source directories only. Local projects, SDKs and published bundles can contain unrelated Markdown.
-        string[] trees = ["docs", "Templates", "NodeGroups", "Presets", "src", "Tests", "native", "scripts"];
+        string[] trees = ["docs", "templates", "node-groups", "presets", "src", "tests", "native", "scripts"];
         return Directory.EnumerateFiles(root, "*.md").Concat(trees.SelectMany(name => SourceFiles(Path.Combine(root, name))));
     }
 

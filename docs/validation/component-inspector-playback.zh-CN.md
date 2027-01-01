@@ -155,19 +155,19 @@ Release 构建 0 警告、0 错误。macOS arm64 原生 CTest 通过 5 项。开
 ```sh
 dotnet build NanoVideo.sln -c Release --no-restore
 NANOVIDEO_TEST_METAL=1 NANOVIDEO_TEST_AUDIO_DEVICE=1 NANOVIDEO_TEST_VIDEOTOOLBOX=1 NANOVIDEO_TEST_1080P=1 dotnet test NanoVideo.sln -c Release --no-build
-dotnet build Tests/NanoVideo.Desktop.Ui.Tests -c Release --no-restore -p:NanoVideoPlaybackProbe=true
-probe=Tests/NanoVideo.Desktop.Ui.Tests/bin/PlaybackProbe/Release/net10.0/NanoVideo.Desktop.Ui.Tests
+dotnet build tests/NanoVideo.Desktop.Ui.Tests -c Release --no-restore -p:NanoVideoPlaybackProbe=true
+probe=tests/NanoVideo.Desktop.Ui.Tests/bin/PlaybackProbe/Release/net10.0/NanoVideo.Desktop.Ui.Tests
 "$probe" --quality-check
 NANOVIDEO_PLAYBACK_EVIDENCE="$TMPDIR/half" "$probe" --half
 NANOVIDEO_PLAYBACK_EVIDENCE="$TMPDIR/full" "$probe" --full
 NANOVIDEO_PLAYBACK_EVIDENCE="$TMPDIR/fps-30" "$probe" --full --fps=30 --sequential
 NANOVIDEO_PLAYBACK_EVIDENCE="$TMPDIR/fps-24" "$probe" --half --fps=24 --sequential
 NANOVIDEO_PLAYBACK_EVIDENCE="$TMPDIR/uhd" "$probe" --uhd --long --sequential
-dotnet build Tests/NanoVideo.Desktop.Ui.Tests -c Release --no-restore -p:NanoVideoNativeCheck=true
-Tests/NanoVideo.Desktop.Ui.Tests/bin/NativeCheck/Release/net10.0/NanoVideo.Desktop.Ui.Tests "$TMPDIR/workbench"
-Tests/NanoVideo.Desktop.Ui.Tests/bin/NativeCheck/Release/net10.0/NanoVideo.Desktop.Ui.Tests "$TMPDIR/graph-inspectors" --native-stack
-dotnet build Tests/NanoVideo.Desktop.Ui.Tests -c Release --no-restore -p:NanoVideoInspectorProbe=true
-Tests/NanoVideo.Desktop.Ui.Tests/bin/InspectorProbe/Release/net10.0/NanoVideo.Desktop.Ui.Tests "$TMPDIR/inspector"
+dotnet build tests/NanoVideo.Desktop.Ui.Tests -c Release --no-restore -p:NanoVideoNativeCheck=true
+tests/NanoVideo.Desktop.Ui.Tests/bin/NativeCheck/Release/net10.0/NanoVideo.Desktop.Ui.Tests "$TMPDIR/workbench"
+tests/NanoVideo.Desktop.Ui.Tests/bin/NativeCheck/Release/net10.0/NanoVideo.Desktop.Ui.Tests "$TMPDIR/graph-inspectors" --native-stack
+dotnet build tests/NanoVideo.Desktop.Ui.Tests -c Release --no-restore -p:NanoVideoInspectorProbe=true
+tests/NanoVideo.Desktop.Ui.Tests/bin/InspectorProbe/Release/net10.0/NanoVideo.Desktop.Ui.Tests "$TMPDIR/inspector"
 ```
 
 真实工程仅在已审核脚本的环境中启用。用 `NANOVIDEO_TRUSTED_CASE_BASELINE` 和 `NANOVIDEO_TRUSTED_CASE` 分别指定原版与组件版的工程文件，设置 `NANOVIDEO_CASE_EVIDENCE` 后可保存对照 PNG。运行压力副本时单独将 `NANOVIDEO_TRUSTED_CASE` 指向该副本。`--trusted-case --profile` 做离屏录制和回拖对照，`--trusted-case --sequential --long` 连续播放。每次为 `NANOVIDEO_PLAYBACK_EVIDENCE` 选择独立目录。逐帧 CSV 在停止计时后写入，记录未请求、未画、早到、迟到和按时五种状态。`--no-wait` 仅用于定位同步等待开销。

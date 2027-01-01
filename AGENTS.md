@@ -11,7 +11,7 @@ Communicate with the user in Chinese. Keep API names, commands and error message
 
 ## Verification
 
-Keep tests in `Tests/`. Run affected tests first, then follow the [README](README.md) build and test steps appropriate to the scope of the change. Verify UI changes in both headless tests and native windows. Report the test environment and any unverified platforms. Close applications started during verification and remove temporary files.
+Keep tests in `tests/`. Run affected tests first, then follow the [README](README.md) build and test steps appropriate to the scope of the change. Verify UI changes in both headless tests and native windows. Report the test environment and any unverified platforms. Close applications started during verification and remove temporary files.
 
 ## Engine and project conventions
 
