@@ -59,6 +59,29 @@ internal sealed class PlaybackFrames
         }
     }
 
+    // A mirror can be one redraw behind the main window. Each visual tracks its own last slot.
+    internal long? PlaybackSlot(long current, double position)
+    {
+        lock (gate)
+        {
+            if (generation != current)
+            {
+                return null;
+            }
+            var slot = active?.Request.Slot.Index ?? -1;
+            var deadline = position + DrawLead;
+            foreach (var entry in pending)
+            {
+                if (entry.Request.Slot.Seconds > deadline)
+                {
+                    break;
+                }
+                slot = entry.Request.Slot.Index;
+            }
+            return slot;
+        }
+    }
+
     internal bool NeedsRefresh(double position, bool limited)
     {
         lock (gate)

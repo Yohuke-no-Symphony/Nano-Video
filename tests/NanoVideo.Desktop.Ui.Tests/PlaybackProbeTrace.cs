@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
+using Avalonia.Threading;
 using NanoVideo.Desktop.Rendering;
 using NanoVideo.Desktop.Studio;
 
@@ -12,13 +13,36 @@ internal sealed class PlaybackProbeTrace : IDisposable
 {
     private readonly StudioController studio;
     private readonly List<PlaybackPulse> pulses;
-    private bool closed;
+    private readonly List<(long Posted, long Received)> dispatches;
+    private readonly Timer heartbeat;
+    private int pending;
+    private volatile bool closed;
 
     internal PlaybackProbeTrace(StudioController studio, int seconds)
     {
         this.studio = studio;
         pulses = new((seconds + 2) * 180);
+        dispatches = new((seconds + 2) * 20);
         studio.PlaybackObserved += pulses.Add;
+        heartbeat = new(ObserveDispatcher, null, 50, 50);
+    }
+
+    private void ObserveDispatcher(object? state)
+    {
+        // Distinguish a missing animation callback from a stalled UI dispatcher. Never queue a burst of probes.
+        if (closed || Interlocked.Exchange(ref pending, 1) != 0)
+        {
+            return;
+        }
+        var posted = Stopwatch.GetTimestamp();
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!closed)
+            {
+                dispatches.Add((posted, Stopwatch.GetTimestamp()));
+            }
+            Volatile.Write(ref pending, 0);
+        });
     }
 
     internal static long? WorkerMemory(int pid)
@@ -41,6 +65,13 @@ internal sealed class PlaybackProbeTrace : IDisposable
         var prefix = cadence == 60 ? $"{quality}" : $"{quality}-{cadence}fps";
         var path = Path.Combine(directory, $"{prefix}-{phase}");
         double? At(long ticks) => ticks == 0 ? null : Math.Round(Stopwatch.GetElapsedTime(start, ticks).TotalMilliseconds, 3);
+        using var dispatch = new StreamWriter(path + ".dispatch.csv");
+        dispatch.WriteLine("postedMs,receivedMs,latencyMs");
+        foreach (var (posted, received) in dispatches)
+        {
+            var latency = Stopwatch.GetElapsedTime(posted, received).TotalMilliseconds;
+            dispatch.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{At(posted)},{At(received)},{latency:F3}"));
+        }
         using var attempts = new StreamWriter(path + ".attempts.csv");
         attempts.WriteLine("session,generation,slot,attempt,index,status,discardedMs,requestedMs,startedMs,workerMs," +
             "preparedMs,dispatchedMs,gpuReadyMs,submittedMs,firstDrawMs,completedMs,lastDrawMs,draws,leadSlots," +
@@ -77,8 +108,9 @@ internal sealed class PlaybackProbeTrace : IDisposable
     {
         if (!closed)
         {
-            studio.PlaybackObserved -= pulses.Add;
             closed = true;
+            heartbeat.Dispose();
+            studio.PlaybackObserved -= pulses.Add;
         }
     }
 }

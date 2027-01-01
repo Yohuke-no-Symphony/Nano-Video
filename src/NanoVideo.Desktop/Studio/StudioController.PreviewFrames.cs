@@ -82,9 +82,9 @@ internal sealed partial class StudioController
                 cadence.SlotAt(selectionTime), next?.Slot.Index, scheduler.Pending?.Slot.Index, submissions.InFlight,
                 buffer.Active, buffer.Queued, player.QueueSample, GC.GetTotalPauseDuration()));
         }
-        if (!refill && predict && playbackFrames.NeedsRefresh(position, scheduler.Limited))
+        if (!refill && predict && !preview.HasPlaybackVisual && playbackFrames.NeedsRefresh(position, scheduler.Limited))
         {
-            preview.RefreshFrame();
+            preview.RefreshView();
         }
         if (dueChanged)
         {
@@ -357,21 +357,24 @@ internal sealed partial class StudioController
         {
             scheduler.Observe(request, divisor, Stopwatch.GetElapsedTime(request.Requested).TotalSeconds);
         }
-        // The render callback picks a frame by audio time. Reuse it across a generation and let
-        // the display ticker invalidate prefetched frames instead of repainting the current one.
+        // The compositor checks the queue without waiting for a UI tick. Retain UI invalidation
+        // for views without a composition visual and for unbuffered positions.
         if (request.Requested != 0 && request.Generation == presentedGeneration)
         {
-            if (due || request.Slot.Index <= scheduler.Due ||
-                !scheduler.Limited && request.Slot.Seconds <= now + request.Slot.Interval)
+            if (!preview.HasPlaybackVisual && (due || request.Slot.Index <= scheduler.Due ||
+                !scheduler.Limited && request.Slot.Seconds <= now + request.Slot.Interval))
             {
-                preview.RefreshFrame();
+                preview.RefreshView();
             }
             return;
         }
         presentedGeneration = request.Generation;
+        bool IsCurrent() => !request.Token.IsCancellationRequested &&
+            request.Generation == Volatile.Read(ref previewGeneration);
+        long? Slot() => IsCurrent() ? playbackFrames.PlaybackSlot(request.Generation, Time()) : null;
         preview.Present(request.Pipeline.Size, (canvas, context) =>
         {
-            if (request.Token.IsCancellationRequested || request.Generation != Volatile.Read(ref previewGeneration))
+            if (!IsCurrent())
             {
                 return;
             }
@@ -383,7 +386,7 @@ internal sealed partial class StudioController
             {
                 Dispatcher.UIThread.Post(() => ShowFrameError(request, error));
             }
-        }, request.Requested == 0 ? request.Sample : null);
+        }, request.Requested == 0 ? request.Sample : null, request.Requested == 0 ? null : Slot);
     }
 
     private void ReportDisplayedQuality(PreviewRequest displayed)

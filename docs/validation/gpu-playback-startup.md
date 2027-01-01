@@ -26,7 +26,7 @@ NANOVIDEO_TEST_UHD_SCRUB=1 dotnet test tests/NanoVideo.Export.Tests -c Release -
 
 Use a 60 fps project and a 3840 × 2160, 60 fps video of at least 602 seconds. The generator adds video, a component and a nested caption, then saves a second variant with a feedback material. Generate once so both builds reuse the same IDs. The scrub endpoint is in source seconds. For a project starting at 231 s, use 233 to cover the next two seconds.
 
-Use a new evidence directory per run. `--warm-only` first plays 30 seconds in the same window, then reopens the project. The probe records first draw and stable readiness separately, waits for initial import and compilation to settle, and fails on playback interruption. The main CSV covers measured slots. The attempts and ticks CSVs retain superseded work, wakeups, queue depth, audio and GC history. They are written after playback. Unset `NANOVIDEO_PLAYBACK_EVIDENCE` for a control without the detailed trace. Process working sets, window Skia cache usage and feedback checkpoint bytes describe different allocations.
+Use a new evidence directory per run. `--warm-only` first plays 30 seconds in the same window, then reopens the project. The probe records first draw and stable readiness separately, waits for initial import and compilation to settle, and fails on playback interruption. The main CSV covers measured slots. The attempts and ticks CSVs retain superseded work, wakeups, queue depth, audio and GC history. The dispatch CSV records when a background timer posts a UI callback and when the UI processes it. The timer runs every 50 ms with at most one callback outstanding. Files are written after playback. Unset `NANOVIDEO_PLAYBACK_EVIDENCE` for a control without the detailed trace. Process working sets, window Skia cache usage and feedback checkpoint bytes describe different allocations.
 
 ## Windows Intel results
 
@@ -111,3 +111,27 @@ The concurrent baseline included compilation activity. Its longest gap included 
 A separate 1920 × 1080, 60 fps project used the 03:51–04:21 range. Two pairs reversed the build order. First open / reopen on-time counts out of 1,800 were 1,736 / 1,800 → 1,395 / 1,510 in the first pair and 1,799 / 1,797 → 1,799 / 1,800 in the second. The poorest candidate first-open sample had a 232.5 ms gap and 225 ms of frame preparation. This scene did not consistently sustain 60 fps. Median / P95 release for 30 rounds was 21.1 / 36.9 → 29.3 / 37.3 ms. One paired 30-second H.264 export measured 5.00 → 3.19 s for freeze, 14.96 → 9.37 s to first packet and 33.32 → 27.54 s total.
 
 The Windows comparisons preceded the last export-only image loading change. The Windows video and text fixture has no still image load. Concurrent image loading was tested on macOS only.
+
+## Follow-up on window drawing during UI stalls
+
+This comparison uses `7bcef1d` as the baseline and the same probe for both builds. During playback the Avalonia compositor checks the queue against the audio clock. The main preview and mirror track their last slot independently and replay the same Skia draw commands. Pausing and scrubbing still trigger drawing when the exact frame is ready. Prefetch depth is unchanged.
+
+Run this on a copy of the 15-track Mac project above. Change 100 to 1000 to observe queue exhaustion. This test deliberately blocks the test window's UI thread.
+
+```sh
+NANOVIDEO_TRUSTED_CASE="$feedbackProject" NANOVIDEO_PLAYBACK_EVIDENCE="$stall" \
+  "$probe" --trusted-case --sequential --full --fps=0 --cold-only --quick --no-wait --ui-stall-ms=100
+```
+
+The stall starts after 1.5 seconds when at least five submitted frames await drawing. Count distinct frames submitted before the stall whose first draw began after one refresh interval and completed before UI recovery. The probe fails on insufficient lead or fewer than two such draws. On-time counts cover three seconds after the startup second.
+
+| Injected stall | Independent draws, baseline → candidate | On time / 180 | Longest draw gap (ms) |
+| --- | ---: | ---: | ---: |
+| 100 ms | 0 → 4 | 174 → 179 | 110.8 → 29.9 |
+| 1,000 ms | 0 → 4 | 93 → 96 | 1,006.4 → 929.3 |
+
+Two additional 100 ms candidate tests each drew four frames independently, with maximum gaps of 41.6 and 40.5 ms. During the one-second stall the last independent draw completed 82.2 ms into the stall. Publication after frame preparation and subsequent refills still depend on the UI. New frames stop arriving once the queue drains. The original one-second stall's trigger remains unknown. In normal 30-second playback, both baseline and candidate first opens had 1,800 on-time frames and the candidate reopen had 1,799. The six ten-minute runs above predate this change.
+
+The 72-track project started at 230 seconds for the 03:51–04:21 measurement. One first-open comparison yielded 1,789 → 1,794 on-time frames and an 85.9 → 27.2 ms maximum draw gap. Maximum frame preparation also varied from 154.3 ms to 69.0 ms, so this pair does not isolate the effect of window drawing.
+
+A separate integrated build included concurrent workspace changes. In one 15-track 4K60 first-open run without injected stalls, 60/60 frames were on time during startup and 35,993/36,000 during the next ten minutes. The worst minute had 3,599/3,600 on time. The longest draw gap was 39.46 ms with at most one consecutive miss. All seven missed frames expired after submission 81–89 ms ahead of time. The longest sampled UI dispatch wait was 0.214 ms. No audio queue exhaustion or simplified frames were observed. The desktop working set grew from 1,010 to 1,145 MiB including diagnostics.

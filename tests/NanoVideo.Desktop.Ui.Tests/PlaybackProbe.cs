@@ -34,6 +34,8 @@ internal static partial class PlaybackProbe
         var silentClock = args.Contains("--silent-clock");
         var coldOnly = args.Contains("--cold-only");
         var warmOnly = args.Contains("--warm-only");
+        var stallOptions = args.Where(arg => arg.StartsWith("--ui-stall-ms=", StringComparison.Ordinal)).ToArray();
+        var uiStallMs = 0;
         var rounds = args.Contains("--full") ? 30 : SCRUB_ROUNDS;
         var scrub = args is ["--trusted-case", "--scrub", ..] &&
             args.Skip(2).All(option => option is "--no-wait" or "--resume");
@@ -43,13 +45,20 @@ internal static partial class PlaybackProbe
                 arg.StartsWith("--rounds=", StringComparison.Ordinal) && int.TryParse(arg.AsSpan(9), out rounds) && rounds > 0);
         if (!gpuVideo && !rangeProbe && !scrub && args is not (["--quality-check"] or ["--quality-menu", _] or ["--trusted-case", "--profile" or "--compare-cache"]) &&
             (coldOnly && warmOnly || !TryReadFrameRate(args, out previewFps) ||
+                stallOptions.Length != 0 && (stallOptions.Length != 1 ||
+                    !int.TryParse(stallOptions[0].AsSpan("--ui-stall-ms=".Length), NumberStyles.None,
+                        CultureInfo.InvariantCulture, out uiStallMs) || uiStallMs <= 0 ||
+                    !args.Contains("--sequential") || !args.Contains("--full") || previewFps != 0 ||
+                    args.Any(arg => arg is "--quarter" or "--half" or "--auto")) ||
                 silentClock && (!args.Contains("--uhd") || !args.Contains("--sequential") || args.Contains("--trusted-case")) ||
-                args.Any(arg => !arg.StartsWith("--fps=", StringComparison.Ordinal) && arg is not ("--quick" or
+                args.Any(arg => !arg.StartsWith("--fps=", StringComparison.Ordinal) &&
+                    !arg.StartsWith("--ui-stall-ms=", StringComparison.Ordinal) && arg is not ("--quick" or
                     "--export" or "--half" or "--quarter" or "--full" or "--auto" or "--uhd" or "--long" or
                     "--cold-only" or "--warm-only" or "--no-wait" or "--trusted-case" or "--sequential" or "--silent-clock"))))
         {
             Console.Error.WriteLine("PlaybackProbe [--quick|--long] [--cold-only|--warm-only] [--export] [--uhd|--trusted-case] [--sequential] [--silent-clock (generated UHD sequential only)] [--no-wait] [--full|--half|--quarter|--auto] [--fps=0|15|24|25|30|50|60] | --trusted-case [--profile|--compare-cache|--scrub [--no-wait] [--resume]] | (--trusted-case|--uhd) --scrub-range <sourceSeconds> [--full] [--rounds=N] [--particles] [--feedback] [--no-wait] | --quality-check | --quality-menu <directory>");
             Console.Error.WriteLine("PlaybackProbe --prepare-mixed <4K60 video> <new directory> (requires NANOVIDEO_TRUSTED_CASE)");
+            Console.Error.WriteLine("Use --ui-stall-ms=100 with --sequential --full --fps=0 to test independent presentation.");
             return 2;
         }
         var root = Directory.CreateTempSubdirectory("nv-playback-");
@@ -154,7 +163,7 @@ internal static partial class PlaybackProbe
                             args.Contains("--full") ? PreviewQuality.Full : null;
                         await MeasureAsync(window, studio, project.Path, args.Contains("--quick"), args.Contains("--export"),
                             quality, seconds, !args.Contains("--no-wait"), args.Contains("--sequential"), external, previewFps,
-                            coldOnly, warmOnly, timeout.Token);
+                            coldOnly, warmOnly, uiStallMs, timeout.Token);
                     }
                     result = 0;
                 }
@@ -184,7 +193,7 @@ internal static partial class PlaybackProbe
 
     private static async Task MeasureAsync(MainWindow window, StudioController studio, string path, bool quick,
         bool export, PreviewQuality? selected, int playSeconds, bool waitForGpu, bool sequential, bool external,
-        int previewFps, bool coldOnly, bool warmOnly, CancellationToken token)
+        int previewFps, bool coldOnly, bool warmOnly, int uiStallMs, CancellationToken token)
     {
         var panel = (PreviewPanel)window.Workbench.Tools.Single(tool => tool.Panel == WorkbenchPanel.Preview).Body.Content!;
         var transport = (PlaybackViewModel)panel.DataContext!;
@@ -351,9 +360,22 @@ internal static partial class PlaybackProbe
             var fullCollections = GC.CollectionCount(GC.MaxGeneration);
             var initialRequests = transport.Editor.Pipeline?.ComponentRequestCount ?? 0;
             var playing = Stopwatch.GetTimestamp();
+            long blocked = 0;
+            long resumed = 0;
             transport.Toggle();
             while (transport.Position < 1 + duration + .15)
             {
+                if (uiStallMs > 0 && reportPhase && blocked == 0 && transport.Position >= 1.5 &&
+                    frames.Count(frame => frame.Submitted != 0 && frame.Completed == 0 && frame.Discarded == 0) >= 5)
+                {
+                    // Withhold UI callbacks while the render thread and audio clock stay live.
+                    blocked = Stopwatch.GetTimestamp();
+                    if (token.WaitHandle.WaitOne(uiStallMs))
+                    {
+                        token.ThrowIfCancellationRequested();
+                    }
+                    resumed = Stopwatch.GetTimestamp();
+                }
                 if (transport.Position >= 1 + workingSet.Count * MEMORY_INTERVAL_SECONDS)
                 {
                     workingSet.Add(Environment.WorkingSet);
@@ -403,6 +425,10 @@ internal static partial class PlaybackProbe
             var measured = frames.Take(playbackRequests)
                 .Where(frame => frame.Index >= FPS && frame.Index < FPS * (1 + duration)).ToArray();
             var rendered = measured.Where(frame => frame.Completed > 0).DistinctBy(frame => frame.Index).ToArray();
+            // Exclude a draw already in progress at the time of the stall.
+            var duringStall = uiStallMs == 0 ? [] : rendered.Where(frame => frame.Submitted > 0 &&
+                frame.Submitted <= blocked && frame.Completed < resumed &&
+                frame.DrawStarted >= blocked + Stopwatch.Frequency / FPS).ToArray();
             if (previewFps != 0)
             {
                 VerifySchedule(frames.Take(playbackRequests), cadence, "start");
@@ -472,6 +498,14 @@ internal static partial class PlaybackProbe
                 scrubReleaseMs = Distribution(seeks),
                 playback = new
                 {
+                    uiStall = uiStallMs == 0 ? null : new
+                    {
+                        startMs = blocked == 0 ? (double?)null : Milliseconds(playing, blocked),
+                        blockedMs = Milliseconds(blocked, resumed),
+                        lastDrawMs = duringStall.Length == 0 ? (double?)null :
+                            Milliseconds(blocked, duringStall.Max(frame => frame.Completed)),
+                        draws = duringStall.Select(frame => frame.Index).ToArray()
+                    },
                     startSeconds = 1,
                     playSeconds = duration,
                     wallSecondsIncludingStartup = elapsed,
@@ -534,6 +568,11 @@ internal static partial class PlaybackProbe
             if (controls is null)
             {
                 Console.WriteLine(JsonSerializer.Serialize(report));
+                if (uiStallMs > 0 && (blocked == 0 || duringStall.Length < 2))
+                {
+                    throw new InvalidOperationException(blocked == 0 ? "Insufficient frame lead for the UI stall test." :
+                        $"Only {duringStall.Length} prefetched frames drawn independently of the UI thread.");
+                }
             }
             else
             {

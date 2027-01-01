@@ -11,6 +11,7 @@ internal sealed class SkiaFrameOperation(Rect bounds, SKSizeI size, int cacheMiB
     Action<SKCanvas, GRContext?> draw) : ICustomDrawOperation
 {
     public Rect Bounds { get; } = bounds;
+    internal Func<long?>? PlaybackSlot { get; init; }
     public bool HitTest(Point point) => Bounds.Contains(point);
     public bool Equals(ICustomDrawOperation? other) => ReferenceEquals(this, other);
 

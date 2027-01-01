@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
+using Avalonia.Rendering.Composition;
 using SkiaSharp;
 
 namespace NanoVideo.Desktop.Rendering;
@@ -24,6 +25,8 @@ internal sealed class SkiaFrameView : Control
     };
     private Action<SKCanvas, GRContext?>? renderFrame;
     private PreviewSample? unbufferedSample;
+    private Func<long?>? playbackSlot;
+    private CompositionCustomVisual? playback;
     private SKSizeI size;
     private event Action? presented;
 
@@ -35,7 +38,7 @@ internal sealed class SkiaFrameView : Control
             if (field != value)
             {
                 field = value;
-                RefreshFrame();
+                RefreshView();
             }
         }
     }
@@ -48,23 +51,76 @@ internal sealed class SkiaFrameView : Control
             if (field != value)
             {
                 field = value;
-                RefreshFrame();
+                RefreshView();
             }
         }
     }
 
-    public void Present(SKSizeI dimensions, Action<SKCanvas, GRContext?> draw, PreviewSample? sample = null)
+    public void Present(SKSizeI dimensions, Action<SKCanvas, GRContext?> draw, PreviewSample? sample = null,
+        Func<long?>? slot = null)
     {
         size = dimensions;
         renderFrame = draw;
         unbufferedSample = sample;
-        RefreshFrame();
+        playbackSlot = slot;
+        RefreshView();
     }
 
-    internal void RefreshFrame()
+    internal bool HasPlaybackVisual => playback is not null;
+
+    internal void RefreshView()
     {
+        UpdatePlayback();
         InvalidateVisual();
         presented?.Invoke();
+    }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        UpdatePlayback();
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        StopPlayback();
+        base.OnDetachedFromVisualTree(e);
+    }
+
+    protected override void OnSizeChanged(SizeChangedEventArgs e)
+    {
+        base.OnSizeChanged(e);
+        UpdatePlayback();
+    }
+
+    private void UpdatePlayback()
+    {
+        if (playbackSlot is null || renderFrame is null || Bounds.Width <= 0 || Bounds.Height <= 0 ||
+            ElementComposition.GetElementVisual(this) is not { } element)
+        {
+            StopPlayback();
+            return;
+        }
+        if (playback is null)
+        {
+            playback = element.Compositor.CreateCustomVisual(new PlaybackVisualHandler());
+            ElementComposition.SetElementChildVisual(this, playback);
+        }
+        playback.Size = new(Bounds.Width, Bounds.Height);
+        playback.SendHandlerMessage(new SkiaFrameOperation(new(Bounds.Size), size, GpuCacheMiB, renderFrame)
+        {
+            PlaybackSlot = playbackSlot
+        });
+    }
+
+    private void StopPlayback()
+    {
+        if (playback is not null)
+        {
+            playback.SendHandlerMessage(PlaybackVisualHandler.Stop);
+            ElementComposition.SetElementChildVisual(this, null);
+            playback = null;
+        }
     }
 
     public SkiaFrameView CreateMirror()
@@ -75,9 +131,10 @@ internal sealed class SkiaFrameView : Control
             // Replay the evaluated composition. Never feed its result back into a material.
             mirror.size = size;
             mirror.renderFrame = renderFrame;
+            mirror.playbackSlot = playbackSlot;
             mirror.GpuCacheMiB = GpuCacheMiB;
             mirror.TransparencyGrid = TransparencyGrid;
-            mirror.InvalidateVisual();
+            mirror.RefreshView();
         }
         mirror.AttachedToVisualTree += (_, _) =>
         {
@@ -88,6 +145,7 @@ internal sealed class SkiaFrameView : Control
         {
             presented -= Refresh;
             mirror.renderFrame = null;
+            mirror.playbackSlot = null;
         };
         return mirror;
     }
@@ -112,6 +170,9 @@ internal sealed class SkiaFrameView : Control
             sample.UiRecorded = Stopwatch.GetTimestamp();
             unbufferedSample = null;
         }
-        context.Custom(new SkiaFrameOperation(new(Bounds.Size), size, GpuCacheMiB, renderFrame));
+        if (playback is null)
+        {
+            context.Custom(new SkiaFrameOperation(new(Bounds.Size), size, GpuCacheMiB, renderFrame));
+        }
     }
 }
