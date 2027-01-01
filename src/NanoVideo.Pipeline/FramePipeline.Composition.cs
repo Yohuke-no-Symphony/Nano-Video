@@ -90,12 +90,11 @@ internal sealed partial class FramePipeline
             seek?.ThrowIfCancellationRequested();
             var size = request?.OutputSize(Size) ?? Size;
             var started = request is null ? 0 : Stopwatch.GetTimestamp();
-            var texture = gpu.Render(new(size.Width, size.Height, SKColorType.Bgra8888, SKAlphaType.Premul), canvas =>
+            var texture = gpu.Submit(new(size.Width, size.Height, SKColorType.Bgra8888, SKAlphaType.Premul), canvas =>
             {
                 canvas.Scale(size.Width / (float)Size.Width, size.Height / (float)Size.Height);
                 canvas.DrawPicture(picture);
             });
-            texture.KeepSessionAlive();
             if (request is not null)
             {
                 request.GpuCompose = Stopwatch.GetElapsedTime(started);
@@ -117,6 +116,10 @@ internal sealed partial class FramePipeline
         using var videoLease = new PreviewVideoLease();
         await using var work = new PreviewWork(Size, lease.Token);
         var rate = frame.FrameRate;
+        if (nextSourceFrame is null && seek is null && GpuRenderSession.Current is not null)
+        {
+            nextSourceFrame = frame.FrameIndex + 1;
+        }
         double? next = nextSourceFrame is { } index && index > frame.FrameIndex
             ? file.Document.Range.Start + index * (double)rate.Denominator / rate.Numerator : null;
         seek?.ThrowIfCancellationRequested();

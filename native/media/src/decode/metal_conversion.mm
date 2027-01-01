@@ -49,6 +49,14 @@ struct CoreVideoRelease
     void operator()(CFTypeRef value) const noexcept { CFRelease(value); }
 };
 using Plane = std::unique_ptr<std::remove_pointer_t<CVMetalTextureRef>, CoreVideoRelease>;
+using PixelBuffer = std::unique_ptr<std::remove_pointer_t<CVPixelBufferRef>, CoreVideoRelease>;
+
+struct PlaneCopy
+{
+    PixelBuffer source, destination;
+    Plane y, uv, newY, newUv;
+    std::promise<bool> result;
+};
 
 class MetalConverter final : public GpuConverter
 {
@@ -96,7 +104,8 @@ class MetalConverter final : public GpuConverter
 public:
     bool Initialize(id<MTLDevice> device)
     {
-        queue = [device newCommandQueue];
+        // Bound retained decoder surfaces even when a seek traverses a long GOP.
+        queue = [device newCommandQueueWithMaxCommandBufferCount:2];
         CVMetalTextureCacheRef pool = nullptr;
         if (!queue || CVMetalTextureCacheCreate(kCFAllocatorDefault, nullptr, device, nullptr, &pool) != kCVReturnSuccess)
         {
@@ -114,7 +123,7 @@ public:
         return pipeline != nil && transfer != nil;
     }
 
-    AVFrame *CopyPlanes(const AVFrame &frame) override
+    AVFrame *CopyPlanes(const AVFrame &frame, std::shared_future<bool> &ready) override
     {
         @autoreleasepool
         {
@@ -130,21 +139,24 @@ public:
                 (__bridge NSString *)kCVPixelBufferIOSurfacePropertiesKey: @{}};
             if (CVPixelBufferCreate(kCFAllocatorDefault, CVPixelBufferGetWidth(source), CVPixelBufferGetHeight(source),
                 format, (__bridge CFDictionaryRef)options, &buffer) != kCVReturnSuccess) { return nullptr; }
-            std::unique_ptr<std::remove_pointer_t<CVPixelBufferRef>, CoreVideoRelease> copy(buffer);
-            const auto y = Map(source, 0, MTLPixelFormatR8Unorm);
-            const auto uv = Map(source, 1, MTLPixelFormatRG8Unorm);
-            const auto newY = Map(buffer, 0, MTLPixelFormatR8Unorm);
-            const auto newUv = Map(buffer, 1, MTLPixelFormatRG8Unorm);
-            if (!y || !uv || !newY || !newUv) { return nullptr; }
+            PixelBuffer copy(buffer);
+            auto pending = std::make_shared<PlaneCopy>();
+            pending->source.reset(CVPixelBufferRetain(source));
+            pending->destination.reset(CVPixelBufferRetain(buffer));
+            pending->y = Map(source, 0, MTLPixelFormatR8Unorm);
+            pending->uv = Map(source, 1, MTLPixelFormatRG8Unorm);
+            pending->newY = Map(buffer, 0, MTLPixelFormatR8Unorm);
+            pending->newUv = Map(buffer, 1, MTLPixelFormatRG8Unorm);
+            if (!pending->y || !pending->uv || !pending->newY || !pending->newUv) { return nullptr; }
             id<MTLCommandBuffer> command = [queue commandBuffer];
             id<MTLBlitCommandEncoder> blit = [command blitCommandEncoder];
             if (!blit) { return nullptr; }
-            [blit copyFromTexture:CVMetalTextureGetTexture(y.get()) toTexture:CVMetalTextureGetTexture(newY.get())];
-            [blit copyFromTexture:CVMetalTextureGetTexture(uv.get()) toTexture:CVMetalTextureGetTexture(newUv.get())];
+            [blit copyFromTexture:CVMetalTextureGetTexture(pending->y.get())
+                        toTexture:CVMetalTextureGetTexture(pending->newY.get())];
+            [blit copyFromTexture:CVMetalTextureGetTexture(pending->uv.get())
+                        toTexture:CVMetalTextureGetTexture(pending->newUv.get())];
             [blit endEncoding];
-            [command commit];
-            [command waitUntilCompleted];
-            if (command.status != MTLCommandBufferStatusCompleted) { return nullptr; }
+            auto completion = pending->result.get_future().share();
             auto *result = av_frame_alloc();
             if (!result || av_frame_copy_props(result, &frame) < 0)
             {
@@ -165,6 +177,13 @@ public:
                 return nullptr;
             }
             copy.release();
+            // Neither cancellation nor cache eviction may return these surfaces to their pools early.
+            [command addCompletedHandler:^(id<MTLCommandBuffer> done)
+            {
+                pending->result.set_value(done.status == MTLCommandBufferStatusCompleted);
+            }];
+            [command commit];
+            ready = std::move(completion);
             return result;
         }
     }

@@ -153,6 +153,15 @@ struct VideoReader
 };
 }
 
+int nv_decode_prepare_transfer(void)
+{
+    return boundary(nullptr, 0, nullptr, []()
+    {
+        nanovideo::media::ValidateBackend();
+        return nanovideo::media::TransferTable() ? NV_DECODE_OK : static_cast<int>(ErrorCode::Unsupported);
+    });
+}
+
 int nv_decode_create(void **session, int mode, char *error, uint32_t capacity)
 {
     return boundary(error, capacity, nullptr, [&]

@@ -54,6 +54,9 @@ public sealed class GpuWorkerExportTests(ITestOutputHelper output)
             using var stats = JsonDocument.Parse(json);
             var report = stats.RootElement;
             Assert.Equal(expected, report.GetProperty("encoder").GetString());
+            var firstPacket = report.GetProperty("firstPacketMs").GetDouble();
+            Assert.InRange(firstPacket, 0, report.GetProperty("totalMs").GetDouble());
+            Assert.InRange(report.GetProperty("firstFrameSubmittedMs").GetDouble(), 0, firstPacket);
             Assert.False(string.IsNullOrWhiteSpace(report.GetProperty("gpuAdapter").GetString()));
             Assert.True(string.IsNullOrEmpty(report.GetProperty("gpuFallbackReason").GetString()), json);
             Assert.Equal(FRAMES, report.GetProperty("writtenFrames").GetInt64());

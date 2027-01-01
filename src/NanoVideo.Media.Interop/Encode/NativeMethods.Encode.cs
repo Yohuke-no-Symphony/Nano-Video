@@ -4,6 +4,14 @@ namespace NanoVideo.Media.Interop;
 
 internal static partial class NativeMethods
 {
+    private const string QUEUE_GPU = "nv_encoder_queue_gpu";
+    private const string FIRST_PACKET = "nv_encoder_first_packet_age_us";
+    private static readonly Lazy<bool> hasEncoderQueue = new(SupportsEncoderQueue);
+
+    private static bool SupportsEncoderQueue() => NativeLibrary.TryGetExport(handle.Value, QUEUE_GPU, out _);
+    internal static bool HasEncoderQueue => hasEncoderQueue.Value;
+    internal static bool HasFirstPacketTime => NativeLibrary.TryGetExport(handle.Value, FIRST_PACKET, out _);
+
     [LibraryImport(LIBRARY, EntryPoint = "nv_encoder_create", StringMarshalling = StringMarshalling.Utf8)]
     internal static unsafe partial int EncoderCreate(in EncoderConfig config, string path, out nint encoder,
         byte* error, int capacity);
@@ -29,6 +37,12 @@ internal static partial class NativeMethods
 
     [LibraryImport(LIBRARY, EntryPoint = "nv_encoder_push_gpu")]
     internal static partial int EncoderPushGpu(VideoEncoderHandle encoder, nint texture, long index);
+
+    [LibraryImport(LIBRARY, EntryPoint = QUEUE_GPU)]
+    internal static partial int EncoderQueueGpu(VideoEncoderHandle encoder, nint texture, long index);
+
+    [LibraryImport(LIBRARY, EntryPoint = FIRST_PACKET)]
+    internal static partial long EncoderFirstPacketAgeUs(VideoEncoderHandle encoder);
 
     [LibraryImport(LIBRARY, EntryPoint = "nv_encoder_mux", StringMarshalling = StringMarshalling.Utf8)]
     internal static partial int EncoderMux(VideoEncoderHandle encoder, string path, string? audioPath);

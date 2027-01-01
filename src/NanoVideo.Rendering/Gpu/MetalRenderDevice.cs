@@ -9,6 +9,7 @@ internal sealed class MetalRenderDevice : GpuDevice
     private const string METAL = "/System/Library/Frameworks/Metal.framework/Metal";
     private nint queue;
     private nint pool;
+    internal override nint SubmissionQueue => queue;
 
     internal MetalRenderDevice()
     {

@@ -30,6 +30,7 @@ private:
         FramePointer frame;
         double start, end;
         uint64_t bytes;
+        std::shared_future<bool> ready{};
     };
     std::mutex gate_;
     std::vector<Entry> entries_;

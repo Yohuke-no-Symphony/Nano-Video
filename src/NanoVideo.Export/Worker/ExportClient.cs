@@ -19,9 +19,11 @@ public static class ExportClient
     public static async Task RunAsync(ProjectDocument snapshot, string projectPath, IEnumerable<string> assets,
         ExportTarget output, bool trusted, bool overwrite, Action<ExportEvent> report, CancellationToken token,
         Action? enterCommit = null, IReadOnlyDictionary<Guid, string>? fonts = null, IEnumerable<string>? protectedInputs = null,
-        Action? beforeStart = null, VideoExportSettings? settings = null)
+        Action? beforeStart = null, VideoExportSettings? settings = null, ExportPreparation preparation = default)
     {
         token.ThrowIfCancellationRequested();
+        var profile = !output.FrameIndex.HasValue && ExportProfile.OpenForWorker() is { } metrics
+            ? new ExportClientProfile(metrics, preparation) : null;
         if (!output.FrameIndex.HasValue)
         {
             // Validate overrides before queuing. The worker diagnoses legacy timeline defaults in the requested language.
@@ -30,6 +32,10 @@ public static class ExportClient
         }
         var jobId = Guid.NewGuid();
         using var target = new ExportDestination(output, assets, overwrite, jobId, protectedInputs);
+        if (profile is not null)
+        {
+            profile.CopyStarted = Stopwatch.GetTimestamp();
+        }
         var hashes = new Dictionary<Guid, string>();
         foreach (var (id, source) in fonts ?? new Dictionary<Guid, string>())
         {
@@ -38,6 +44,10 @@ public static class ExportClient
             File.Copy(source, destination);
             using var stream = File.OpenRead(destination);
             hashes[id] = Convert.ToHexString(await System.Security.Cryptography.SHA256.HashDataAsync(stream, token));
+        }
+        if (profile is not null)
+        {
+            profile.FontsCopied = Stopwatch.GetTimestamp();
         }
         var request = new ExportRequest(ExportRequest.PROTOCOL_VERSION, jobId, Path.GetFullPath(projectPath),
             snapshot, snapshot.Graph, target.TemporaryPath, trusted, LanguageCatalog.Current)
@@ -62,15 +72,27 @@ public static class ExportClient
         };
         beforeStart?.Invoke();
         token.ThrowIfCancellationRequested();
+        if (profile is not null)
+        {
+            profile.Launch = Stopwatch.GetTimestamp();
+        }
         using var process = Process.Start(start) ?? throw new IOException(LanguageCatalog.Get("ExportWorkerStartFailed"));
         var errors = process.StandardError.ReadToEndAsync();
         var sent = false;
         try
         {
             await process.StandardInput.WriteLineAsync(payload.AsMemory(), token).WaitAsync(token).ConfigureAwait(false);
+            if (profile is not null)
+            {
+                profile.Sent = Stopwatch.GetTimestamp();
+            }
             sent = true;
             var result = await ReceiveAsync(process.StandardOutput, jobId, report, token).ConfigureAwait(false);
             await process.WaitForExitAsync(token).WaitAsync(TimeSpan.FromSeconds(5), token).ConfigureAwait(false);
+            if (profile is not null)
+            {
+                profile.Exited = Stopwatch.GetTimestamp();
+            }
             token.ThrowIfCancellationRequested();
             var diagnostics = (await errors.ConfigureAwait(false)).Trim();
             if (result is { Kind: ExportEventKind.Failed })
@@ -92,7 +114,16 @@ public static class ExportClient
             {
                 throw new InvalidDataException(LanguageCatalog.Get("ExportResultInvalid"));
             }
+            if (profile is not null)
+            {
+                profile.Committing = Stopwatch.GetTimestamp();
+            }
             target.Commit(result.Bytes, token, enterCommit);
+            if (verified.Timings is { } timings)
+            {
+                profile?.Save(jobId, timings);
+                result = result with { Report = verified with { Timings = null } };
+            }
             report(result);
         }
         finally

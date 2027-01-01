@@ -32,7 +32,65 @@ Full-quality tests disable simplified drawing. The final canvas follows the sele
 
 Initial coverage is 8-bit SDR with limited-range BT.709 NV12 hardware encoder inputs. Alpha, software quality mode and incompatible formats keep their existing rules. Forced hardware failures must surface. Eligible Apple and Intel devices try the new path by default. Use process environment variable `NANOVIDEO_GPU_PIPELINE=0` for a comparison with CPU pixel handoff. Hardware codecs and Vulkan materials can still run. Unverified NVIDIA and AMD devices require `NANOVIDEO_GPU_PIPELINE=1` to opt in. The script sets and restores the environment.
 
-## Measurements on 2027-01-01
+## Asynchronous submissions and startup timing
+
+Add `-InFlight 1`, `-InFlight 2` or `-InFlight 3` to the validation command, or set `NANOVIDEO_GPU_IN_FLIGHT` for the application process. Use 1 for synchronous composition, 2 for the default and 3 to test a deeper playback queue. Each session evaluates scripts, feedback and particles in sequence. The window receives complete frames from the current generation in order after the Metal queue or D3D11 device signals completion. A texture becomes reusable once the producer finishes and the last reader releases it. Limited budgets and older native runtimes use synchronous handoff. Dependencies across graphics devices still require synchronization. Export sizes its buffers separately by memory budget. Asynchronous color conversion retains at most one extra input until the next frame or final drain.
+
+On Windows, use `-CompareCompositors` for three-second comparisons of four modes. Use `-Win32Composition RedirectionSurface -MeasurePlayback` to check window pixels, 30-second playback and scrubbing in that mode. For remote or virtual display issues, set `NANOVIDEO_WIN32_COMPOSITION=RedirectionSurface` for the desktop process only. Unset it to restore default selection. This affects composition for all application windows, so check transparent windows and multiple displays too. The probe requires ANGLE. The application keeps its normal rendering fallback order.
+
+`playback.timing` counts slots never requested, replaced before execution, submitted without a draw, and those that became late before or after submission. `overlapped` counts pairs where evaluation began before completion notification for the preceding frame. Check `completionSignals` for actual asynchronous use. Window callbacks precede display scan-out.
+
+Point `NANOVIDEO_EXPORT_PROFILE` at a separate diagnostic directory. Version 2 measures `firstFrameSubmittedMs`, `firstPacketMs` and `totalMs` from the start of snapshot preparation to frame submission, the first encoded packet and verified file commit, including queue time. Calls without a freeze timestamp start at the client. Packet timing comes from the native encoder and remains null for older runtimes. Device and encoder initialization, script loading, video probing, mixing and spectral analysis can overlap. Compatible audio copy establishes the duration before computing frame counts and chapters. Cancellation and failures drain active readers and GPU conversions.
+
+## Asynchronous pipeline measurements on 2027-01-01
+
+The code baseline was `59cf5a0`. The Apple and Intel devices are listed below. Both Mac builds used private project copies with identical scripts, including one explicit cast for a legacy time type. Concurrent builds and tests caused substantial load variation. Unless stated otherwise, playback counts actual native window draws without waiting for scan-out. Tests used full resolution, timeline cadence, all effects and the default two frames in flight.
+
+| Window scenario | Expected | Submitted | Drawn | On time | Most consecutive misses |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Mac 15-track 4K60, first open for 30 seconds | 1,800 | 1,800 | 1,800 | 1,800 | 0 |
+| Mac, reopened in the same window | 1,800 | 1,800 | 1,799 | 1,799 | 1 |
+| Mac 4K60, 10-minute reopen on an intermediate build | 36,000 | 35,012 | 34,886 | 34,519 | 157 |
+| Mac 39-track 1080p60, first open, 30 seconds from 03:51 | 1,800 | 1,800 | 1,800 | 1,800 | 0 |
+| Mac, reopened in the same window | 1,800 | 1,769 | 1,679 | 1,679 | 60 |
+
+The Mac used the audio clock. The 30-second 4K reopen recorded 1,800 asynchronous signals. Evaluation overlapped the preceding completion wait in 714 of 1,799 pairs. Worker time was 10.66 ms median and 15.36 ms P95. No simplification or video readback occurred in these runs. The 10-minute run had 503 unrequested slots, 485 replacements before execution, 126 submissions without a draw and 367 late frames. Short runs cannot predict sustained playback. The longest draw interval on the 1080p reopen was 1.02 seconds and its cause remains unresolved.
+
+Windows Intel ran a generated three-pass material scene with a monotonic clock and no audio track. On the default compositor the 30-second warm run submitted 1,241 frames, drew 119 and met 2 deadlines. With `RedirectionSurface` it submitted 794, drew 790 and met 24 deadlines, with a median draw interval of 35.72 ms. Both imported completed textures through ANGLE with zero application readback. This session had a virtual display driver. Physical scan-out, system compositor transfers and audio playback were unmeasured. All four compositors had short probes, with longer runs for the two modes above. VideoToolbox, QSV and Intel Media Foundation passed all four export and window combinations. Each encoded 60 frames with a three-texture ring, queued conversion and zero application video readback.
+
+| Full-resolution scrub, 30 rounds of 120 moves each | Median release | P95 release | Median longest gap per round |
+| --- | ---: | ---: | ---: |
+| Mac 4K near 4 seconds | 52.8 ms | 129.7 ms | 85.4 ms |
+| Mac 1080p near 03:53 | 11.4 ms | 18.8 ms | 20.4 ms |
+| Windows 4K, default | 187.0 ms | 254.8 ms | 413.8 ms |
+| Windows 4K, redirection surface | 57.7 ms | 74.8 ms | 61.4 ms |
+
+Every round showed intermediate frames with zero script process restarts during movement. The first Mac 4K seek to 4 seconds took 1.21 seconds including history replay. Release P95 improved on the earlier GPU handoff result. The median missed the 40 ms target.
+
+A separate 4K copy with an extra particle track ran six stress rounds under concurrent load. Median release latency was 175.4 ms and P95 was 310.6 ms. All rounds showed intermediate frames at full particle precision without restarting the script process. These results are separate from the table above.
+
+### Export startup and output checks
+
+Times below are seconds from CLI launch to the first native encoded video packet and to process exit. Both isolated builds recorded the packet at the same point. All new-build columns use the corrected texture origin. Repeats used the same project copy in a new process. System load varied, particularly for the three runs during the full test suite.
+
+| Mac scenario | Samples | Baseline first packet / total | New first packet / total | New repeat first packet / total |
+| --- | --- | --- | --- | --- |
+| 4K60 HEVC, 30 seconds, no concurrent tests | 1 set | 11.49 / 31.51 | 10.11 / 28.73 | 3.24 / 23.08 |
+| 4K60 HEVC, 30 seconds, near the end of the suite | 1 set | 10.84 / 35.91 | 9.61 / 31.87 | 3.30 / 27.19 |
+| 4K60 HEVC, 30 seconds, separate batches with the new build running alongside the full suite | Median of 3 each | 11.38 / 32.54 | 9.61 / 37.57 | Unmeasured |
+| 1080p60 H.264, 03:51–04:21, separate batches | 1 each | 20.32 / 37.44 | 7.17 / 16.02 | Unmeasured |
+
+With no concurrent tests, 4K first packet time fell 12.0% and total time fell 8.8%. The first export spent 4.51 seconds freezing the project, 3.15 seconds loading the worker pipeline and 20.20 seconds in the frame loop, about 89.1 fps. The repeat hit the script cache and spent 0.64 and 1.25 seconds on freeze and load. All five first exports used hardware decoding, GPU composition and hardware encoding for 1,800 frames with zero video readback. The three runs under load took 39.61, 37.57 and 35.83 seconds. A 30% reduction in startup and consistently faster-than-real-time exports remain unmet targets.
+
+Before the texture origin correction, five alternating pairs on the 1080p60 segment at 03:51–03:54 measured the impact of cache state. Median baseline and development times to first packet were 10.46 / 9.47 seconds for fresh copies, 4.21 / 3.61 seconds for repeats and 4.76 / 4.10 seconds after changing one character.
+
+A 4K translucent diagonal line test exposed a subpixel precision difference tied to offscreen surface origin. Matching the reference with `GRSurfaceOrigin.TopLeft` reduced mismatches on 180 NV12 frames from 54,216 of 2,239,488,000 bytes to zero. A separate 30-second run matched the SHA-256 hashes of active Y and UV rows before encoding for all 1,800 frames. Raw capture and hashing runs are excluded from timing.
+
+All five 4K first exports and the 1080p first export matched their respective baselines on stream specifications, chapters, packet times and durations for 1,800 video and 1,408 audio packets. AAC payloads matched packet by packet. Four 4K pairs and the 1080p pair decoded to identical pixels. One 4K pair measured 49.12 dB PSNR and 0.996423 SSIM. The independent pre-encode check cannot establish pixel identity for every lossy output.
+
+The initial window, scrubbing and hardware codec measurements preceded the origin correction. All five texture tests passed again on both Metal and D3D11 after the correction. The 30-second export comparisons above ran on Mac.
+
+## Initial GPU handoff measurements on 2027-01-01
 
 Release checks ran on an Apple M5 Max with macOS 27.3 and an Intel UHD Graphics device (8086:a788, driver 32.0.101.5972) on Windows x64. All seven native CTest cases passed on both machines. VideoToolbox, QSV and Intel Media Foundation passed all four combinations, including native windows and textures. VP9 QSV also passed. AV1 QSV initialization returned `Function not implemented`. NVENC and AMF are implemented and await hardware verification.
 

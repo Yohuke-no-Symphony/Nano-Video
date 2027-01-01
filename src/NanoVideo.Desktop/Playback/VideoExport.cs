@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using NanoVideo.Application.Projects;
 using NanoVideo.Application.Tasks;
 using NanoVideo.Desktop.Tasks;
@@ -52,6 +53,8 @@ internal static class VideoExport
         VideoExportSettings? outputSettings = null)
     {
         token.ThrowIfCancellationRequested();
+        var (started, frozen, fromCache) = snapshot.Preparation;
+        var preparation = new ExportPreparation(started, frozen, Stopwatch.GetTimestamp(), fromCache);
         snapshot.Verify();
         var file = snapshot.File;
         // Each job removes its own directory on completion. Keep output out of every other job's temporary directory too.
@@ -65,7 +68,7 @@ internal static class VideoExport
             .ToDictionary(r => r.Id, r => AssetDisk.Resolve(file.DirectoryPath, r.Path));
         var inputs = document.Assets.Select(asset => AssetCatalog.Resolve(file, asset)).Concat(fonts.Values);
         return ExportClient.RunAsync(document, file.Path, inputs, output, trusted, overwrite, Report, token, enterCommit,
-            fonts, snapshot.Inputs, beforeStart, outputSettings);
+            fonts, snapshot.Inputs, beforeStart, outputSettings, preparation);
 
         void Report(ExportEvent value)
         {

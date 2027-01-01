@@ -1,5 +1,6 @@
 #include "frame_neighborhood.h"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #ifdef __APPLE__
 #include <CoreVideo/CoreVideo.h>
@@ -140,6 +141,7 @@ void FrameNeighborhood::RememberOutput(const DecoderSession *owner, const AVFram
 {
     if (!(start < end)) { return; }
     FramePointer copy;
+    std::shared_future<bool> ready;
     auto size = Footprint(frame, DecoderBackend::Software, budget_);
     if (frame.format == AV_PIX_FMT_VIDEOTOOLBOX)
     {
@@ -152,7 +154,7 @@ void FrameNeighborhood::RememberOutput(const DecoderSession *owner, const AVFram
         }
         if (converter && size + sizeof(Entry) <= budget_ / (MAX_FRAMES * 2))
         {
-            copy.reset(converter->CopyPlanes(frame));
+            copy.reset(converter->CopyPlanes(frame, ready));
         }
         if (!copy)
         {
@@ -183,17 +185,41 @@ void FrameNeighborhood::RememberOutput(const DecoderSession *owner, const AVFram
         bytes_ -= outputs_.front().bytes;
         outputs_.erase(outputs_.begin());
     }
-    outputs_.push_back({owner, std::move(copy), start, end, bytes});
+    outputs_.push_back({owner, std::move(copy), start, end, bytes, std::move(ready)});
     bytes_ += bytes;
     ++stored_;
 }
 
 FramePointer FrameNeighborhood::Take(const DecoderSession *owner, double target, double &start, double &end)
 {
-    std::lock_guard lock(gate_);
-    for (auto it = outputs_.begin(); it != outputs_.end(); ++it)
+    std::unique_lock lock(gate_);
+    for (auto it = outputs_.begin(); it != outputs_.end();)
     {
-        if (it->owner != owner || it->start > target || it->end <= target) { continue; }
+        if (it->owner != owner || it->start > target || it->end <= target)
+        {
+            ++it;
+            continue;
+        }
+        if (it->ready.valid())
+        {
+            // A different decoder can evict this entry while the GPU is copying its planes.
+            if (it->ready.wait_for(std::chrono::seconds::zero()) != std::future_status::ready)
+            {
+                auto ready = it->ready;
+                lock.unlock();
+                ready.wait();
+                lock.lock();
+                it = outputs_.begin();
+                continue;
+            }
+            if (!it->ready.get())
+            {
+                bytes_ -= it->bytes;
+                outputs_.erase(it);
+                return {};
+            }
+            it->ready = {};
+        }
         FramePointer copy(av_frame_clone(it->frame.get()));
         if (!copy) { return {}; }
         start = it->start;

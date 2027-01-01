@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
@@ -82,6 +83,7 @@ internal static class VersionExport
         CancellationToken token = default)
     {
         token.ThrowIfCancellationRequested();
+        var started = Stopwatch.GetTimestamp();
         CheckTrust(project.Document);
         if (versionId is null)
         {
@@ -106,6 +108,7 @@ internal static class VersionExport
                 throw new InvalidDataException(LanguageCatalog.Format("VersionWrongTimeline", versionId));
             }
             CheckTrust(snapshot.File.Document);
+            bool? fromCache = null;
             var scripts = snapshot.File.Document.Scripts.Where(script => !script.IsEditorOnly).ToArray();
             if (scripts.Any(script => script.Kind != "Shader"))
             {
@@ -114,11 +117,13 @@ internal static class VersionExport
                     resource => File.ReadAllBytes(AssetDisk.Resolve(snapshot.File.DirectoryPath, resource.Path)), true, token,
                     snapshot.File.CacheProjectDirectory),
                     token).ConfigureAwait(false);
+                fromCache = compiled.FromCache;
                 if (!compiled.Success)
                 {
                     throw new InvalidDataException(compiled.Message);
                 }
             }
+            snapshot.RecordPreparation(started, fromCache);
             return snapshot;
         }
         catch

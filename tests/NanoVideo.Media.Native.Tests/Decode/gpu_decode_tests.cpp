@@ -220,6 +220,56 @@ void Compare(const Device &device, const char *path, int angle, int sourceWidth,
     std::printf("%dx%d rotation %d max %d mean %.6f\n", width, height, angle, maximum, mean);
     Check(maximum <= 4 && mean < 0.01, "Hardware texture differs from direct hardware download");
 }
+
+#ifdef __APPLE__
+void VerifyPlaneLifetime(const Device &device, const char *path, int width, int height)
+{
+    void *session = nullptr;
+    std::array<char, 1024> error{};
+    Check(nv_decode_create(&session, 2, error.data(), error.size()) == NV_DECODE_OK, error.data());
+    std::unique_ptr<void, decltype(&nv_decode_destroy)> decoder(session, nv_decode_destroy);
+    Check(nv_decode_open_device(session, path, 0, 0, device.Get(), error.data(), error.size()) == NV_DECODE_OK, error.data());
+    Pixels scratch(width * height * 4, 0xab);
+    for (uint64_t epoch = 1; epoch <= 3; ++epoch)
+    {
+        std::unique_ptr<void, decltype(&nv_decode_neighbors_destroy)> cache(
+            nv_decode_neighbors_create(256 * 1024 * 1024), nv_decode_neighbors_destroy);
+        Check(cache != nullptr, "Missing plane cache");
+        auto read = [&](uint64_t generation, int expected, bool cached)
+        {
+            double pts, end;
+            int backend, skipped, hit;
+            void *raw = nullptr;
+            const auto status = nv_decode_window_texture_cached(session, 0, 1, generation,
+                scratch.data(), scratch.size(), width, height, &pts, &end, &backend, &skipped, error.data(),
+                error.size(), &raw, cache.get(), 0, &hit);
+            Texture texture(raw, nv_decode_texture_release);
+            Check(status == expected && (hit != 0) == cached, "Unexpected cached generation or copy status");
+            Check((raw != nullptr) == (expected == NV_DECODE_OK), "Superseded request published a texture");
+            return texture;
+        };
+        auto original = read(epoch - 1, NV_DECODE_OK, false);
+        nv_decode_set_seek_epoch(session, epoch);
+        read(epoch - 1, NV_DECODE_SUPERSEDED, false);
+        if (epoch == 1)
+        {
+            auto cached = read(epoch, NV_DECODE_OK, true);
+            Check(device.Read(original.get(), width, height) == device.Read(cached.get(), width, height),
+                "A newly copied cache hit changed the selected pixels");
+        }
+        else if (epoch == 3)
+        {
+            // Retire a decoder while a best-effort copy may still be in flight.
+            nv_decode_cancel(session);
+            decoder.reset();
+            uint64_t retained, stored, hits;
+            nv_decode_neighbors_usage(cache.get(), &retained, &stored, &hits);
+            Check(retained == 0 && stored && !hits, "Cancelled plane copy leaked a cache entry");
+        }
+        // In the second iteration, evict the whole cache before the next read.
+    }
+}
+#endif
 }
 
 int main(int argc, char **argv)
@@ -235,6 +285,9 @@ int main(int argc, char **argv)
             Check(device.Get(), "Missing hardware device");
             if (std::strcmp(argv[2], "3840x2160") == 0)
             {
+#ifdef __APPLE__
+                VerifyPlaneLifetime(device, argv[1], 3840, 2160);
+#endif
                 Compare(device, argv[1], 0, 3840, 2160);
             }
             else if (std::strcmp(argv[2], "1920x1080") == 0)
@@ -243,6 +296,9 @@ int main(int argc, char **argv)
             }
             else
             {
+#ifdef __APPLE__
+                VerifyPlaneLifetime(device, argv[1], 640, 360);
+#endif
                 for (int angle : {0, 90, 180, 270}) { Compare(device, argv[1], angle, 640, 360); }
             }
             return 0;

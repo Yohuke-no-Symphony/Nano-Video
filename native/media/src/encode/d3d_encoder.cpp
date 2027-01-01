@@ -126,6 +126,7 @@ struct D3DEncoder final : GpuConverter
     Com<ID3D11PixelShader> chroma;
     Buffer sourcePool;
     Com<ID3D11Texture2D> nv12;
+    Frame mapping;
 
     D3DEncoder(ID3D11Device *graphics, AVCodecContext *codec, std::string_view backend) : device(graphics)
     {
@@ -262,8 +263,7 @@ struct D3DEncoder final : GpuConverter
         Com<ID3D11ShaderResourceView> input;
         D3D(device->CreateShaderResourceView(source, nullptr, &input.value), "Create video input view");
         Com<ID3D11RenderTargetView> y, uv;
-        Frame destination;
-        Planes(Resolve(frame, destination.value), y, uv);
+        Planes(Resolve(frame, mapping.value), y, uv);
         commands->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         commands->VSSetShader(vertex.value, nullptr, 0);
         commands->PSSetShaderResources(0, 1, &input.value);
@@ -272,8 +272,8 @@ struct D3DEncoder final : GpuConverter
         if (nv12.value)
         {
             commands->OMSetRenderTargets(0, nullptr, nullptr);
-            auto *array = reinterpret_cast<ID3D11Texture2D *>(destination.value->data[0]);
-            const auto slice = static_cast<UINT>(reinterpret_cast<uintptr_t>(destination.value->data[1]));
+            auto *array = reinterpret_cast<ID3D11Texture2D *>(mapping.value->data[0]);
+            const auto slice = static_cast<UINT>(reinterpret_cast<uintptr_t>(mapping.value->data[1]));
             commands->CopySubresourceRegion(array, slice, 0, 0, 0, nv12.value, 0, nullptr);
         }
         Com<ID3D11CommandList> work;
@@ -281,6 +281,10 @@ struct D3DEncoder final : GpuConverter
         immediate->ExecuteCommandList(work.value, TRUE);
         immediate->End(complete.value);
         immediate->Flush();
+    }
+
+    void Wait() override
+    {
         HRESULT status;
         while ((status = immediate->GetData(complete.value, nullptr, 0, D3D11_ASYNC_GETDATA_DONOTFLUSH)) == S_FALSE)
         {
@@ -288,6 +292,7 @@ struct D3DEncoder final : GpuConverter
             SwitchToThread();
         }
         D3D(status, "Wait for NV12 conversion");
+        av_frame_unref(mapping.value);
     }
 };
 }

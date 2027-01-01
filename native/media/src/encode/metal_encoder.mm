@@ -58,6 +58,7 @@ struct MetalEncoder final : GpuConverter
     id<MTLDevice> device;
     id<MTLCommandQueue> queue;
     id<MTLComputePipelineState> pipeline;
+    id<MTLCommandBuffer> pending;
 
     MetalEncoder(void *handle, AVCodecContext *codec) : device((__bridge id<MTLDevice>)handle)
     {
@@ -145,8 +146,21 @@ struct MetalEncoder final : GpuConverter
             [compute setTexture:uv atIndex:2];
             [compute dispatchThreads:MTLSizeMake(uv.width, uv.height, 1) threadsPerThreadgroup:MTLSizeMake(16, 8, 1)];
             [compute endEncoding];
+            pending = commands;
             [commands commit];
-            [commands waitUntilCompleted];
+        }
+    }
+
+    void Wait() override
+    {
+        @autoreleasepool
+        {
+            auto commands = pending;
+            pending = nil;
+            if (commands.status != MTLCommandBufferStatusCompleted)
+            {
+                [commands waitUntilCompleted];
+            }
             if (commands.status != MTLCommandBufferStatusCompleted)
             {
                 MetalError("Metal NV12 conversion failed", commands.error);

@@ -51,6 +51,7 @@ void Output::Finish()
 
 nv_encoder::~nv_encoder()
 {
+    DiscardConversion();
     av_bsf_free(&colorMetadata);
     av_packet_free(&packet);
     av_frame_free(&frame);
@@ -182,6 +183,10 @@ void nv_encoder::Receive(bool draining)
             return;
         }
         Check(status, "Receive encoded frame");
+        if (!written)
+        {
+            firstPacket = std::chrono::steady_clock::now();
+        }
         if (colorMetadata)
         {
             Check(av_bsf_send_packet(colorMetadata, packet), "Set color metadata");
@@ -236,16 +241,49 @@ void nv_encoder::Push(const uint8_t *pixels, uint64_t length, int32_t stride, in
     Submit(index);
 }
 
-void nv_encoder::PushGpu(void *texture, int64_t index)
+void nv_encoder::PushGpu(void *texture, int64_t index, bool queued)
 {
     Require(converter && texture, "Missing GPU encoder or input texture");
-    Require(!finished && index == submitted && index < INT64_MAX, "Frame index out of order");
+    Require(!finished && index == submitted + pendingConversion && index < INT64_MAX, "Frame index out of order");
+    FinishConversion();
     av_frame_unref(frame);
     Check(av_hwframe_get_buffer(codec->hw_frames_ctx, frame, 0), "Acquire hardware encoder frame");
     SetFrameProperties();
     converter->Convert(texture, frame);
+    pendingConversion = true;
     CheckCancel();
-    Submit(index);
+    if (!queued)
+    {
+        FinishConversion();
+    }
+}
+
+void nv_encoder::FinishConversion()
+{
+    if (pendingConversion)
+    {
+        pendingConversion = false;
+        converter->Wait();
+        CheckCancel();
+        Submit(submitted);
+    }
+}
+
+void nv_encoder::DiscardConversion() noexcept
+{
+    if (pendingConversion)
+    {
+        pendingConversion = false;
+        try
+        {
+            // Keep both the borrowed texture and the destination AVFrame alive until the GPU stops.
+            converter->Wait();
+        }
+        catch (...)
+        {
+            // A device failure during cleanup must not replace the original encoder error.
+        }
+    }
 }
 
 void nv_encoder::Submit(int64_t index)
@@ -317,6 +355,7 @@ int32_t Invoke(nv_encoder *encoder, Action action) noexcept
     });
     if (status != NV_ENCODE_OK)
     {
+        encoder->DiscardConversion();
         encoder->finished = true;
         return encoder->cancelled.load() ? static_cast<int32_t>(NV_ENCODE_CANCELLED) : status;
     }
@@ -385,13 +424,29 @@ int32_t nv_encoder_push(nv_encoder *encoder, const uint8_t *bgra, uint64_t bytes
 
 int32_t nv_encoder_push_gpu(nv_encoder *encoder, void *texture, int64_t index)
 {
-    return Invoke(encoder, [&]() { encoder->PushGpu(texture, index); });
+    return Invoke(encoder, [&]() { encoder->PushGpu(texture, index, false); });
+}
+
+int32_t nv_encoder_queue_gpu(nv_encoder *encoder, void *texture, int64_t index)
+{
+    return Invoke(encoder, [&]() { encoder->PushGpu(texture, index, true); });
+}
+
+int64_t nv_encoder_first_packet_age_us(const nv_encoder *encoder)
+{
+    if (!encoder || !encoder->written)
+    {
+        return -1;
+    }
+    return std::chrono::duration_cast<std::chrono::microseconds>(
+        std::chrono::steady_clock::now() - encoder->firstPacket).count();
 }
 
 int32_t nv_encoder_mux(nv_encoder *encoder, const char *outputPath, const char *audioPath)
 {
     return Invoke(encoder, [&]()
     {
+        encoder->FinishConversion();
         Require(encoder->submitted > 0, "Cannot finalize an empty video");
         encoder->finished = true;
         Check(avcodec_send_frame(encoder->codec.get(), nullptr), "Flush video encoder");

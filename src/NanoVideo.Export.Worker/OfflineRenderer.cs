@@ -13,7 +13,7 @@ namespace NanoVideo.Export.Worker;
 internal static class OfflineRenderer
 {
     internal static async Task<ExportReport> RunAsync(ProjectFile snapshot, string output, CancellationToken token,
-        WorkerProgress progress, bool trusted, long? frameIndex, VideoExportSettings? optionsOverride = null)
+        WorkerProgress progress, bool trusted, long? frameIndex, VideoExportSettings? optionsOverride, ExportProfile? profile)
     {
         var settings = optionsOverride ?? VideoExportSettings.From(snapshot.Document);
         var animatorRate = snapshot.Document.FrameRate;
@@ -26,15 +26,37 @@ internal static class OfflineRenderer
                 Document = TimelineFiles.Capture(snapshot.Document with { FrameRate = settings.FrameRate, Range = settings.Range })
             };
         }
-        var profile = frameIndex.HasValue ? null : ExportProfile.OpenForWorker();
+        var budget = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 32;
+        var deferred = profile is not null && Environment.GetEnvironmentVariable("NANOVIDEO_EXPORT_DEFERRED") == "1";
+        var warmup = frameIndex.HasValue ? null :
+            new ExportWarmup(output, snapshot.Document, settings, budget, deferred, profile, token);
+        var preparation = warmup is null ? null : new FrameLoadPreparation();
         var loadStart = profile is null ? 0 : Stopwatch.GetTimestamp();
-        using IExportSession pipeline = await FramePipeline.LoadAsync(snapshot, token, trusted, progress,
-            settings.DecodeMode, progress.Decoder,
-            fontIssue: issue => throw new InvalidDataException(issue.Message), animatorRate: animatorRate).ConfigureAwait(false);
+        IExportSession loaded;
+        try
+        {
+            loaded = await FramePipeline.LoadAsync(snapshot, token, trusted, progress,
+                settings.DecodeMode, progress.Decoder,
+                fontIssue: issue => throw new InvalidDataException(issue.Message), animatorRate: animatorRate,
+                preparePreviewFonts: preparation is not null, preparation: preparation).ConfigureAwait(false);
+        }
+        catch
+        {
+            if (warmup is not null)
+            {
+                await warmup.DisposeAsync().ConfigureAwait(false);
+            }
+            throw;
+        }
+        using var pipeline = loaded;
+        await using var prepared = warmup;
         if (profile is not null)
         {
+            profile.LoadStarted = loadStart;
+            profile.PipelineLoad = preparation;
             profile.Load = Stopwatch.GetElapsedTime(loadStart);
         }
+        token.ThrowIfCancellationRequested();
         pipeline.ScriptLogged += progress.ScriptLogged;
         var size = pipeline.Size;
         var range = snapshot.Document.Range;
@@ -80,8 +102,6 @@ internal static class OfflineRenderer
             chapters, settings.Audio == AudioExportMode.CopyCompatible, false, mix.HasAudio && settings.Audio != AudioExportMode.None
                 ? new(AudioMix.SAMPLE_RATE, (stream, cancellation) => mix.WriteAsync(stream, range.Start, pipeline.Duration, cancellation))
                 : null, progress.Encoder, settings);
-        var budget = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 32;
-        var deferred = profile is not null && Environment.GetEnvironmentVariable("NANOVIDEO_EXPORT_DEFERRED") == "1";
         var record = !deferred && !settings.Alpha && geometry.Width == size.Width && geometry.Height == size.Height &&
             pipeline.SupportsRecordedExport && (profile is null || Environment.GetEnvironmentVariable("NANOVIDEO_EXPORT_DIRECT") != "1");
         var plan = ExportBufferPlan.ForWorker(info.BytesSize, pipeline.SupportsConcurrentFrames, budget,
@@ -89,15 +109,19 @@ internal static class OfflineRenderer
             allowOverlap: profile is null || Environment.GetEnvironmentVariable("NANOVIDEO_EXPORT_SERIAL") != "1",
             allowPadding: profile is null || Environment.GetEnvironmentVariable("NANOVIDEO_EXPORT_TIGHT") != "1",
             allowRecording: record);
-        using var gpu = deferred ? null : GpuExportFrames.Open(settings, info, budget, RecordAsync, profile);
         var buffers = new Lazy<byte[][]>(() => plan.Allocate(info.BytesSize));
         var render = plan.RasterParallelism > 1
             ? OrderedFrames.FromRecordings<SKPicture>(RecordAsync, Rasterize)
             : RenderAsync;
         var report = await FfmpegVideoWriter.ExportVerifiedAsync(MediaTools.Resolve("ffmpeg"), output, original,
-            snapshot.Document, pipeline.Duration, render, progress, token, options, plan, profile, gpu?.Source).ConfigureAwait(false);
-        profile?.Save(plan);
-        return report;
+            snapshot.Document, pipeline.Duration, render, progress, token, options, plan, profile,
+            () => prepared!.BindAsync(RecordAsync)).ConfigureAwait(false);
+        if (profile is null)
+        {
+            return report;
+        }
+        await prepared!.Transfer.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        return report with { Timings = profile.Measure(plan) };
 
         SKSurface Surface(byte[] buffer) =>
             SKSurface.Create(info, Marshal.UnsafeAddrOfPinnedArrayElement(buffer, 0), info.RowBytes)

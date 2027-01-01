@@ -132,7 +132,7 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
         ComponentHistory<ShaderPlayback, ShaderCheckpoint>? shaderCache = null,
         Lazy<AssetReader>? scriptAssets = null, EngineModules? modules = null,
         Action<FontIssue>? fontIssue = null, FontResolver? sharedFonts = null, ProjectScripts? scriptBuild = null,
-        FrameRate? animatorRate = null, bool preparePreviewFonts = false)
+        FrameRate? animatorRate = null, bool preparePreviewFonts = false, FrameLoadPreparation? preparation = null)
     {
         var authored = file.Document;
         if (scriptAssets is null)
@@ -156,8 +156,17 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
             animatorRate = animatorRate ?? document.FrameRate
         };
         var cache = new AudioSourceCache(ProjectCache.Resolve(file.CacheProjectDirectory, ProjectCache.AUDIO));
+        using var cancel = preparation is not null
+            ? CancellationTokenSource.CreateLinkedTokenSource(token) : null;
+        ProjectScripts Compile(CancellationToken cancellation) =>
+            ProjectScripts.CompileProject(document.Scripts, document.Resources, resource =>
+                File.ReadAllBytes(AssetDisk.Resolve(file.DirectoryPath, resource.Path)), true, cancellation, file.CacheProjectDirectory);
         try
         {
+            if (preparation is not null && scriptBuild is null)
+            {
+                preparation.StartScripts(Compile, cancel!.Token);
+            }
             var nodes = pipeline.programs.SelectMany(p => p.Value.Nodes.Select(node => (Graph: p.Key, Node: node)))
                 .Concat(pipeline.vfxPrograms.SelectMany(p => p.Value.Nodes.Select(node => (Graph: p.Key, Node: node))))
                 .ToArray();
@@ -174,6 +183,7 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
                 _ = pipeline.PreparePreviewFontsAsync(token);
             }
             var referenced = ProjectReferences.PlaybackMedia(document, CompiledNodes);
+            preparation?.ProbeFirstVideo(file, referenced, decodeMode, cancel!.Token);
             Dictionary<Guid, RigBinding> bindings = [];
             Dictionary<(Guid Rig, Guid? Pose, Guid? Motion), RigPlayback> playbacks = [];
             foreach (var clip in document.Sequence.Tracks.SelectMany(t => t.Clips).Where(c => c.Kind == ClipKind.Rig && !c.ContentDisabled))
@@ -222,9 +232,11 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
                 pipeline.music = await MusicSignals.LoadAsync(file, inputs, token).ConfigureAwait(false);
                 pipeline.propertySet = new(document, pipeline.materials, pipeline.materialPasses, pipeline.MusicAt, pipeline.engine);
             }
+            preparation?.GraphReady();
             var compiled = scriptBuild is { Success: true } && scriptBuild.MatchesRuntime(document)
-                ? scriptBuild : ProjectScripts.CompileProject(document.Scripts, document.Resources, resource =>
-                    File.ReadAllBytes(AssetDisk.Resolve(file.DirectoryPath, resource.Path)), true, token, file.CacheProjectDirectory);
+                ? scriptBuild : preparation?.Scripts is { } compiling ? await compiling.ConfigureAwait(false) : Compile(token);
+            preparation?.ScriptReady(document.Scripts.Any(s => s.Kind != "Shader")
+                ? compiled.FromCache : null);
             if (!compiled.Success)
             {
                 throw new InvalidDataException(compiled.Message);
@@ -262,6 +274,7 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
                     pipeline.passes.Add((graph, node.Id), new(ShaderIncludes.Expand(document.Resources, script?.Path ?? "", script?.Source ?? node.Source)));
                 }
             }
+            preparation?.BindingsReady();
             foreach (var asset in document.Assets.Where(a => referenced.Contains(a.Id)))
             {
                 token.ThrowIfCancellationRequested();
@@ -272,7 +285,8 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
                 }
                 if (asset.Kind == AssetKind.Video)
                 {
-                    var video = await VideoSource.OpenAsync(path, token, mode: decodeMode).ConfigureAwait(false);
+                    var pending = preparation?.TakeProbe(asset.Id);
+                    var video = await (pending ?? VideoSource.OpenAsync(path, token, mode: decodeMode)).ConfigureAwait(false);
                     pipeline.videos.Add(asset.Id, video);
                     pipeline.proxies.Attach(video, file.CacheProjectDirectory, path, asset.ImportSettings);
                 }
@@ -292,12 +306,27 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
                     await pipeline.LoadImageAsync(asset, path, token).ConfigureAwait(false);
                 }
             }
+            preparation?.AssetsReady();
             var metadata = pipeline.videos.ToDictionary(pair => pair.Key, pair => pair.Value.Info);
-            pipeline.Mix = await AudioMix.LoadAsync(CompositionGraph.MixDocument(document),
-                asset => AssetCatalog.ResolvePlayback(file, asset), token, cache, metadata, pipeline.tracks)
-                .ConfigureAwait(false);
-            await pipeline.LoadInputsAsync(cache, metadata, spectrumProgress, token).ConfigureAwait(false);
+            async Task LoadMixAsync(CancellationToken cancellation)
+            {
+                pipeline.Mix = await AudioMix.LoadAsync(CompositionGraph.MixDocument(document),
+                    asset => AssetCatalog.ResolvePlayback(file, asset), cancellation, cache, metadata, pipeline.tracks)
+                    .ConfigureAwait(false);
+            }
+            Task LoadAnalysisAsync(CancellationToken cancellation) =>
+                pipeline.LoadInputsAsync(cache, metadata, spectrumProgress, cancellation);
+            if (preparation is null)
+            {
+                await LoadMixAsync(token).ConfigureAwait(false);
+                await LoadAnalysisAsync(token).ConfigureAwait(false);
+            }
+            else
+            {
+                await preparation.PrepareAudioAsync(LoadMixAsync, LoadAnalysisAsync, token).ConfigureAwait(false);
+            }
             await pipeline.LoadCompositionsAsync(token, trusted, spectrumProgress, decodeMode, scriptAssets, compiled).ConfigureAwait(false);
+            preparation?.CompositionsReady();
             foreach (var child in pipeline.compositions.Values.Distinct())
             {
                 child.ScriptLogged += log => pipeline.ScriptLogged?.Invoke(child.AtInstance(log));
@@ -314,6 +343,11 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
         }
         catch
         {
+            if (cancel is not null)
+            {
+                await cancel.CancelAsync().ConfigureAwait(false);
+                await preparation!.DrainAsync().ConfigureAwait(false);
+            }
             pipeline.Dispose();
             throw;
         }

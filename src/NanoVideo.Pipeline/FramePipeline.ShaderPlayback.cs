@@ -157,14 +157,16 @@ internal sealed partial class FramePipeline
                 }
                 if (GpuRenderSession.Current is { } gpu)
                 {
-                    using var layer = gpu.RenderImage(new(Size.Width, Size.Height, SKColorType.Bgra8888, SKAlphaType.Premul), draw);
-                    playback.Complete(index, token, scrubTarget);
+                    var info = new SKImageInfo(Size.Width, Size.Height, SKColorType.Bgra8888, SKAlphaType.Premul);
                     if (output is not null)
                     {
-                        output.DrawImage(layer, 0, 0);
+                        gpu.RecordLayer(output, info, draw);
+                        playback.Complete(index, token, scrubTarget);
                         playback.ForgetPicture();
                         return emptyLayer;
                     }
+                    using var layer = gpu.RenderImage(info, draw);
+                    playback.Complete(index, token, scrubTarget);
                     using var recorder = new SKPictureRecorder();
                     recorder.BeginRecording(SKRect.Create(Size.Width, Size.Height)).DrawImage(layer, 0, 0);
                     var recorded = recorder.EndRecording();

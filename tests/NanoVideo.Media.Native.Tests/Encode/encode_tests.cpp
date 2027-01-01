@@ -37,6 +37,7 @@ void Encode(int codec, int container, const char *backend, const char *path, int
     Check(std::string(nv_encoder_name(raw)) == backend,
         "Software request used a different backend");
     Check(!*nv_encoder_fallback(raw), "CPU selection cannot be a fallback");
+    Check(nv_encoder_first_packet_age_us(raw) == -1, "Unexpected packet before the first frame");
     Check(nv_encoder_chapter(raw, 0, 100, "Intro") == 0, nv_encoder_error(raw));
     for (int i = 0; i < 3; ++i)
     {
@@ -51,6 +52,7 @@ void Encode(int codec, int container, const char *backend, const char *path, int
         throw std::runtime_error(nv_encoder_error(raw));
     }
     Check(std::filesystem::file_size(path) > 0, "Empty video");
+    Check(nv_encoder_first_packet_age_us(raw) >= 0, "Missing first packet timestamp after finalization");
     Check(nv_encoder_push(raw, pixels.data(), pixels.size(), pitch, 3) != 0, "Write after drain succeeded");
     session.reset();
     std::filesystem::remove("intermediate.nut");

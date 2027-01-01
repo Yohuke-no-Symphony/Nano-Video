@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using NanoVideo.Localization;
-using NanoVideo.Media.Interop;
 using NanoVideo.Core.Frames;
 using NanoVideo.Core.Projects;
 using NanoVideo.Export.Worker;
@@ -21,7 +20,8 @@ public static class FfmpegVideoWriter
     internal static async Task<ExportReport> ExportVerifiedAsync(string executable, string destination, string? audio,
         ProjectDocument document, VideoTime duration, Func<FrameContext, CancellationToken, Task<ReadOnlyMemory<byte>>> render,
         IProgress<double>? progress, CancellationToken token, VideoExportOptions? options, ExportBufferPlan plan,
-        ExportProfile? profile = null, GpuFrameSource? gpu = null)
+        ExportProfile? profile = null,
+        Func<Task<(ExportEncoder Encoder, GpuFrameSource? Frames)>>? bind = null)
     {
         token.ThrowIfCancellationRequested();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(plan.Parallelism);
@@ -53,18 +53,56 @@ public static class FfmpegVideoWriter
         var temporary = Path.Combine(scratch.FullName, "result" + settings.Container.Extension());
         try
         {
-            var start = profile is null ? 0 : Stopwatch.GetTimestamp();
-            var prepared = await PreparedAudio.CreateAsync(executable, probe, scratch.FullName, source?.FullName,
-                document.Range, duration, options.Mix, settings, token).ConfigureAwait(false);
-            if (profile is not null)
+            using var cancel = CancellationTokenSource.CreateLinkedTokenSource(token);
+            var audioTask = bind is not null && options.Mix is not null
+                ? Task.Run(() => PrepareAsync(cancel), cancel.Token) : PrepareAsync(cancel);
+            PreparedAudio prepared;
+            ChapterMetadata[] metadata;
+            long count;
+            try
             {
-                profile.Audio = Stopwatch.GetElapsedTime(start);
+                using var local = bind is null ? ExportEncoder.Open(scratch.FullName, settings, 0, profile) : null;
+                var (session, gpu) = bind is null ? (local!, default(GpuFrameSource)) : await bind().ConfigureAwait(false);
+                var encoder = session.Handle;
+                using var stop = cancel.Token.Register(encoder.Cancel);
+                cancel.Token.ThrowIfCancellationRequested();
+                options.EncoderSelected?.Invoke(encoder.Backend, encoder.FallbackReason);
+
+                // Only the worker's synchronized AudioMix supports concurrent evaluation. Direct packet
+                // copy can trim AAC padding, so its probed duration must precede frame and chapter counts.
+                var directCopy = source is not null && settings.Audio == AudioExportMode.CopyCompatible &&
+                    document.Range.Start == 0 && document.Range.End is null;
+                var overlap = bind is not null && !directCopy;
+                var effective = overlap ? duration : (await audioTask.ConfigureAwait(false)).Duration;
+                metadata = ChapterMetadata.Build(chapters, effective);
+                count = FrameCount(document.Range.Start, effective, document.FrameRate);
+                await EncodeAsync(session, document, count, metadata, render, progress, plan, cancel.Token, profile,
+                    gpu).ConfigureAwait(false);
+                prepared = await audioTask.ConfigureAwait(false);
+                token.ThrowIfCancellationRequested();
+                var mux = profile is null ? 0 : Stopwatch.GetTimestamp();
+                encoder.Complete(temporary, prepared.FilePath);
+                if (profile is not null)
+                {
+                    profile.Mux = Stopwatch.GetElapsedTime(mux);
+                    profile.FirstPacketTimestamp = encoder.FirstPacketTimestamp;
+                }
             }
-            var metadata = ChapterMetadata.Build(chapters, prepared.Duration);
-            var count = FrameCount(document.Range.Start, prepared.Duration, document.FrameRate);
-            await EncodeAsync(scratch.FullName, temporary, prepared.FilePath, document, count, options, settings, metadata,
-                render, progress, plan, token, profile, gpu).ConfigureAwait(false);
-            start = profile is null ? 0 : Stopwatch.GetTimestamp();
+            catch (OperationCanceledException) when (!token.IsCancellationRequested && cancel.IsCancellationRequested)
+            {
+                // A mix failure interrupted rendering. Preserve that error, including the tool's diagnostic.
+                await audioTask.ConfigureAwait(false);
+                throw;
+            }
+            finally
+            {
+                if (!audioTask.IsCompleted)
+                {
+                    await cancel.CancelAsync().ConfigureAwait(false);
+                }
+                await ((Task)audioTask).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            }
+            var start = profile is null ? 0 : Stopwatch.GetTimestamp();
             await ExportProbe.VerifyAsync(probe, temporary, document, settings, count, prepared, metadata, token)
                 .ConfigureAwait(false);
             if (profile is not null)
@@ -93,60 +131,53 @@ public static class FfmpegVideoWriter
         {
             scratch.Delete(recursive: true);
         }
+
+        async Task<PreparedAudio> PrepareAsync(CancellationTokenSource cancel)
+        {
+            var started = profile is null ? 0 : Stopwatch.GetTimestamp();
+            try
+            {
+                return await PreparedAudio.CreateAsync(executable, probe, scratch.FullName, source?.FullName,
+                    document.Range, duration, options.Mix, settings, cancel.Token).ConfigureAwait(false);
+            }
+            catch
+            {
+                await cancel.CancelAsync().ConfigureAwait(false);
+                throw;
+            }
+            finally
+            {
+                if (profile is not null)
+                {
+                    profile.AudioStarted = started;
+                    profile.Audio = Stopwatch.GetElapsedTime(started);
+                }
+            }
+        }
     }
 
     public static long FrameCount(VideoTime start, VideoTime duration, FrameRate rate) => rate.CountFrames(start, duration);
 
-    private static async Task EncodeAsync(string folder, string temporary, string? audio, ProjectDocument document,
-        long count, VideoExportOptions options, VideoExportSettings settings, ChapterMetadata[] chapters,
-        Func<FrameContext, CancellationToken, Task<ReadOnlyMemory<byte>>> render, IProgress<double>? progress,
-        ExportBufferPlan plan, CancellationToken token, ExportProfile? profile, GpuFrameSource? gpu)
+    private static async Task EncodeAsync(ExportEncoder session, ProjectDocument document, long count,
+        ChapterMetadata[] chapters, Func<FrameContext, CancellationToken, Task<ReadOnlyMemory<byte>>> render,
+        IProgress<double>? progress, ExportBufferPlan plan, CancellationToken token, ExportProfile? profile, GpuFrameSource? gpu)
     {
         token.ThrowIfCancellationRequested();
         var stride = checked(document.Width * 4);
         var frameSize = checked(stride * document.Height);
         var capacity = checked(frameSize + plan.PaddingBytes);
         var rate = document.FrameRate;
+        var encoder = session.Handle;
         var start = profile is null ? 0 : Stopwatch.GetTimestamp();
-        VideoEncoderHandle Open()
-        {
-            if (gpu is not null)
-            {
-                try
-                {
-                    return VideoEncoderHandle.OpenGpu(Path.Combine(folder, "gpu.nut"), document.Width,
-                        document.Height, rate.Numerator, rate.Denominator, (int)settings.Codec, (int)settings.EncodeMode,
-                        (int)settings.Container, (int)settings.RateControl, settings.Quality, settings.VideoBitrate,
-                        settings.Speed, settings.Alpha, gpu.Device);
-                }
-                catch (Exception error) when (error is InvalidDataException or EntryPointNotFoundException)
-                {
-                    // No frame has been evaluated. Preserve the requested encoder policy on the pixel input path.
-                    gpu = null;
-                    if (profile is not null)
-                    {
-                        profile.GpuFallbackReason = error.Message;
-                    }
-                }
-            }
-            return VideoEncoderHandle.Open(Path.Combine(folder, "video.nut"), document.Width,
-                document.Height, rate.Numerator, rate.Denominator, (int)settings.Codec, (int)settings.EncodeMode,
-                (int)settings.Container, (int)settings.RateControl, settings.Quality, settings.VideoBitrate, settings.Speed, settings.Alpha);
-        }
-        using var encoder = Open();
-        using var stop = token.Register(encoder.Cancel);
-        token.ThrowIfCancellationRequested();
-        options.EncoderSelected?.Invoke(encoder.Backend, encoder.FallbackReason);
         foreach (var chapter in chapters)
         {
             encoder.AddChapter(chapter.Start, chapter.End, chapter.Title);
         }
         if (profile is not null)
         {
-            profile.Encoder = encoder.Backend;
             profile.ActivePlan = gpu?.Plan ?? plan;
-            profile.Open = Stopwatch.GetElapsedTime(start);
-            start = Stopwatch.GetTimestamp();
+            profile.QueueConversion = gpu?.QueueConversion ?? false;
+            profile.FramesStarted = start;
         }
         var i = 0L;
         void Written(long write)
@@ -162,9 +193,17 @@ public static class FfmpegVideoWriter
         {
             await foreach (var texture in OrderedFrames.Render(rate, count, gpu.Plan, gpu.Render, token).ConfigureAwait(false))
             {
+                await texture.Ready.ConfigureAwait(false);
                 token.ThrowIfCancellationRequested();
                 var write = profile is null ? 0 : Stopwatch.GetTimestamp();
-                encoder.WriteGpu(texture, i);
+                if (gpu.QueueConversion)
+                {
+                    encoder.QueueGpu(texture.Texture, i);
+                }
+                else
+                {
+                    encoder.WriteGpu(texture.Texture, i);
+                }
                 if (profile is not null)
                 {
                     profile.GpuFrames++;
@@ -190,12 +229,6 @@ public static class FfmpegVideoWriter
         if (profile is not null)
         {
             profile.Frames = Stopwatch.GetElapsedTime(start);
-            start = Stopwatch.GetTimestamp();
-        }
-        encoder.Complete(temporary, audio);
-        if (profile is not null)
-        {
-            profile.Mux = Stopwatch.GetElapsedTime(start);
         }
     }
 

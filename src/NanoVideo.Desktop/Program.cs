@@ -71,10 +71,15 @@ internal static class Program
                 return 1;
             }
         }
-        return AppBuilder.Configure<App>()
-            .UsePlatformDetect()
-            .LogToTrace()
-            .StartWithClassicDesktopLifetime(args);
+        var app = AppBuilder.Configure<App>().UsePlatformDetect();
+        // Some remote displays throttle composition swap chains. Keep this process-local
+        // and opt-in, leaving Avalonia's GPU and software fallback order intact.
+        if (OperatingSystem.IsWindows() && string.Equals(Environment.GetEnvironmentVariable("NANOVIDEO_WIN32_COMPOSITION"),
+            nameof(Win32CompositionMode.RedirectionSurface), StringComparison.OrdinalIgnoreCase))
+        {
+            app.With(new Win32PlatformOptions { CompositionMode = [Win32CompositionMode.RedirectionSurface] });
+        }
+        return app.LogToTrace().StartWithClassicDesktopLifetime(args);
     }
 
     private static bool ExportOptions(ReadOnlySpan<string> options, out bool trusted, out string? version)

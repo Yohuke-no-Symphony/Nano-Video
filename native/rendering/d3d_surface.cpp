@@ -7,8 +7,48 @@
 #include <mutex>
 #include <new>
 #include "d3d_surface.h"
+#include <memory>
 
 using Microsoft::WRL::ComPtr;
+
+namespace
+{
+    struct Completion
+    {
+        ComPtr<ID3D11Device> device;
+        void* state;
+        void (*notify)(void*, int);
+        HANDLE event = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+        ~Completion() { if (event) { CloseHandle(event); } }
+
+        static void CALLBACK finish(PTP_CALLBACK_INSTANCE, void* context, PTP_WAIT wait, TP_WAIT_RESULT)
+        {
+            std::unique_ptr<Completion> item(static_cast<Completion*>(context));
+            CloseThreadpoolWait(wait);
+            item->notify(item->state, item->device->GetDeviceRemovedReason());
+        }
+    };
+}
+
+// ANGLE submits to this exact D3D11 device. DXGI signals after all previously
+// submitted work, without making the EGL context current on a waiting thread.
+extern "C" __declspec(dllexport) int nv_gpu_signal(ID3D11Device* device, void* state, void (*notify)(void*, int))
+{
+    ComPtr<IDXGIDevice2> dxgi;
+    if (FAILED(device->QueryInterface(IID_PPV_ARGS(&dxgi)))) { return 0; }
+    std::unique_ptr<Completion> item(new(std::nothrow) Completion{device, state, notify});
+    if (!item || !item->event) { return 0; }
+    auto wait = CreateThreadpoolWait(Completion::finish, item.get(), nullptr);
+    if (!wait) { return 0; }
+    if (FAILED(dxgi->EnqueueSetEvent(item->event)))
+    {
+        CloseThreadpoolWait(wait);
+        return 0;
+    }
+    auto event = item.release()->event;
+    SetThreadpoolWait(wait, event, nullptr);
+    return 1;
+}
 
 namespace
 {

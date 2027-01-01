@@ -2,6 +2,7 @@
 
 #include <memory>
 #include <cstdint>
+#include <future>
 
 struct AVFrame;
 struct AVBufferRef;
@@ -34,7 +35,7 @@ public:
 #ifdef _WIN32
     virtual AVBufferRef *CreateDecoderDevice() const noexcept = 0;
 #elif defined(__APPLE__)
-    virtual AVFrame *CopyPlanes(const AVFrame &frame) = 0;
+    virtual AVFrame *CopyPlanes(const AVFrame &frame, std::shared_future<bool> &ready) = 0;
 #endif
     virtual VideoTexture Convert(const AVFrame &frame, const Conversion &params) = 0;
 };

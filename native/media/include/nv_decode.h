@@ -6,6 +6,8 @@ extern "C" {
 #endif
 
 enum { NV_DECODE_OK = 0, NV_DECODE_EOF = 1, NV_DECODE_INVALID = 2, NV_DECODE_CANCELLED = 6, NV_DECODE_SUPERSEDED = 10 };
+// Warm the immutable BT.709 transfer table shared by GPU video decoders. No input or GPU device is required.
+NV_API int nv_decode_prepare_transfer(void);
 NV_API int nv_decode_create(void **session, int mode, char *error, uint32_t capacity);
 NV_API int nv_decode_open(void *session, const char *path, int stream, int rotation, char *error, uint32_t capacity);
 // Bind a borrowed MTLDevice or ID3D11Device at open. Unsupported paths still return regular BGRA frames.

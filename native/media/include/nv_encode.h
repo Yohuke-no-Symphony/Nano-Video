@@ -61,6 +61,11 @@ NV_API int32_t nv_encoder_chapter(nv_encoder *encoder, int64_t start_ms, int64_t
 NV_API int32_t nv_encoder_push(nv_encoder *encoder, const uint8_t *bgra, uint64_t bytes, int32_t stride, int64_t index);
 /* Borrow a completed single-sample BGRA8Unorm MTLTexture or ID3D11Texture2D for this call only. */
 NV_API int32_t nv_encoder_push_gpu(nv_encoder *encoder, void *texture, int64_t index);
+/* Borrow a completed texture through the next GPU write, mux or destroy call.
+   At most one conversion remains outstanding. A failed write also releases the prior input. */
+NV_API int32_t nv_encoder_queue_gpu(nv_encoder *encoder, void *texture, int64_t index);
+/* Microseconds since the first encoded packet was received, or -1 until then. */
+NV_API int64_t nv_encoder_first_packet_age_us(const nv_encoder *encoder);
 /* Flushes and closes the video, then muxes the optional first audio stream into the chosen container. */
 NV_API int32_t nv_encoder_mux(nv_encoder *encoder, const char *output_path, const char *audio_path);
 /* Only cancellation can run concurrently. Destroy after all calls have returned. */

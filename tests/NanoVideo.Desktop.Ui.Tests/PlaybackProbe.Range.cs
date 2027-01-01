@@ -203,6 +203,9 @@ internal static partial class PlaybackProbe
     {
         waitForPreviousMs = Math.Max(0, Milliseconds(released, sample.Started)),
         evaluationMs = Milliseconds(sample.Started, sample.Submitted),
+        workerMs = Elapsed(sample.WorkerStarted, sample.Prepared),
+        workerToUiMs = Elapsed(sample.Prepared, sample.Dispatched),
+        gpuReadyToSubmitMs = Elapsed(sample.GpuReady, sample.Submitted),
         dispatchMs = Milliseconds(sample.Submitted, sample.DrawStarted),
         drawMs = Milliseconds(sample.DrawStarted, sample.DrawFinished),
         gpuMs = Milliseconds(sample.DrawFinished, sample.Completed),
@@ -219,6 +222,12 @@ internal static partial class PlaybackProbe
         gpuComposed = shown.Count(s => s.Render.GpuCompose > TimeSpan.Zero),
         gpuPresented = shown.Count(s => s.PreparedTextureUsed && s.Render.GpuCompose > TimeSpan.Zero),
         gpuComposeMs = Distribution(shown.Select(s => s.Render.GpuCompose.TotalMilliseconds)),
+        textureImportMs = Distribution(shown.Where(s => s.TextureImport > TimeSpan.Zero)
+            .Select(s => s.TextureImport.TotalMilliseconds)),
+        magnificationMs = Distribution(shown.Where(s => s.Magnification > TimeSpan.Zero)
+            .Select(s => s.Magnification.TotalMilliseconds)),
+        windowReadbackMs = Distribution(shown.Where(s => s.WindowReadback > TimeSpan.Zero)
+            .Select(s => s.WindowReadback.TotalMilliseconds)),
         gpuVideoFrames = shown.Sum(s => s.Render.GpuVideoFrames),
         cpuVideoFrames = shown.Sum(s => s.Render.CpuVideoFrames),
         decoders = shown.Select(s => s.Render.Decoder).OfType<string>().Distinct().ToArray(),

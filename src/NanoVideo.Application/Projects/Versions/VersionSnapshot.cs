@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json;
 using NanoVideo.Localization;
@@ -28,6 +29,12 @@ public sealed class VersionSnapshot : IDisposable
     public string[] Inputs { get; }
     public string? VersionId { get; }
     internal ProjectFile Origin { get; }
+
+    public (long Started, long Frozen, bool? ScriptCacheHit) Preparation { get; private set; }
+
+    /// <summary>Attach local diagnostics to the in-memory snapshot without changing the retained design.</summary>
+    public void RecordPreparation(long started, bool? scriptCacheHit) =>
+        Preparation = (started, Stopwatch.GetTimestamp(), scriptCacheHit);
 
     /// <summary>Checks queued copies and designs for changes. Rejects altered jobs before exporting or retaining them as the original version.</summary>
     public void Verify()

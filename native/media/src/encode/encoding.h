@@ -2,6 +2,7 @@
 #include "nv_encode.h"
 
 #include <atomic>
+#include <chrono>
 #include <deque>
 #include <memory>
 #include <stdexcept>
@@ -83,6 +84,7 @@ struct GpuConverter
 {
     virtual ~GpuConverter() = default;
     virtual void Convert(void *texture, AVFrame *frame) = 0;
+    virtual void Wait() = 0;
 };
 
 std::unique_ptr<GpuConverter> CreateGpuConverter(void *device, AVCodecContext *codec, std::string_view backend);
@@ -98,6 +100,7 @@ Codec OpenCodec(const nv_encode_config &config, std::string &failures, void *dev
 
 struct nv_encoder
 {
+    std::chrono::steady_clock::time_point firstPacket{};
     std::atomic<bool> cancelled{false};
     std::unique_ptr<nv::encode::GpuConverter> converter;
     std::deque<std::unique_ptr<AVFrame, nv::encode::FrameDeleter>> inFlight;
@@ -116,13 +119,16 @@ struct nv_encoder
     int64_t submitted = 0;
     int64_t written = 0;
     bool finished = false;
+    bool pendingConversion = false;
     bool retainFrames = false;
 
     ~nv_encoder();
     void Open(const nv_encode_config &config, const char *path, void *device);
     void SetFrameProperties();
     void Push(const uint8_t *pixels, uint64_t length, int32_t stride, int64_t index);
-    void PushGpu(void *texture, int64_t index);
+    void PushGpu(void *texture, int64_t index, bool queued);
+    void FinishConversion();
+    void DiscardConversion() noexcept;
     void Submit(int64_t index);
     void Receive(bool draining);
     void Mux(const char *outputPath, const char *audioPath);

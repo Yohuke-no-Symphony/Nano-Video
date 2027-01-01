@@ -10,6 +10,7 @@ internal sealed class PreviewScheduler
     private bool lastSimplified;
     private bool lastExact;
     private bool fullPlayback;
+    private double previousCost;
 
     internal bool Buffered { get; private set; }
     internal bool Limited => Buffered && cadence.Limited;
@@ -32,6 +33,7 @@ internal sealed class PreviewScheduler
     {
         last = Due = -1;
         fullPlayback = false;
+        previousCost = 0;
         Pending = null;
     }
 
@@ -88,16 +90,25 @@ internal sealed class PreviewScheduler
         }
     }
 
-    internal bool NeedsRecovery(PreviewRequest request, double position)
+    internal double? RecoveryDelay(PreviewSlot slot, double position, double elapsed)
     {
-        if (!Buffered || request.Slot.Index >= cadence.SlotAt(position))
+        if (!Buffered)
         {
-            return false;
+            return null;
+        }
+        // A single stall need not cost a second batch of frames. Repeated slow evaluations
+        // still move the recovery target forward by their actual production cost.
+        var delay = fullPlayback && previousCost > 0 ? Math.Min(previousCost, elapsed) : elapsed;
+        previousCost = elapsed;
+        if (slot.Index >= cadence.SlotAt(position) ||
+            Pending is { } queued && queued.Slot.Index >= cadence.SlotAt(position + delay))
+        {
+            return null;
         }
         // Replace only pending requests. The pipeline advances state at the source frame rate.
         Pending = null;
-        last = request.Slot.Index;
-        return true;
+        last = slot.Index;
+        return delay;
     }
 
     internal bool NeedsRefill(double position) =>

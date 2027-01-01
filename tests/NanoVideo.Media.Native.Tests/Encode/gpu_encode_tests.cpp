@@ -49,8 +49,7 @@ bool IntelMf()
     return value && std::string_view(value) == "intel_mf";
 }
 
-// Vary both chroma axes and the order of the bars. Reuse a single source
-// texture immediately after each push to exercise lifetime and ordering.
+// Vary both chroma axes and the order of the bars to expose premature reuse.
 std::vector<uint32_t> Bars(int frame)
 {
     constexpr uint32_t colors[]{0xff000000, 0xffffffff, 0xffff0000, 0xff00ff00, 0xff0000ff};
@@ -69,7 +68,7 @@ std::vector<uint32_t> Bars(int frame)
 struct Source
 {
     id<MTLDevice> device = MTLCreateSystemDefaultDevice();
-    id<MTLTexture> texture;
+    id<MTLTexture> textures[2];
     const char *backend = "videotoolbox";
 
     Source()
@@ -79,12 +78,16 @@ struct Source
             width:WIDTH height:HEIGHT mipmapped:NO];
         desc.storageMode = MTLStorageModeShared;
         desc.usage = MTLTextureUsageShaderRead;
-        texture = [device newTextureWithDescriptor:desc];
-        Check(texture != nil, "Create Metal input texture");
+        for (auto &texture : textures)
+        {
+            texture = [device newTextureWithDescriptor:desc];
+            Check(texture != nil, "Create Metal input texture");
+        }
     }
     void *Device() { return (__bridge void *)device; }
-    void *Upload(const std::vector<uint32_t> &pixels)
+    void *Upload(const std::vector<uint32_t> &pixels, int slot)
     {
+        auto texture = textures[slot];
         [texture replaceRegion:MTLRegionMake2D(0, 0, WIDTH, HEIGHT) mipmapLevel:0 withBytes:pixels.data()
            bytesPerRow:PITCH];
         return (__bridge void *)texture;
@@ -95,7 +98,7 @@ struct Source
 {
     ID3D11Device *device = nullptr;
     ID3D11DeviceContext *context = nullptr;
-    ID3D11Texture2D *texture = nullptr;
+    ID3D11Texture2D *textures[2]{};
     const char *backend = Enabled("NANOVIDEO_TEST_QSV") ? "qsv" : IntelMf() ? "mf" :
         Enabled("NANOVIDEO_TEST_NVENC") ? "nvenc" : "amf";
 
@@ -135,17 +138,24 @@ struct Source
         desc.ArraySize = desc.MipLevels = desc.SampleDesc.Count = 1;
         desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
         desc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
-        Check(SUCCEEDED(device->CreateTexture2D(&desc, nullptr, &texture)), "Create D3D11 input texture");
+        for (auto &texture : textures)
+        {
+            Check(SUCCEEDED(device->CreateTexture2D(&desc, nullptr, &texture)), "Create D3D11 input texture");
+        }
     }
     ~Source()
     {
-        if (texture) { texture->Release(); }
+        for (auto *texture : textures)
+        {
+            if (texture) { texture->Release(); }
+        }
         if (context) { context->Release(); }
         if (device) { device->Release(); }
     }
     void *Device() { return device; }
-    void *Upload(const std::vector<uint32_t> &pixels)
+    void *Upload(const std::vector<uint32_t> &pixels, int slot)
     {
+        auto *texture = textures[slot];
         context->UpdateSubresource(texture, 0, nullptr, pixels.data(), PITCH, 0);
         return texture;
     }
@@ -256,7 +266,7 @@ struct Verification
     }
 };
 
-void Encode(Source &source, int codec, AVCodecID expected, const char *prefix, bool optional = false)
+void Encode(Source &source, int codec, AVCodecID expected, const char *prefix, bool queued, bool optional = false)
 {
     const auto mode = IntelMf() ? NV_ENCODE_AUTO : NV_ENCODE_GPU;
     nv_encode_config config{sizeof(config), codec, mode, WIDTH, HEIGHT, 60, 1,
@@ -274,18 +284,49 @@ void Encode(Source &source, int codec, AVCodecID expected, const char *prefix, b
     std::unique_ptr<nv_encoder, decltype(&nv_encoder_destroy)> session(raw, nv_encoder_destroy);
     std::string backend = std::string(prefix) + source.backend;
     Check(nv_encoder_name(raw) == backend, "Did not use the requested hardware encoder");
-    std::printf("%s\n", nv_encoder_name(raw));
+    std::printf("%s %s\n", nv_encoder_name(raw), queued ? "queued" : "synchronous");
+    Check(nv_encoder_first_packet_age_us(raw) == -1, "Reported a packet before encoding");
+    const auto push = queued ? nv_encoder_queue_gpu : nv_encoder_push_gpu;
     for (int i = 0; i < COUNT; ++i)
     {
-        auto *texture = source.Upload(Bars(i));
-        Check(nv_encoder_push_gpu(raw, texture, i) == NV_ENCODE_OK, nv_encoder_error(raw));
+        auto *texture = source.Upload(Bars(i), queued ? i % 2 : 0);
+        Check(push(raw, texture, i) == NV_ENCODE_OK, nv_encoder_error(raw));
+        if (queued && i == 0)
+        {
+            Check(nv_encoder_first_packet_age_us(raw) == -1, "First conversion should still be pending");
+        }
     }
     Check(nv_encoder_mux(raw, OUTPUT, nullptr) == NV_ENCODE_OK, nv_encoder_error(raw));
+    Check(nv_encoder_first_packet_age_us(raw) >= 0, "Missing first packet time after drain");
     session.reset();
     Verification().Run(expected);
     if (optional) { std::printf("Optional %s verified\n", backend.c_str()); }
     std::filesystem::remove(INTERMEDIATE);
     std::filesystem::remove(OUTPUT);
+}
+
+void AbortConversion(Source &source, bool cancel)
+{
+    nv_encode_config config{sizeof(config), NV_ENCODE_H264, IntelMf() ? NV_ENCODE_AUTO : NV_ENCODE_GPU,
+        WIDTH, HEIGHT, 60, 1, NV_ENCODE_MP4, NV_RATE_VBR, 17, 8000000, 2, 0};
+    nv_encoder *raw = nullptr;
+    char error[2048]{};
+    Check(nv_encoder_create_gpu(&config, INTERMEDIATE, source.Device(), &raw, error, sizeof(error)) == NV_ENCODE_OK, error);
+    std::unique_ptr<nv_encoder, decltype(&nv_encoder_destroy)> session(raw, nv_encoder_destroy);
+    Check(nv_encoder_queue_gpu(raw, source.Upload(Bars(0), 0), 0) == NV_ENCODE_OK, nv_encoder_error(raw));
+    if (cancel)
+    {
+        nv_encoder_cancel(raw);
+        Check(nv_encoder_mux(raw, OUTPUT, nullptr) == NV_ENCODE_CANCELLED, "Cancellation should abort conversion");
+    }
+    else
+    {
+        Check(nv_encoder_queue_gpu(raw, source.Upload(Bars(1), 1), 2) == NV_ENCODE_INVALID,
+            "Accepted a non-sequential queued index");
+    }
+    Check(nv_encoder_first_packet_age_us(raw) == -1, "Submitted an invalid or cancelled frame");
+    session.reset();
+    std::filesystem::remove(INTERMEDIATE);
 }
 
 int Run()
@@ -314,16 +355,21 @@ int Run()
 #ifdef _WIN32
         source.Open();
 #endif
-        Encode(source, NV_ENCODE_H264, AV_CODEC_ID_H264, "h264_");
-        Encode(source, NV_ENCODE_HEVC, AV_CODEC_ID_HEVC, "hevc_");
+        AbortConversion(source, true);
+        AbortConversion(source, false);
+        for (bool queued : {false, true})
+        {
+            Encode(source, NV_ENCODE_H264, AV_CODEC_ID_H264, "h264_", queued);
+            Encode(source, NV_ENCODE_HEVC, AV_CODEC_ID_HEVC, "hevc_", queued);
+        }
 #ifdef _WIN32
         if (Enabled("NANOVIDEO_TEST_QSV"))
         {
-            Encode(source, NV_ENCODE_VP9, AV_CODEC_ID_VP9, "vp9_", true);
+            Encode(source, NV_ENCODE_VP9, AV_CODEC_ID_VP9, "vp9_", true, true);
         }
         if (!IntelMf())
         {
-            Encode(source, NV_ENCODE_AV1, AV_CODEC_ID_AV1, "av1_", true);
+            Encode(source, NV_ENCODE_AV1, AV_CODEC_ID_AV1, "av1_", true, true);
         }
 #endif
     }

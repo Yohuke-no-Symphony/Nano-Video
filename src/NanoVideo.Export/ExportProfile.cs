@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 
 namespace NanoVideo.Export;
 
@@ -16,6 +17,20 @@ internal sealed class ExportProfile(string directory)
     private long previousWrite;
     private readonly List<long> writeIntervals = [];
 
+    internal long ModulesLoaded { get; set; }
+    internal long RequestRead { get; set; }
+    internal long Restored { get; set; }
+    internal long LoadStarted { get; set; }
+    internal object? PipelineLoad { get; set; }
+    internal long AudioStarted { get; set; }
+    internal long OpenStarted { get; set; }
+    internal long FramesStarted { get; set; }
+    internal long TransferStarted { get; set; }
+    internal bool? TransferPrepared { get; set; }
+    internal TimeSpan Transfer { get; set; }
+    internal TimeSpan Device { get; set; }
+    private long firstFrame;
+    internal long? FirstPacketTimestamp { get; set; }
     internal TimeSpan Load { get; set; }
     internal TimeSpan Audio { get; set; }
     internal TimeSpan Open { get; set; }
@@ -24,6 +39,7 @@ internal sealed class ExportProfile(string directory)
     internal TimeSpan Verify { get; set; }
     internal string Encoder { get; set; } = "";
     internal long GpuFrames { get; set; }
+    internal bool QueueConversion { get; set; }
     internal string? GpuAdapter { get; set; }
     private long gpuVideoFrames;
     private long cpuVideoFrames;
@@ -92,6 +108,10 @@ internal sealed class ExportProfile(string directory)
         {
             writeIntervals.Add(finished - previousWrite);
         }
+        else
+        {
+            firstFrame = start;
+        }
         previousWrite = finished;
         writtenFrames++;
         if ((writtenFrames - 1) % 24 == 0)
@@ -118,8 +138,10 @@ internal sealed class ExportProfile(string directory)
         return Stopwatch.GetElapsedTime(0, writeIntervals[index]).TotalMilliseconds;
     }
 
-    internal void Save(ExportBufferPlan plan)
+    internal JsonObject? Measure(ExportBufferPlan plan)
     {
+        double? At(long timestamp) => timestamp == 0 ? null : Stopwatch.GetElapsedTime(started, timestamp).TotalMilliseconds;
+
         plan = ActivePlan ?? plan;
         try
         {
@@ -129,6 +151,11 @@ internal sealed class ExportProfile(string directory)
             writeIntervals.Sort();
             var sample = new
             {
+                profileVersion = 2, workerStarted = started, modulesLoadedMs = At(ModulesLoaded), requestReadMs = At(RequestRead),
+                restoredMs = At(Restored), loadStartMs = At(LoadStarted), deviceMs = Device.TotalMilliseconds,
+                transferStartMs = At(TransferStarted), transferPrepared = TransferPrepared, transferPrepareMs = Transfer.TotalMilliseconds,
+                pipelineLoad = PipelineLoad, audioStartMs = At(AudioStarted), encoderOpenStartMs = At(OpenStarted), framesStartMs = At(FramesStarted),
+                workerFirstFrameSubmittedMs = At(firstFrame), workerFirstPacketMs = At(FirstPacketTimestamp ?? 0),
                 workerMs = elapsed.TotalMilliseconds, workerFps = writtenFrames / elapsed.TotalSeconds,
                 framesFps = Frames > TimeSpan.Zero ? writtenFrames / Frames.TotalSeconds : 0,
                 loadMs = Load.TotalMilliseconds, audioMs = Audio.TotalMilliseconds,
@@ -147,6 +174,7 @@ internal sealed class ExportProfile(string directory)
                 muxMs = Mux.TotalMilliseconds, verifyMs = Verify.TotalMilliseconds,
                 writtenFrames, parallelism = plan.Parallelism, rasterParallelism = plan.RasterParallelism,
                 bufferCount = plan.BufferCount,
+                gpuQueueConversion = QueueConversion, gpuRingSize = GpuFrames == 0 ? 0 : plan.BufferCount + (QueueConversion ? 1 : 0),
                 paddingBytes = plan.PaddingBytes, encoder = Encoder,
                 gpuFrames = GpuFrames, gpuVideoFrames, cpuVideoFrames, gpuAdapter = GpuAdapter,
                 gpuComposeMs = GpuCompose.TotalMilliseconds, gpuFallbackReason = GpuFallbackReason,
@@ -154,7 +182,28 @@ internal sealed class ExportProfile(string directory)
                 peakWorkingSetBytes = peak > 0 ? peak : Math.Max(sampledPeak, process.WorkingSet64),
                 peakWorkingSetSampled = peak == 0
             };
-            var path = Path.Combine(directory, $"export-{Guid.NewGuid():N}.json");
+            return JsonSerializer.SerializeToNode(sample)?.AsObject();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or NotSupportedException
+            or System.ComponentModel.Win32Exception)
+        {
+            return null;
+        }
+    }
+
+    internal void Save(ExportBufferPlan plan)
+    {
+        if (Measure(plan) is { } sample)
+        {
+            Save(Guid.NewGuid(), sample);
+        }
+    }
+
+    internal void Save(Guid jobId, JsonObject sample)
+    {
+        try
+        {
+            var path = Path.Combine(directory, $"export-{jobId:N}.json");
             using var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
             JsonSerializer.Serialize(output, sample);
         }

@@ -58,7 +58,21 @@ internal static partial class PlaybackProbe
             {
                 return ProfileCaseAsync(root.FullName, timeout.Token).GetAwaiter().GetResult();
             }
-            AppBuilder.Configure<App>().UsePlatformDetect().SetupWithoutStarting();
+            var app = AppBuilder.Configure<App>().UsePlatformDetect();
+            if (OperatingSystem.IsWindows() && WindowsComposition is { Length: > 0 } name)
+            {
+                if (!Enum.TryParse<Win32CompositionMode>(name, true, out var mode) || !Enum.IsDefined(mode))
+                {
+                    throw new ArgumentException($"Unknown Win32 composition mode: {name}.");
+                }
+                // Compare system compositor clocks without changing the renderer or silently falling back.
+                app.With(new Win32PlatformOptions
+                {
+                    CompositionMode = [mode],
+                    RenderingMode = [Win32RenderingMode.AngleEgl]
+                });
+            }
+            app.SetupWithoutStarting();
             using var activity = OperatingSystem.IsMacOS() ? new PlaybackProbeActivity(rangeProbe || scrub) : null;
             var seconds = args.Contains("--long") ? 600 : args.Contains("--quick") ? 3 : 30;
             var external = args.Contains("--trusted-case");
@@ -427,6 +441,7 @@ internal static partial class PlaybackProbe
                     expected = cadence * duration,
                     missedDeadlines = cadence * duration - onTimeCount,
                     mostConsecutiveMisses = onTime.Zip(onTime.Skip(1), (a, b) => b - a - 1).Max(),
+                    timing = SummarizeTiming(measured, cadence, duration),
                     preparedTextures = rendered.Count(frame => frame.PreparedTextureUsed),
                     reusedTextures = measured.Count(frame => frame.ReusedTexture),
                     compositeMs = Distribution(measured.Where(frame => frame.CompositeReady > 0)
@@ -493,7 +508,9 @@ internal static partial class PlaybackProbe
         using var file = new StreamWriter(Path.Combine(directory, $"{prefix}-{phase}.csv"));
         const string HEADER = "index,status,divisor,requestedMs,submittedMs,drawMs,completedMs,audioOffsetMs,draws," +
             "videoMs,scriptMs,shaderMs,replay,compositeReadyMs,compositeMs,preparedTextureUsed,drawFinishedMs," +
-            "totalGcPauseMsAtRequest,fullGcCountAtRequest,lastDrawMs,firstSelectionOffsetMs,lastSelectionOffsetMs";
+            "totalGcPauseMsAtRequest,fullGcCountAtRequest,lastDrawMs,firstSelectionOffsetMs,lastSelectionOffsetMs," +
+            "session,generation,slot,startedMs,workerStartedMs,preparedMs,dispatchedMs,gpuReadyMs,submittedOffsetMs," +
+            "textureImportMs,magnificationMs,windowReadbackMs,usesCompletionSignal";
         file.WriteLine(HEADER);
         var emptyFields = new string(',', HEADER.Count(c => c == ',') - 1);
         for (var slot = cadence; slot < cadence * (1 + seconds); slot++)
@@ -518,7 +535,11 @@ internal static partial class PlaybackProbe
                 $"{render.Shader.TotalMilliseconds:F4},{render.ReplayedFrames},{At(sample.CompositeReady)}," +
                 $"{sample.CompositeMilliseconds:F4},{sample.PreparedTextureUsed},{At(sample.DrawFinished)}," +
                 $"{sample.PausedAtRequest.TotalMilliseconds:F4},{sample.CollectionsAtRequest},{At(sample.LastDrawStarted)}," +
-                $"{SelectionOffset(sample.FirstSelectionSeconds):F4},{SelectionOffset(sample.LastSelectionSeconds):F4}"));
+                $"{SelectionOffset(sample.FirstSelectionSeconds):F4},{SelectionOffset(sample.LastSelectionSeconds):F4}," +
+                $"{sample.Session},{sample.Generation},{sample.Slot},{At(sample.Started)},{At(sample.WorkerStarted)}," +
+                $"{At(sample.Prepared)},{At(sample.Dispatched)},{At(sample.GpuReady)},{SelectionOffset(sample.SubmittedAtSeconds):F4}," +
+                $"{sample.TextureImport.TotalMilliseconds:F4},{sample.Magnification.TotalMilliseconds:F4}," +
+                $"{sample.WindowReadback.TotalMilliseconds:F4},{sample.UsesCompletionSignal}"));
         }
     }
 

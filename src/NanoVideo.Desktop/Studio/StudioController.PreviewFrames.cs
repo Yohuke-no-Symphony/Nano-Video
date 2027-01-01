@@ -13,6 +13,8 @@ namespace NanoVideo.Desktop.Studio;
 internal sealed partial class StudioController
 {
     private bool presenting;
+    private readonly PlaybackSubmissions submissions = new(GpuRenderSession.MaxPendingFrames);
+    private readonly Guid previewSession = Guid.NewGuid();
     private PreviewRequest? activeScrub;
     private long presentedGeneration = -1;
     internal event Action<PreviewSample>? PreviewRequested;
@@ -41,15 +43,18 @@ internal sealed partial class StudioController
     }
 
     private void UpdatePosition(VideoTime time, bool predict = false, double recoverySeconds = 0,
-        bool resumeScrub = false)
+        bool resumeScrub = false, bool refill = false)
     {
         if (pipeline is not { } current)
         {
             return;
         }
-        position = Math.Clamp(time, 0, current.Duration);
-        transport.SetPosition(position);
-        RefreshWindowViews();
+        if (!refill)
+        {
+            position = Math.Clamp(time, 0, current.Duration);
+            transport.SetPosition(position);
+            RefreshWindowViews();
+        }
         var cadence = PreviewCadence.Create(Document.FrameRate, predict ? transport.PreviewFrameRate : 0,
             Document.Range.Start, current.Duration);
         var previousGeneration = previewGeneration;
@@ -63,13 +68,17 @@ internal sealed partial class StudioController
         }
         var next = scheduler.Select(position, transport.Quality, scrubbing, transport.ShouldSimplify(scrubbing),
             recoverySeconds, out var dueChanged, priming);
-        if (predict && playbackFrames.NeedsRefresh(position, scheduler.Limited))
+        if (!refill && predict && playbackFrames.NeedsRefresh(position, scheduler.Limited))
         {
             preview.RefreshFrame();
         }
         if (dueChanged)
         {
             SequenceEditor.FrameReady(current);
+        }
+        if (!refill && (dueChanged || next.HasValue))
+        {
+            UpdateBeat();
         }
         if (next is not { } plan)
         {
@@ -90,7 +99,6 @@ internal sealed partial class StudioController
         var reuse = (interactive || resumeScrub) && full &&
             seeking is { IsCancellationRequested: false } && !plan.Invalidate &&
             activeScrub is { } active && active.MatchesFullScrub(current, frame, previousGeneration, token);
-        UpdateBeat();
         if (interactive && reuse)
         {
             // The playhead returned to the exact in-flight frame. Drop the pending detour.
@@ -107,7 +115,10 @@ internal sealed partial class StudioController
             ? null : new PreviewRender(plan.OutputDivisor) { Simplified = plan.Simplified, Exact = plan.Exact };
         if (PreviewRequested is { } observe)
         {
-            sample = new(sourceFrame, profile!);
+            sample = new(sourceFrame, profile!)
+            {
+                Session = previewSession, Generation = previewGeneration, Slot = plan.Slot.Index
+            };
             observe(sample);
         }
         scheduler.Pending = new(current, frame, token,
@@ -164,8 +175,24 @@ internal sealed partial class StudioController
                     var target = request;
                     var ready = TakePreparedPreview(target);
                     // The worker owns the candidate even when cancellation wins the race to start it.
-                    (picture, texture) = await Task.Run(() => target.Pipeline.PrepareDisplayAsync(target.Frame,
-                        token, target.Profile, playback ? target.NextSourceFrame : null, seek?.Token, ready));
+                    (picture, texture) = await Task.Run(() => PrepareAsync(target, seek?.Token, ready));
+                    if (request.Sample is { } dispatched)
+                    {
+                        dispatched.Dispatched = Stopwatch.GetTimestamp();
+                    }
+                }
+                if (seek is not null && texture is not null)
+                {
+                    // Keep the active seek adoptable while the GPU is finishing the exact release frame.
+                    try
+                    {
+                        await texture.Ready;
+                    }
+                    catch
+                    {
+                        texture.ReleaseFrame(picture);
+                        throw;
+                    }
                 }
                 if (!playback && scheduler.Pending is { ReuseActiveScrub: true } resumed)
                 {
@@ -181,21 +208,21 @@ internal sealed partial class StudioController
                         adopted.Started = started;
                     }
                 }
-                if (request.Generation != previewGeneration || token.IsCancellationRequested ||
-                    seek?.IsCancellationRequested == true || playback && !player.IsPlaying && !priming)
+                if (playback && seek is null)
                 {
-                    if (texture is null)
-                    {
-                        picture.Dispose();
-                    }
-                    else
-                    {
-                        texture.ReleaseFrame(picture);
-                    }
-                    continue;
+                    // Only one evaluation runs at a time. Publication can overlap the next evaluation.
+                    await ScheduleFrameAsync(request, picture, texture);
                 }
-                PublishFrame(request, picture, texture);
-                if (playback && request.Generation == previewGeneration)
+                else
+                {
+                    CompleteFrame(request, picture, texture, null, seek?.IsCancellationRequested == true);
+                }
+                if (playback && priming && scheduler.Pending is null && !scheduler.NeedsRefill(position))
+                {
+                    // Start the audio clock only once all primed frames have become visible to the queue.
+                    await submissions.Completion;
+                }
+                if (playback && request.Generation == previewGeneration && !token.IsCancellationRequested)
                 {
                     RefillPreview(request, started);
                 }
@@ -223,14 +250,70 @@ internal sealed partial class StudioController
         presenting = false;
     }
 
+    private Task ScheduleFrameAsync(PreviewRequest request, SKPicture picture, GpuTexture? texture) =>
+        submissions.Schedule(texture?.Ready ?? Task.CompletedTask,
+            failure => CompleteFrame(request, picture, texture, failure));
+
+    private static async Task<(SKPicture Picture, GpuTexture? Texture)> PrepareAsync(PreviewRequest request,
+        CancellationToken? seek, SKPicture? candidate)
+    {
+        if (request.Sample is { } sample)
+        {
+            sample.WorkerStarted = Stopwatch.GetTimestamp();
+        }
+        var result = await request.Pipeline.PrepareDisplayAsync(request.Frame, request.Token, request.Profile,
+            request.Requested == 0 ? null : request.NextSourceFrame, seek, candidate).ConfigureAwait(false);
+        if (request.Sample is { } prepared)
+        {
+            prepared.Prepared = Stopwatch.GetTimestamp();
+        }
+        return result;
+    }
+
+    private void CompleteFrame(PreviewRequest request, SKPicture picture, GpuTexture? texture,
+        Exception? failure, bool superseded = false)
+    {
+        if (request.Sample is { } sample && texture is not null && !sample.ReusedScrub)
+        {
+            sample.GpuReady = texture.ReadyAt;
+            sample.UsesCompletionSignal = texture.UsesCompletionSignal;
+        }
+        if (failure is not null || superseded || request.Generation != previewGeneration ||
+            request.Token.IsCancellationRequested || request.Requested != 0 && !player.IsPlaying && !priming)
+        {
+            if (texture is null)
+            {
+                picture.Dispose();
+            }
+            else
+            {
+                texture.ReleaseFrame(picture);
+            }
+            if (failure is not null)
+            {
+                ShowFrameError(request, failure);
+            }
+            return;
+        }
+        try
+        {
+            PublishFrame(request, picture, texture);
+        }
+        catch (Exception error)
+        {
+            ShowFrameError(request, error);
+        }
+    }
+
     private void PublishFrame(PreviewRequest request, SKPicture picture, GpuTexture? texture)
     {
         var offset = Document.Range.Start;
         double Time() => request.Requested == 0 ? request.Slot.Seconds :
             Volatile.Read(ref priming) ? Volatile.Read(ref position) : player.PositionSeconds - offset;
-        request.Sample?.Submit();
+        var now = Time();
+        request.Sample?.Submit(now);
         // Evaluate eligibility against the clock at submission, even if the UI ticker stalled during preparation.
-        playbackFrames.Enqueue(request, picture, Time(), texture);
+        playbackFrames.Enqueue(request, picture, now, texture);
         if (request.Requested == 0 || request.Slot.Index == scheduler.Due)
         {
             SequenceEditor.FrameReady(request.Pipeline);
@@ -253,10 +336,15 @@ internal sealed partial class StudioController
         {
             scheduler.Observe(request, divisor, Stopwatch.GetElapsedTime(request.Requested).TotalSeconds);
         }
-        // When capped, prefetch only queues frames. Invalidate on presentation deadlines to avoid redrawing at the display rate.
-        if (scheduler.Limited && request.Generation == presentedGeneration &&
-            request.Slot.Index > scheduler.Due)
+        // The render callback picks a frame by audio time. Reuse it across a generation and let
+        // the display ticker invalidate prefetched frames instead of repainting the current one.
+        if (request.Requested != 0 && request.Generation == presentedGeneration)
         {
+            if (request.Slot.Index <= scheduler.Due ||
+                !scheduler.Limited && request.Slot.Seconds <= now + request.Slot.Interval)
+            {
+                preview.RefreshFrame();
+            }
             return;
         }
         presentedGeneration = request.Generation;
@@ -301,14 +389,15 @@ internal sealed partial class StudioController
         if (!priming)
         {
             var now = player.PositionSeconds - offset;
-            if (scheduler.NeedsRecovery(request, now))
+            var elapsed = Stopwatch.GetElapsedTime(started).TotalSeconds;
+            if (scheduler.RecoveryDelay(request.Slot, now, elapsed) is { } delay)
             {
-                UpdatePosition(now, true, Stopwatch.GetElapsedTime(started).TotalSeconds);
+                UpdatePosition(now, true, delay);
             }
         }
         if (scheduler.NeedsRefill(position))
         {
-            UpdatePosition(position, true);
+            UpdatePosition(position, true, refill: true);
         }
         else if (priming && scheduler.Pending is null)
         {

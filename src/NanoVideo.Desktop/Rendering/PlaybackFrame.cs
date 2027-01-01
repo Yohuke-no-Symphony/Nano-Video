@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using NanoVideo.Pipeline;
 using NanoVideo.Rendering;
 using SkiaSharp;
@@ -74,10 +75,24 @@ internal sealed class PlaybackFrame(PreviewRequest request, SKPicture picture, G
         drawing = true;
         if (Prepared is { } output)
         {
+            var sample = Request.Sample is { Draws: 0 } first ? first : null;
             var size = Request.Pipeline.Size;
+            var started = sample is null ? 0 : Stopwatch.GetTimestamp();
             using var detail = Magnify(output, size, canvas.TotalMatrix, context);
+            if (sample is not null)
+            {
+                if (detail is not null)
+                {
+                    sample.Magnification = Stopwatch.GetElapsedTime(started);
+                }
+                started = Stopwatch.GetTimestamp();
+            }
             var source = detail ?? output;
             using var image = context is null ? null : source.Borrow(context, PreviewGpuCache.GetDevice(context));
+            if (sample is not null && context is not null)
+            {
+                sample.TextureImport = Stopwatch.GetElapsedTime(started);
+            }
             if (image is not null)
             {
                 canvas.DrawImage(image, SKRect.Create(size.Width, size.Height), new SKSamplingOptions(SKFilterMode.Linear));
@@ -87,7 +102,12 @@ internal sealed class PlaybackFrame(PreviewRequest request, SKPicture picture, G
             var fallback = Volatile.Read(ref reduced);
             if (fallback is null)
             {
+                started = sample is null ? 0 : Stopwatch.GetTimestamp();
                 fallback = output.Readback();
+                if (sample is not null)
+                {
+                    sample.WindowReadback = Stopwatch.GetElapsedTime(started);
+                }
                 if (Interlocked.CompareExchange(ref reduced, fallback, null) is { } existing)
                 {
                     fallback.Dispose();

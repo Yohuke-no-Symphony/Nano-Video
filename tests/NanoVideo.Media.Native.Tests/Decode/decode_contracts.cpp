@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <memory>
 
 namespace
@@ -81,6 +82,12 @@ int CheckWindows(const std::filesystem::path &path)
 
 int main()
 {
+    // A worker may begin loading the first video before its transfer warmup finishes.
+    auto warmup = std::async(std::launch::async, nv_decode_prepare_transfer);
+    if (nv_decode_prepare_transfer() != NV_DECODE_OK || warmup.get() != NV_DECODE_OK)
+    {
+        return 26;
+    }
     std::array<char, 512> error{};
     void *session = nullptr;
     if (nv_decode_create(&session, 42, error.data(), error.size()) != NV_DECODE_INVALID || session || !*error.data())

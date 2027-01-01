@@ -25,6 +25,22 @@ public sealed unsafe class NativeVideoDecoder : SafeHandleZeroOrMinusOneIsInvali
     public string? Backend { get; private set; }
     public string? FallbackReason { get; private set; }
 
+    /// <summary>Prepare the shared BT.709 to sRGB lookup table without opening a decoder or a GPU device.</summary>
+    public static bool PrepareTransfer()
+    {
+        try
+        {
+            MediaRuntime.EnsureLoaded();
+            return NativeMethods.HasTransferWarmup && NativeMethods.DecodePrepareTransfer() == 0;
+        }
+        catch (Exception error) when (error is DllNotFoundException or BadImageFormatException or
+            EntryPointNotFoundException or PlatformNotSupportedException)
+        {
+            // An optional warmup must not make an unused video a required dependency.
+            return false;
+        }
+    }
+
     public bool HasKeyframeBetween(double after, double through) =>
         NativeMethods.HasKeyframeIndex && NativeMethods.DecodeHasKeyframeBetween(this, after, through) != 0;
 

@@ -5,7 +5,7 @@ using SkiaSharp;
 
 namespace NanoVideo.Rendering;
 
-/// <summary>One render context per consumer. Only immutable, completed native textures leave the session.</summary>
+/// <summary>Serializes context access and tracks completion independently of texture consumers.</summary>
 public sealed class GpuRenderSession : IDisposable
 {
     private static readonly AsyncLocal<GpuRenderSession?> current = new();
@@ -34,6 +34,12 @@ public sealed class GpuRenderSession : IDisposable
     }
 
     public static GpuRenderSession? Current => current.Value;
+    public static int MaxPendingFrames { get; } = Environment.GetEnvironmentVariable("NANOVIDEO_GPU_IN_FLIGHT") switch
+    {
+        "1" => 1,
+        "3" => 3,
+        _ => 2
+    };
     public nint Device => backend.Device;
     public string Adapter => backend.Adapter;
     public IDisposable Acquire() => lifetime.Enter(default);
@@ -117,11 +123,11 @@ public sealed class GpuRenderSession : IDisposable
         return texture == 0 ? null : new(this, texture, info);
     }
 
-    internal void Return(nint texture, SKImageInfo info)
+    internal void Return(nint texture, SKImageInfo info, bool failed)
     {
         lock (poolGate)
         {
-            if (!closed && info.BytesSize <= budget)
+            if (!failed && !closed && info.BytesSize <= budget)
             {
                 while (cached + info.BytesSize > budget)
                 {
@@ -181,7 +187,12 @@ public sealed class GpuRenderSession : IDisposable
         return image;
     });
 
-    public GpuTexture Render(SKImageInfo info, Action<SKCanvas> draw) => Run(() =>
+    public GpuTexture Render(SKImageInfo info, Action<SKCanvas> draw) => Render(info, draw, false);
+
+    /// <summary>Submits a frame. Consumers must await Ready before sampling or encoding its texture.</summary>
+    public GpuTexture Submit(SKImageInfo info, Action<SKCanvas> draw) => Render(info, draw, true);
+
+    private GpuTexture Render(SKImageInfo info, Action<SKCanvas> draw, bool publish) => Run(() =>
     {
         var frame = Rent(info) ?? throw new InvalidOperationException("GPU texture allocation failed");
         try
@@ -195,9 +206,18 @@ public sealed class GpuRenderSession : IDisposable
                 {
                     throw new InvalidOperationException("GPU render target unavailable");
                 }
+                if (publish)
+                {
+                    frame.KeepSessionAlive();
+                }
                 surface.Canvas.Clear();
                 draw(surface.Canvas);
-                backend.Context.Flush(submit: true, synchronous: true);
+                var pending = publish && MaxPendingFrames > 1 && budget >= 2L * info.BytesSize;
+                backend.Context.Flush(submit: true, synchronous: !pending);
+                if (publish)
+                {
+                    frame.Track(pending ? backend.Signal() : null);
+                }
                 return frame;
             }
             finally
@@ -218,11 +238,35 @@ public sealed class GpuRenderSession : IDisposable
         return Import(frame.Texture, info, frame.Dispose) ?? throw new InvalidOperationException("GPU image import failed");
     }
 
-    public SKImage Readback(GpuTexture frame) => Run(() =>
+    /// <summary>Records an isolated layer for replay on this same context. It cannot be shared with a shader or another device.</summary>
+    public void RecordLayer(SKCanvas destination, SKImageInfo info, Action<SKCanvas> draw) => Run(() =>
     {
-        using var image = Import(frame.Texture, frame.Info, frame.Retain().Dispose);
-        return image?.ToRasterImage() ?? throw new InvalidOperationException("GPU readback failed");
+        // Match the external render target's origin. Flipping a tall surface changes subpixel
+        // coverage even when replaying the same commands. Skia schedules both layers together.
+        using var surface = SKSurface.Create((GRRecordingContext)backend.Context, false,
+            info.WithColorType(backend.Color(info.ColorType)), 0, GRSurfaceOrigin.TopLeft);
+        if (surface is null)
+        {
+            using var isolated = RenderImage(info, draw);
+            destination.DrawImage(isolated, 0, 0);
+            return false;
+        }
+        surface.Canvas.Clear();
+        draw(surface.Canvas);
+        using var image = surface.Snapshot();
+        destination.DrawImage(image, 0, 0);
+        return true;
     });
+
+    public SKImage Readback(GpuTexture frame)
+    {
+        frame.Ready.GetAwaiter().GetResult();
+        return Run(() =>
+        {
+            using var image = Import(frame.Texture, frame.Info, frame.Retain().Dispose);
+            return image?.ToRasterImage() ?? throw new InvalidOperationException("GPU readback failed");
+        });
+    }
 
     // A picture can own the last reference to an imported GrTexture. Releasing it mutates
     // the producer's resource cache, even when the window never replays the picture.

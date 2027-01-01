@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Microsoft.Win32.SafeHandles;
 using NanoVideo.Localization;
@@ -16,6 +17,18 @@ public sealed class VideoEncoderHandle : SafeHandleZeroOrMinusOneIsInvalid
 
     public string Backend { get; private set; } = "";
     public string? FallbackReason { get; private set; }
+    public static bool SupportsGpuQueue => NativeMethods.HasEncoderQueue;
+
+    public long? FirstPacketTimestamp
+    {
+        get
+        {
+            // Relate the two monotonic clocks at query time so native loading and JIT do not skew startup.
+            var age = NativeMethods.HasFirstPacketTime ? NativeMethods.EncoderFirstPacketAgeUs(this) : -1;
+            var now = Stopwatch.GetTimestamp();
+            return age < 0 ? null : now - (long)(age * (Stopwatch.Frequency / 1_000_000d));
+        }
+    }
 
     /// <summary>Initialize the encoder and report the selected backend and any fallback reason.</summary>
     public static VideoEncoderHandle Open(string videoPath, int width, int height, int fpsNumerator,
@@ -87,6 +100,18 @@ public sealed class VideoEncoderHandle : SafeHandleZeroOrMinusOneIsInvalid
     public void WriteGpu(nint texture, long frameIndex)
     {
         Check(NativeMethods.EncoderPushGpu(this, texture, frameIndex));
+    }
+
+    /// <summary>Keep the input alive and unchanged until the next GPU write, completion or disposal returns.</summary>
+    public void QueueGpu(nint texture, long frameIndex)
+    {
+        if (SupportsGpuQueue)
+        {
+            Check(NativeMethods.EncoderQueueGpu(this, texture, frameIndex));
+            return;
+        }
+        // An older native runtime supports only synchronous texture consumption.
+        WriteGpu(texture, frameIndex);
     }
 
     /// <summary>Drain the encoder, attach a compatible audio track if supplied and finalize the temporary output.</summary>

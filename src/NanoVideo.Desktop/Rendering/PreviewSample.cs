@@ -13,6 +13,18 @@ internal sealed class PreviewSample(long index, PreviewRender render)
     internal TimeSpan PausedAtRequest { get; } = GC.GetTotalPauseDuration();
     internal int CollectionsAtRequest { get; } = GC.CollectionCount(GC.MaxGeneration);
     internal long Started { get; set; }
+    internal Guid Session { get; init; }
+    internal long Generation { get; init; }
+    internal long Slot { get; init; }
+    internal long WorkerStarted { get; set; }
+    internal long Prepared { get; set; }
+    internal long Dispatched { get; set; }
+    internal long GpuReady { get; set; }
+    internal bool UsesCompletionSignal { get; set; }
+    internal TimeSpan TextureImport { get; set; }
+    internal TimeSpan Magnification { get; set; }
+    internal TimeSpan WindowReadback { get; set; }
+    internal double? SubmittedAtSeconds { get; private set; }
     internal bool ReusedScrub { get; private set; }
 
     internal void AdoptScrub(PreviewRender? source)
@@ -41,7 +53,11 @@ internal sealed class PreviewSample(long index, PreviewRender render)
     internal long CompositeReady { get; set; }
     public TimeSpan ShaderTime { get; private set; }
 
-    internal void Submit() => Submitted = Stopwatch.GetTimestamp();
+    internal void Submit(double position)
+    {
+        SubmittedAtSeconds = position;
+        Submitted = Stopwatch.GetTimestamp();
+    }
 
     internal void BeginDraw(double? selectionSeconds = null)
     {
