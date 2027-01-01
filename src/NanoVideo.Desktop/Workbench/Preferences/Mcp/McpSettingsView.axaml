@@ -68,8 +68,8 @@
         </Thumb>
       </StackPanel>
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-        <ContentControl Classes="section" Content="{DynamicResource NV.Settings.McpClients}" VerticalAlignment="Center"/>
-        <Button Grid.Column="1" Classes="small" Click="OnDetect" Content="{DynamicResource NV.Settings.McpDetect}"/>
+        <ContentControl x:Name="ClientSection" Classes="section" Content="{DynamicResource NV.Settings.McpClients}" VerticalAlignment="Center"/>
+        <Button x:Name="DetectClients" Grid.Column="1" Classes="small" Click="OnDetect" Content="{DynamicResource NV.Settings.McpDetect}"/>
       </Grid>
       <ItemsControl x:Name="ClientList" ItemsSource="{Binding VisibleClients}">
         <ItemsControl.ItemTemplate>

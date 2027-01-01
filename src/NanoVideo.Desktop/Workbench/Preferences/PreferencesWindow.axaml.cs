@@ -24,7 +24,11 @@ internal sealed partial class PreferencesWindow : Window
         McpView.Initialize(Mcp, this);
         Closing += OnClosing;
         Closed += (_, _) => Mcp.Dispose();
-        DataContext = model = new(host.Settings, commands ?? WorkbenchCommandCatalog.Actions);
+        IndexSettings();
+        DataContext = model = new(host.Settings, commands ?? WorkbenchCommandCatalog.Actions, destinations.Keys);
+        model.PropertyChanged += SearchChanged;
+        model.Rendering.PropertyChanged += SearchChanged;
+        Mcp.PropertyChanged += SearchChanged;
         Opened += (_, _) => UiLanguage.Changed += model.RefreshLabels;
         Closed += (_, _) => UiLanguage.Changed -= model.RefreshLabels;
         AddHandler(KeyDownEvent, Capture, RoutingStrategies.Tunnel);
@@ -39,6 +43,7 @@ internal sealed partial class PreferencesWindow : Window
             if (e.Source == Pages)
             {
                 model.Recording = false;
+                ClearHighlight();
             }
         };
     }
@@ -76,6 +81,12 @@ internal sealed partial class PreferencesWindow : Window
         }
         if (!model.Recording)
         {
+            if (e.Key == Key.F && e.KeyModifiers == ShortcutMap.PrimaryModifier)
+            {
+                SearchBox.Focus();
+                SearchBox.SelectAll();
+                e.Handled = true;
+            }
             return;
         }
         e.Handled = true;

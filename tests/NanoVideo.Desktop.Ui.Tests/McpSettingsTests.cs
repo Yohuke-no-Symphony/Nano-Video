@@ -20,6 +20,44 @@ public sealed class McpSettingsTests : IDisposable
     };
 
     [AvaloniaFact]
+    public async Task SearchingForPortOnlyLoadsServiceAfterConfirmationAndPreservesLostFocusSave()
+    {
+        var window = new PreferencesWindow(new StudioHost(root.FullName), mcpService: service);
+        var scans = 0;
+        window.Mcp.Discover = () =>
+        {
+            Interlocked.Increment(ref scans);
+            return TestMcpSettingsService.Discover(root.FullName);
+        };
+        try
+        {
+            window.Show();
+            window.SearchBox.Focus();
+            window.SearchBox.Text = UiLanguage.Get("Settings.McpPort");
+            window.UpdateLayout();
+            Assert.Equal(0, scans);
+            Assert.False(window.Mcp.Ready);
+            window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.None, null);
+            window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.None, null);
+            await window.Mcp.EnsureReadyAsync();
+            window.UpdateLayout();
+            Assert.Same(window.McpTab, window.Pages.SelectedItem);
+            Assert.Contains("preference-match", window.McpView.PortInput.Classes);
+            Assert.True(scans > 0);
+            Assert.Equal(0, service.Writes);
+            window.McpView.PortInput.Focus();
+            window.McpView.PortInput.Text = "31211";
+            window.SearchBox.Focus();
+            Assert.Equal(31211, service.Settings.Port);
+            Assert.Equal(1, service.Writes);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public async Task ConflictingWindowsKeepDraftUntilAnExplicitChoiceAndPreserveUnrelatedSettings()
     {
         using var first = Model();

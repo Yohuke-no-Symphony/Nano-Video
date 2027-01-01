@@ -9,8 +9,12 @@ namespace NanoVideo.Desktop.Workbench;
 internal sealed partial class PreferencesViewModel : ObservableObject
 {
     private readonly ShortcutRow[] commands;
-    public PreferencesViewModel(UserSettings settings, IReadOnlyList<WorkbenchAction> registered)
+    private readonly IReadOnlyCollection<PreferenceSearchResult> settingsIndex;
+
+    public PreferencesViewModel(UserSettings settings, IReadOnlyList<WorkbenchAction> registered,
+        IReadOnlyCollection<PreferenceSearchResult>? settingsIndex = null)
     {
+        this.settingsIndex = settingsIndex ?? [];
         Rendering = new(settings);
         Workspace = settings.Workspace;
         AutoSave = settings.AutoSaveMinutes;
@@ -66,17 +70,58 @@ internal sealed partial class PreferencesViewModel : ObservableObject
     [ObservableProperty]
     private string error = "";
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Searching))]
+    [NotifyPropertyChangedFor(nameof(NoResults))]
+    private string? search;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(NoResults))]
+    private PreferenceSearchResult[] results = [];
+
+    [ObservableProperty]
+    private string searchHint = "";
+
+    public bool Searching => !string.IsNullOrWhiteSpace(Search);
+    public bool NoResults => Searching && Results.Length == 0;
+
+    partial void OnSearchChanged(string? value) => RefreshResults();
+
+    private void RefreshResults()
+    {
+        var query = Search?.Trim() ?? "";
+        if (query.Length == 0)
+        {
+            Results = [];
+            return;
+        }
+
+        var settings = settingsIndex.Where(item => item.Matches(query))
+            .OrderByDescending(item => item.Title.Contains(query, StringComparison.CurrentCultureIgnoreCase));
+        var allCommands = UiLanguage.Get("Shortcuts").Contains(query, StringComparison.CurrentCultureIgnoreCase);
+        var shortcuts = commands.Where(row => allCommands || row.Matches(query))
+            .Select(row => new PreferenceSearchResult("Shortcuts", row.Command.Id, Command: row));
+        Results = [.. settings, .. shortcuts];
+    }
+
+    public ShortcutListItem SelectCommand(ShortcutRow command)
+    {
+        var item = Visible.FirstOrDefault(entry => entry.Row == command);
+        if (item is null)
+        {
+            Filter = "";
+            item = Visible.First(entry => entry.Row == command);
+        }
+        SelectedItem = item;
+        return item;
+    }
+
     partial void OnFilterChanged(string? value) => RefreshShortcuts();
 
     private void RefreshShortcuts()
     {
         var selection = Selected;
         var query = Filter?.Trim() ?? "";
-        var matches = commands.Where(row => query.Length == 0 ||
-            row.Title.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
-            row.Group.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
-            row.Display.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-            row.Keycaps.Any(key => key.Contains(query, StringComparison.OrdinalIgnoreCase)));
+        var matches = commands.Where(row => row.Matches(query));
         var items = new List<ShortcutListItem>();
         foreach (var group in matches.GroupBy(row => row.Command.Group))
         {
@@ -116,6 +161,7 @@ internal sealed partial class PreferencesViewModel : ObservableObject
             row.RefreshLabels();
         }
         RefreshShortcuts();
+        RefreshResults();
     }
 
     public void Record(KeyGesture? gesture)
@@ -134,6 +180,7 @@ internal sealed partial class PreferencesViewModel : ObservableObject
         }
         Error = "";
         Selected.Gesture = gesture;
+        RefreshResults();
         if (!string.IsNullOrWhiteSpace(Filter))
         {
             RefreshShortcuts();
@@ -148,6 +195,7 @@ internal sealed partial class PreferencesViewModel : ObservableObject
             row.Gesture = row.Command.Default;
         }
         RefreshShortcuts();
+        RefreshResults();
         Error = "";
     }
 

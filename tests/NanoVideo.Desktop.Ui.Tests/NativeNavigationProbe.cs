@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using NanoVideo.Application.Library;
@@ -113,8 +114,7 @@ internal static class NativeNavigationProbe
             settings.Mcp.Discover = () => TestMcpSettingsService.Discover(host.DirectoryPath);
             settings.Show(home);
             await SaveAsync(settings, output, $"preferences-{language.LanguageID}", token);
-            settings.Pages.SelectedItem = settings.McpTab;
-            settings.Width = settings.MinWidth;
+            await CapturePreferenceSearchAsync(settings, output, language.LanguageID, token);
             settings.Height = 720;
             await settings.Mcp.EnsureReadyAsync();
             settings.Mcp.Requirements = "# Canvas\n1920 × 1080";
@@ -162,6 +162,54 @@ internal static class NativeNavigationProbe
         await SaveAsync(startup.Welcome!, output, "return", token);
         Assert.True(await startup.RequestExitAsync());
         Assert.Null(startup.Welcome);
+    }
+
+    private static async Task CapturePreferenceSearchAsync(PreferencesWindow settings, string output, string language,
+        CancellationToken token)
+    {
+        settings.Width = settings.MinWidth;
+        settings.Height = settings.MinHeight;
+        var model = Assert.IsType<PreferencesViewModel>(settings.DataContext);
+        settings.SearchBox.Focus();
+        settings.SearchBox.Text = UiLanguage.Get("Settings.CacheLimit");
+        await SaveAsync(settings, output, $"preferences-results-{language}", token);
+        Assert.True(settings.SearchResults.IsEffectivelyVisible);
+        Assert.NotEmpty(model.Results);
+        OpenFirst();
+        await SaveAsync(settings, output, $"preferences-cache-{language}", token);
+        Assert.Same(settings.RenderPipelineTab, settings.Pages.SelectedItem);
+        Assert.False(model.Rendering.CustomCache);
+        Assert.False(settings.GpuCacheSize.IsEffectivelyVisible);
+        Assert.Contains("preference-match", settings.GpuCacheModeSelector.Classes);
+        settings.GpuCacheModeSelector.SelectedIndex = 1;
+        await SaveAsync(settings, output, $"preferences-custom-{language}", token);
+        Assert.True(settings.GpuCacheSize.IsEffectivelyVisible);
+        Assert.Contains("preference-match", settings.GpuCacheSize.Classes);
+        Assert.Empty(model.SearchHint);
+
+        settings.SearchBox.Focus();
+        settings.SearchBox.Text = "nv-no-matching-preference";
+        await SaveAsync(settings, output, $"preferences-empty-{language}", token);
+        Assert.Empty(model.Results);
+        Assert.DoesNotContain("preference-match", settings.GpuCacheSize.Classes);
+
+        settings.SearchBox.Text = UiLanguage.Get("Settings.McpPort");
+        settings.UpdateLayout();
+        OpenFirst();
+        await SaveAsync(settings, output, $"preferences-port-{language}", token);
+        Assert.Same(settings.McpTab, settings.Pages.SelectedItem);
+        Assert.Contains("preference-match", settings.McpView.PortInput.Classes);
+        model.Search = "";
+        settings.UpdateLayout();
+        Assert.False(settings.SearchResults.IsEffectivelyVisible);
+        Assert.DoesNotContain("preference-match", settings.McpView.PortInput.Classes);
+        Assert.Same(settings.McpTab, settings.Pages.SelectedItem);
+
+        void OpenFirst()
+        {
+            Assert.Equal(0, settings.SearchResults.SelectedIndex);
+            settings.SearchBox.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
+        }
     }
 
     private static async Task CaptureSplashAsync(StudioHost host, Window home, ProjectFile project, string output,
