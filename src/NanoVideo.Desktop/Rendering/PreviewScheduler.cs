@@ -1,9 +1,9 @@
 namespace NanoVideo.Desktop.Rendering;
 
-// The UI thread drives frame selection. The scheduler does not manage the device clock or Skia resources.
+// Each selector has a single owner. The display and producer share only the thread-safe adaptive policy.
 internal sealed class PreviewScheduler
 {
-    private readonly AdaptivePreview adaptive = new();
+    private readonly AdaptivePreview adaptive;
     private PreviewCadence cadence;
     private long last = -1;
     private int lastDivisor = 1;
@@ -16,6 +16,36 @@ internal sealed class PreviewScheduler
     internal bool Limited => Buffered && cadence.Limited;
     internal long Due { get; private set; } = -1;
     internal PreviewRequest? Pending { get; set; }
+    internal event Action? Invalidated;
+
+    internal PreviewScheduler() : this(new AdaptivePreview())
+    {
+    }
+
+    private PreviewScheduler(AdaptivePreview adaptive)
+    {
+        this.adaptive = adaptive;
+    }
+
+    internal PreviewScheduler ContinuePlayback()
+    {
+        if (!Buffered || Pending.HasValue)
+        {
+            throw new InvalidOperationException("Hand off playback only after draining the current selection.");
+        }
+        return new(adaptive)
+        {
+            cadence = cadence, Buffered = true, last = last, lastDivisor = lastDivisor,
+            lastSimplified = lastSimplified, previousCost = previousCost
+        };
+    }
+
+    internal bool TrackDisplay(double position)
+    {
+        var previous = Due;
+        Due = cadence.SlotAt(position);
+        return Due != previous;
+    }
 
     internal bool Configure(PreviewCadence next, bool buffered)
     {
@@ -31,6 +61,7 @@ internal sealed class PreviewScheduler
 
     internal void Invalidate()
     {
+        Invalidated?.Invoke();
         last = Due = -1;
         fullPlayback = false;
         previousCost = 0;

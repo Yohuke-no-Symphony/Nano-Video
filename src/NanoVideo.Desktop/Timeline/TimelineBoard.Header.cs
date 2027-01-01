@@ -125,33 +125,7 @@ internal sealed partial class TimelineBoard
         var color = selected ? TimelinePaint.Accent : TimelinePaint.Muted;
         if (row.Property is not null)
         {
-            var local = editor.Now - row.Start;
-            var active = local >= 0 && local <= row.Duration(editor.End);
-            var value = row.DefaultVector is { } fallback
-                ? FormatVector(row.Curve?.EvaluateValue(local) ?? fallback)
-                : (row.Curve?.Evaluate(local) ?? row.DefaultValue).ToString("0.###");
-            var driven = (row.Effect?.Drivers ?? row.Clip?.Drivers ?? row.Track.Drivers).ContainsKey(row.Property) ||
-                (row.Effect?.Bakes ?? row.Clip?.Bakes ?? row.Track.Bakes).ContainsKey(row.Property);
-            if (driven)
-            {
-                var result = editor.Result(row, out var error).Value;
-                value = error is not null ? "!" : result.Count > 1 ? FormatVector(result) : result.X.ToString("0.###");
-            }
-            static string FormatVector(PropertyValue v) => v.Count == 3
-                ? $"{v.X:0.##}, {v.Y:0.##}, {v.Z:0.##}" : $"{v.X:0.##}, {v.Y:0.##}";
-            var width = row.DefaultVector?.Count switch { 3 => 96, 2 => 72, _ => 49 };
-            TimelinePaint.Label(context, row.Label!, left + 8, middle, HeaderWidth - left - width - 49, color, 11);
-            TimelinePaint.Label(context, value, HeaderWidth - width - 29, middle, width,
-                driven ? TimelinePaint.Effect : row.Curve is null ? TimelinePaint.Neutral : TimelinePaint.Accent, 11);
-            if (active && CurrentKey(row) is not null)
-            {
-                TimelinePaint.Diamond(context, new(HeaderWidth - 14, middle), true);
-            }
-            else
-            {
-                TimelinePaint.Icon(context, "Keyframe", HeaderWidth - 14, middle,
-                    active ? color : TimelinePaint.Connector.Brush!, 13);
-            }
+            TimelinePaint.Label(context, row.Label!, left + 8, middle, HeaderWidth - left - ValueWidth(row) - 49, color, 11);
             return;
         }
         var icon = row.Transition is not null ? "Transition" : row.Effect is not null ? "EffectStack" :
@@ -162,6 +136,53 @@ internal sealed partial class TimelineBoard
         if (row.Effect is { } effect)
         {
             TimelinePaint.Icon(context, effect.Enabled ? "Eye" : "EyeOff", HeaderWidth - 14, middle, color, 13);
+        }
+    }
+
+    private static int ValueWidth(TimelineRow row) => row.DefaultVector?.Count switch { 3 => 96, 2 => 72, _ => 49 };
+
+    internal void DrawChannelValues(DrawingContext context)
+    {
+        var rows = editor.Rows;
+        for (var i = editor.RowAt(offset); i < rows.Count && Top(rows[i]) < Bounds.Height; i++)
+        {
+            var row = rows[i];
+            if (row.Property is null)
+            {
+                continue;
+            }
+            var middle = Top(row) + row.Height / 2;
+            var local = editor.Now - row.Start;
+            var active = local >= 0 && local <= row.Duration(editor.End);
+            var driven = (row.Effect?.Drivers ?? row.Clip?.Drivers ?? row.Track.Drivers).ContainsKey(row.Property) ||
+                (row.Effect?.Bakes ?? row.Clip?.Bakes ?? row.Track.Bakes).ContainsKey(row.Property);
+            string value;
+            if (driven)
+            {
+                var result = editor.Result(row, out var error).Value;
+                value = error is not null ? "!" : result.Count > 1 ? FormatVector(result) : result.X.ToString("0.###");
+            }
+            else
+            {
+                value = row.DefaultVector is { } fallback
+                    ? FormatVector(row.Curve?.EvaluateValue(local) ?? fallback)
+                    : (row.Curve?.Evaluate(local) ?? row.DefaultValue).ToString("0.###");
+            }
+            static string FormatVector(PropertyValue v) => v.Count == 3
+                ? $"{v.X:0.##}, {v.Y:0.##}, {v.Z:0.##}" : $"{v.X:0.##}, {v.Y:0.##}";
+            var width = ValueWidth(row);
+            TimelinePaint.Label(context, value, HeaderWidth - width - 29, middle, width,
+                driven ? TimelinePaint.Effect : row.Curve is null ? TimelinePaint.Neutral : TimelinePaint.Accent, 11);
+            if (active && CurrentKey(row) is not null)
+            {
+                TimelinePaint.Diamond(context, new(HeaderWidth - 14, middle), true);
+            }
+            else
+            {
+                var color = IsCurrent(row) ? TimelinePaint.Accent : TimelinePaint.Muted;
+                TimelinePaint.Icon(context, "Keyframe", HeaderWidth - 14, middle,
+                    active ? color : TimelinePaint.Connector.Brush!, 13);
+            }
         }
     }
 }

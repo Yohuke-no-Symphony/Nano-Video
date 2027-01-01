@@ -12,13 +12,23 @@ internal sealed partial class FramePipeline
     // Prime one batch. Retain the current inspector results plus both batches during full playback.
     internal const int PREVIEW_LEAD = 2 * PREVIEW_BATCH;
     private readonly PreviewResults<CompositionFrameResults> recordedInstances = new(frame => frame.Seconds);
-    private FramePreview? preview;
+    private volatile FramePreview? preview;
     private FramePropertySet? propertySet;
     private readonly AsyncLocal<FramePreview?> evaluating = new();
     private volatile CompositionFrameResults? completed;
 
+    internal FramePreview? PreviewRevision => preview;
+
     internal bool HasPropertyResults => (preview?.Engine ?? engine).HasDrivers || componentWorker is not null ||
-        completed?.Children?.Count > 0;
+        compositions.Count > 0;
+
+    internal (FramePropertySet? Inputs, CompositionFrameResults? Instances) PropertySourcesAt(VideoTime seconds)
+    {
+        var snapshot = preview;
+        var inputs = snapshot is null ? propertySet : snapshot.Properties;
+        var instances = compositions.Count > 0 ? InstancesAt(snapshot, seconds) : null;
+        return (inputs, instances?.Children?.Count > 0 ? instances : null);
+    }
 
     private void PublishInstances(CompositionFrameResults frame)
     {
@@ -36,15 +46,22 @@ internal sealed partial class FramePipeline
         }
     }
 
-    internal PropertyResult? InstanceResult(TimelineSequence sequence, double seconds, Guid clipId, CompositionAddress address)
+    private CompositionFrameResults? InstancesAt(FramePreview? snapshot, double seconds)
     {
         var frame = completed;
         if (frame is not null && Math.Abs(frame.Seconds - seconds) > 1e-8)
         {
             frame = recordedInstances.Find(seconds);
         }
-        if (lifetime.IsClosing || frame is null || !ReferenceEquals(frame.Preview, preview) ||
-            !ReferenceEquals((preview?.Authored ?? authored).Sequence, sequence) || Math.Abs(frame.Seconds - seconds) > 1e-8)
+        return !lifetime.IsClosing && frame is not null && ReferenceEquals(frame.Preview, snapshot) &&
+            Math.Abs(frame.Seconds - seconds) <= 1e-8 ? frame : null;
+    }
+
+    internal PropertyResult? InstanceResult(TimelineSequence sequence, double seconds, Guid clipId, CompositionAddress address)
+    {
+        var snapshot = preview;
+        if (!ReferenceEquals((snapshot?.Authored ?? authored).Sequence, sequence) ||
+            InstancesAt(snapshot, seconds) is not { } frame)
         {
             return null;
         }

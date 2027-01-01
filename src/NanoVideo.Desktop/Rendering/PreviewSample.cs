@@ -21,6 +21,7 @@ internal sealed class PreviewSample(long index, PreviewRender render)
     internal long Discarded { get; private set; }
     internal long WorkerStarted { get; set; }
     internal long Prepared { get; set; }
+    internal bool Background { get; init; }
     internal long Dispatched { get; set; }
     internal long GpuReady { get; set; }
     internal bool UsesCompletionSignal { get; set; }

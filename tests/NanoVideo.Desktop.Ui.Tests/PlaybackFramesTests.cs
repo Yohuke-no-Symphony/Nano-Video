@@ -152,22 +152,23 @@ public sealed class PlaybackFramesTests : IDisposable
         {
             var first = Add(0, 1, SKColors.Red);
             Add(3, 1, SKColors.Blue);
-            Assert.Equal(0, frames.PlaybackSlot(1, .035));
-            Assert.Equal(3, frames.PlaybackSlot(1, .05));
+            Assert.Equal((0L, false), frames.PlaybackWindow(1, .035, .010));
+            Assert.Equal((0L, true), frames.PlaybackWindow(1, .044, .010));
+            Assert.Equal((3L, false), frames.PlaybackWindow(1, .05, .010));
             // A compositor clock check must not advance or release the queue before drawing.
             Assert.Equal((0L, 1), frames.Snapshot());
             Assert.Equal(SKColors.Red, At(0));
-            Assert.Equal(SKColors.Red, At(.035));
+            Assert.Equal(SKColors.Red, At(.044));
             Assert.Equal(1, count);
             Assert.Equal(0d, first.FirstSelectionSeconds);
-            Assert.Equal(.035, first.LastSelectionSeconds);
+            Assert.Equal(.044, first.LastSelectionSeconds);
             Assert.Equal(0d, first.AudioSeconds);
             Assert.True(first.LastDrawStarted >= first.Completed);
             Assert.Equal(2, first.Draws);
             Assert.Equal(SKColors.Blue, At(.05));
             Add(1, 2, SKColors.Green);
-            Assert.Null(frames.PlaybackSlot(1, .06));
-            Assert.Equal(-1, frames.PlaybackSlot(2, 0));
+            Assert.Null(frames.PlaybackWindow(1, .06, .010));
+            Assert.Equal(-1, frames.PlaybackWindow(2, 0, 0)?.Slot);
             Assert.Equal(0, At(.06).Alpha);
             Assert.Equal(0, At(0, 2).Alpha);
             Assert.Equal(SKColors.Green, At(.02, 2));
@@ -175,15 +176,15 @@ public sealed class PlaybackFramesTests : IDisposable
             Add(0, 3, SKColors.Red, new(0, new(24)));
             Add(2, 3, SKColors.Blue, new(1, new(24)));
             // Source frame 2 exists at 33.3 ms but the second presentation window starts at 41.7 ms.
-            Assert.Equal(0, frames.PlaybackSlot(3, .038));
-            Assert.Equal(1, frames.PlaybackSlot(3, 1d / 24));
+            Assert.Equal(0, frames.PlaybackWindow(3, .038, .01)?.Slot);
+            Assert.Equal(1, frames.PlaybackWindow(3, 1d / 24, .01)?.Slot);
             Assert.True(frames.NeedsRefresh(.038, false));
             Assert.True(frames.NeedsRefresh(.038, true));
             Assert.Equal(SKColors.Red, At(.038, 3));
             Assert.False(frames.NeedsRefresh(.038, true));
             Assert.True(frames.NeedsRefresh(1d / 24, true));
             Assert.Equal(SKColors.Blue, At(1d / 24, 3));
-            Assert.Equal(1, frames.PlaybackSlot(3, 1d / 24));
+            Assert.Equal(1, frames.PlaybackWindow(3, 1d / 24, .01)?.Slot);
             Assert.False(frames.NeedsRefresh(1, true));
         }
         finally

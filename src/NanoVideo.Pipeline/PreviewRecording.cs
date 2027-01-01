@@ -7,6 +7,8 @@ namespace NanoVideo.Pipeline;
 internal sealed class PreviewRecording(PreviewWork? work = null, bool isWarmup = false, VideoTime? nextSeconds = null,
     PreviewVideoLease? videoLease = null, (CancellationToken Token, PreviewVideoFrames Frames)? seek = null)
 {
+    // Interrupt only at a complete root step. Playback keeps sequential decoding and no seek frame cache.
+    internal CancellationToken Interrupted { get; init; }
     internal PreviewWork? Work { get; } = work;
     internal PreviewVideoLease? VideoLease { get; } = videoLease;
     internal bool IsWarmup { get; } = isWarmup;

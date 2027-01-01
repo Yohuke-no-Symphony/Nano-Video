@@ -1,7 +1,24 @@
+using NanoVideo.Desktop.Rendering;
+
 namespace NanoVideo.Desktop.Ui.Tests;
 
 public sealed class PlaybackWindowTests
 {
+    [Fact]
+    public void RateSwitchGroupsLateNotificationsWithTheirActualGeneration()
+    {
+        var initial = new PreviewSample(100, new()) { Generation = 1 };
+        var late = new PreviewSample(104, new()) { Generation = 1, Background = true };
+        var switched = new PreviewSample(105, new()) { Generation = 2 };
+        var completed = new PreviewSample(107, new()) { Generation = 2, Background = true };
+        var restored = new PreviewSample(110, new()) { Generation = 3 };
+        PreviewSample[] frames = [initial, late, switched, completed, restored];
+        Assert.Same(switched, PlaybackWindow.FirstRequest(frames, 1));
+        Assert.Equal([initial, late], PlaybackWindow.Segment(frames, 0, 1));
+        Assert.Equal([switched, completed], PlaybackWindow.Segment(frames, 1, 3));
+        Assert.Throws<InvalidOperationException>(() => PlaybackWindow.FirstRequest(frames, frames.Length));
+    }
+
     [Theory]
     [InlineData(true, false, "cold", 600)]
     [InlineData(false, true, "warm", 600)]

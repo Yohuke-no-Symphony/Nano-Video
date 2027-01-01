@@ -25,7 +25,7 @@ internal sealed class SkiaFrameView : Control
     };
     private Action<SKCanvas, GRContext?>? renderFrame;
     private PreviewSample? unbufferedSample;
-    private Func<long?>? playbackSlot;
+    private Func<double, (long Slot, bool DueSoon)?>? playbackSlot;
     private CompositionCustomVisual? playback;
     private SKSizeI size;
     private event Action? presented;
@@ -57,7 +57,7 @@ internal sealed class SkiaFrameView : Control
     }
 
     public void Present(SKSizeI dimensions, Action<SKCanvas, GRContext?> draw, PreviewSample? sample = null,
-        Func<long?>? slot = null)
+        Func<double, (long Slot, bool DueSoon)?>? slot = null)
     {
         size = dimensions;
         renderFrame = draw;

@@ -43,7 +43,8 @@ public sealed class AudioPlayer : IDisposable
         {
             lock (gate)
             {
-                return playback is { IsCompleted: false } || tick.HasValue && PositionSeconds < end;
+                return playback is { IsCompleted: false } && cancellation is { IsCancellationRequested: false } ||
+                    tick.HasValue && PositionSeconds < end;
             }
         }
     }
@@ -82,7 +83,7 @@ public sealed class AudioPlayer : IDisposable
                     // The clock can advance between fills. Serialize queries with disposal and release this lock before waiting for the pump to pause.
                     lock (clockGate)
                     {
-                        if (activeOutput != null)
+                        if (activeOutput != null && cancellation is { IsCancellationRequested: false })
                         {
                             try
                             {
@@ -180,7 +181,8 @@ public sealed class AudioPlayer : IDisposable
                 tick = Stopwatch.GetTimestamp();
                 return;
             }
-            cancellation?.Dispose();
+            // A synchronous caller can resume before an earlier asynchronous stop has drained.
+            Pause();
             cancellation = new();
             var token = cancellation.Token;
             var start = position;
@@ -204,7 +206,8 @@ public sealed class AudioPlayer : IDisposable
         }
     }
 
-    public void Pause()
+    /// <summary>Request a stop immediately. Await completion before using the final device position or restarting.</summary>
+    public Task PauseAsync()
     {
         lock (gate)
         {
@@ -213,14 +216,19 @@ public sealed class AudioPlayer : IDisposable
                 position = PositionSeconds;
                 tick = null;
             }
-            if (cancellation != null)
-            {
-                cancellation.Cancel();
-                playback!.GetAwaiter().GetResult();
-                cancellation.Dispose();
-                cancellation = null;
-                playback = null;
-            }
+            cancellation?.Cancel();
+            return playback ?? Task.CompletedTask;
+        }
+    }
+
+    public void Pause()
+    {
+        lock (gate)
+        {
+            PauseAsync().GetAwaiter().GetResult();
+            cancellation?.Dispose();
+            cancellation = null;
+            playback = null;
         }
     }
 
@@ -282,9 +290,17 @@ public sealed class AudioPlayer : IDisposable
             var exhausted = false;
             while (true)
             {
-                if (token.IsCancellationRequested && started)
+                if (token.IsCancellationRequested)
                 {
-                    output.Pause(true);
+                    if (started)
+                    {
+                        output.Pause(true);
+                        lock (clockGate)
+                        {
+                            ReadPosition(output, start);
+                        }
+                    }
+                    return;
                 }
                 int queued;
                 lock (clockGate)
@@ -293,7 +309,7 @@ public sealed class AudioPlayer : IDisposable
                 }
                 if (token.IsCancellationRequested)
                 {
-                    return;
+                    continue;
                 }
                 if (submitted >= limit && queued == 0)
                 {

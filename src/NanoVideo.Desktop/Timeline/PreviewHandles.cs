@@ -37,7 +37,8 @@ internal sealed class PreviewHandles : Control
         playback.Editor.SelectionChanged += InvalidateVisual;
         playback.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName is nameof(playback.Position) or nameof(playback.Playing))
+            if (e.PropertyName == nameof(playback.Playing) ||
+                e.PropertyName == nameof(playback.Position) && !playback.Playing)
             {
                 InvalidateVisual();
             }

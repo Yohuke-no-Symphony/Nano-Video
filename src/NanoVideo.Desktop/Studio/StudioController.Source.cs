@@ -33,7 +33,7 @@ internal sealed partial class StudioController
         Window.SetPanel(WorkbenchPanel.Source, sourceView);
         SourceMonitor.Starting += () =>
         {
-            if (player.IsPlaying || priming)
+            if (player.IsPlaying || priming || !audioStopped.IsCompleted)
             {
                 PauseTimeline();
             }

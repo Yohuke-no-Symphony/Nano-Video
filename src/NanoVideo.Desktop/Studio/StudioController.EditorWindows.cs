@@ -134,7 +134,7 @@ internal sealed partial class StudioController
     {
         foreach (var session in scriptWindows.Values)
         {
-            session.Refresh();
+            session.RefreshPosition(Math.Max(0, SequenceEditor.Now), previewGeneration);
         }
     }
 

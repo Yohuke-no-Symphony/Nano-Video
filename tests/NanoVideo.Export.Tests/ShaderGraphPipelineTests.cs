@@ -539,7 +539,7 @@ public sealed class ShaderGraphPipelineTests
             await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
             {
                 using var cancelled = await pipeline.RecordPreviewAsync(new(10, doc.FrameRate), default, new(),
-                    seek: superseded.Token);
+                    seek: interactive ? superseded.Token : null, superseded: interactive ? default : superseded.Token);
             });
             var resumed = new PreviewRender();
             using var next = await pipeline.RecordPreviewAsync(new(6, doc.FrameRate), default, resumed);

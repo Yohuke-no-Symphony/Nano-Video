@@ -94,6 +94,30 @@ internal static partial class PlaybackProbe
             var restarts = 0L;
             var emptyRounds = 0;
             var pipelineChanges = 0;
+            var script = Environment.GetEnvironmentVariable("NANOVIDEO_TEST_SCRIPT_WINDOW") == "1";
+            if (script)
+            {
+                if (!project.Document.Scripts.Any(s => s.Path == "Assets/Editor/PreviewClock.cs"))
+                {
+                    throw new InvalidOperationException("The window probe requires a generated fixture.");
+                }
+                await studio.OpenScriptWindowAsync("PreviewClock");
+                window.Workbench.FloatEditor(studio.ScriptWindows.Keys.Single());
+                window.ShowPanel(WorkbenchPanel.Preview);
+                window.UpdateLayout();
+            }
+            var timeline = PreparePointerProbe(window, model, end);
+            var profile = Environment.GetEnvironmentVariable("NANOVIDEO_TEST_NO_PROFILE") != "1";
+            if (!profile)
+            {
+                if (!full || timeline is null)
+                {
+                    throw new InvalidOperationException("Unprofiled input needs --full and NANOVIDEO_TEST_POINTER.");
+                }
+                // Only the warmup needs frame instrumentation in the control run.
+                studio.PreviewRequested -= Observe;
+            }
+            var inputs = new List<PlaybackPointerSample>();
             for (var round = 1; round <= rounds; round++)
             {
                 samples.Clear();
@@ -108,22 +132,43 @@ internal static partial class PlaybackProbe
                 var started = Stopwatch.GetTimestamp();
                 // Vary full-resolution landings so repeated releases do not always hit the same cached image.
                 var landing = full ? end * (1 - (round * 17 % 31) / 100d) : end;
-                var releaseFrame = project.Document.FrameRate.FrameAt(landing, start, duration);
-                model.BeginScrub();
-                for (var i = 1; i <= SCRUB_MOVES; i++)
+                long duringMoves;
+                long released;
+                int releaseIndex;
+                if (timeline is null)
                 {
-                    // Travel to the in point and back, with no wait between the last move and release.
-                    var fraction = Math.Abs(i - SCRUB_MOVES / 2) / (SCRUB_MOVES / 2d);
-                    model.Seek(i == SCRUB_MOVES ? landing : end * fraction);
-                    if (i < SCRUB_MOVES)
+                    model.BeginScrub();
+                    for (var i = 1; i <= SCRUB_MOVES; i++)
                     {
-                        await Task.Delay(MOVE_DELAY_MS, token);
+                        model.Seek(MoveTarget(i, end, landing));
+                        if (i < SCRUB_MOVES)
+                        {
+                            await Task.Delay(MOVE_DELAY_MS, token);
+                        }
                     }
+                    duringMoves = pipeline.ComponentWorkerStarts - workers;
+                    released = Stopwatch.GetTimestamp();
+                    releaseIndex = samples.Count;
+                    model.EndScrub();
                 }
-                var duringMoves = pipeline.ComponentWorkerStarts - workers;
-                var released = Stopwatch.GetTimestamp();
-                var releaseIndex = samples.Count;
-                model.EndScrub();
+                else
+                {
+                    (duringMoves, released, releaseIndex) = await RoutePointerAsync(window, timeline, model, round,
+                        end, landing, inputs, samples, () => pipeline.ComponentWorkerStarts - workers, token);
+                    // The ruler's conversion to window coordinates and back can round the least significant bits.
+                    landing = inputs[^1].Position;
+                }
+                var releaseFrame = project.Document.FrameRate.FrameAt(landing, start, duration);
+                if (!profile)
+                {
+                    await WaitForUnprofiledPreviewAsync(studio, model, token);
+                    if (model.Position != landing || model.Playing || model.PreviewDivisor != 1 ||
+                        model.ShowingSimplified || duringMoves != 0 || !ReferenceEquals(model.Editor.Pipeline, pipeline))
+                    {
+                        throw new InvalidOperationException($"Unprofiled round {round} did not settle on the target.");
+                    }
+                    continue;
+                }
                 // Full detail can reuse the in-flight last seek. Do not count an earlier visit to this frame.
                 var fromRelease = full ? samples.FindLastIndex(s => s.Index == releaseFrame) : releaseIndex;
                 var last = await WaitForScrubFrameAsync(model, samples, Math.Max(0, fromRelease), releaseFrame, token);
@@ -207,6 +252,34 @@ internal static partial class PlaybackProbe
                     transfers = SummarizeTransfers(shown)
                 }));
             }
+            if (timeline is not null)
+            {
+                string? evidence = null;
+                if (Environment.GetEnvironmentVariable("NANOVIDEO_PLAYBACK_EVIDENCE") is { Length: > 0 } directory)
+                {
+                    Directory.CreateDirectory(directory);
+                    var mode = Environment.GetEnvironmentVariable("NANOVIDEO_TEST_POINTER");
+                    evidence = Path.Combine(directory, $"{quality}-{mode}-{(profile ? "profiled" : "unprofiled")}");
+                }
+                ReportPointerProbe(inputs, profile, rounds, evidence);
+                if (full)
+                {
+                    await MeasureInputPauseAsync(studio, model, project, samples, rounds, profile, evidence, token);
+                }
+                if (!profile)
+                {
+                    return;
+                }
+            }
+            if (script)
+            {
+                var session = studio.ScriptWindows.Values.Single();
+                if (session.HasError || session.DrawCount < 2)
+                {
+                    throw new InvalidOperationException(session.Error ?? "The script window never redrew.");
+                }
+                Console.WriteLine(JsonSerializer.Serialize(new { phase = "script-window", session.DrawCount }));
+            }
             var cachePeak = Volatile.Read(ref windowCachePeak);
             Console.WriteLine(JsonSerializer.Serialize(new
             {
@@ -214,10 +287,21 @@ internal static partial class PlaybackProbe
                 windowGpuResourceCachePeakBytes = cachePeak < 0 ? (long?)null : cachePeak,
                 pipelineChanges, medianMaxGapMs = Median(gaps), medianReleaseMs = Median(releaseTimes),
                 maxGapMs = Distribution(gaps), releaseMs = Distribution(releaseTimes),
-                scope = "UI-thread transport seeks. Distinct window draw completions, including both edge gaps."
+                scope = timeline is null
+                    ? "UI-thread transport seeks. Distinct window draw completions, including both edge gaps."
+                    : "Routed ruler events. Distinct window draw completions, including both edge gaps."
             }));
             if (!full)
             {
+                if (timeline is not null && model.Position != end)
+                {
+                    var previous = samples.Count;
+                    model.Seek(end);
+                    if (samples.Count != previous)
+                    {
+                        await WaitForScrubFrameAsync(model, samples, previous, target, token);
+                    }
+                }
                 await VerifyRangeQualityAsync(panel, model, samples, end, target, token);
             }
             if (emptyRounds != 0 || restarts != 0)
@@ -387,12 +471,13 @@ internal static partial class PlaybackProbe
     }
 
     private static async Task<PreviewSample> WaitForScrubFrameAsync(PlaybackViewModel model, List<PreviewSample> samples,
-        int from, long target, CancellationToken token)
+        int from, long target, CancellationToken token, bool requireExact = false)
     {
         var start = Stopwatch.GetTimestamp();
         while (true)
         {
-            if (samples.Skip(from).LastOrDefault(s => s.Index == target && s.Completed > 0) is { } frame)
+            if (samples.Skip(from).LastOrDefault(s => s.Index == target && s.Completed > 0 &&
+                (!requireExact || s.Render.Exact)) is { } frame)
             {
                 return frame;
             }

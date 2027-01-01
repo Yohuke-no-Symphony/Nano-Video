@@ -1,6 +1,6 @@
 # Export startup, sustained playback and particle scrubbing
 
-[简体中文](gpu-playback-startup.zh-CN.md) · [GPU pipeline](gpu-pipeline.md)
+[简体中文](gpu-playback-startup.zh-CN.md) · [GPU pipeline](gpu-pipeline.md) · [UI latency and background playback](ui-playback.md)
 
 ## Scope and procedure
 

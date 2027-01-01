@@ -142,7 +142,7 @@ internal sealed partial class FramePipeline
                     }
                     // Honor supersession only after a full root step. Closing still discards partial history.
                     if (recording is not null &&
-                        previewRecording.Value is { Work: not null, Seek.Token.IsCancellationRequested: true })
+                        previewRecording.Value is { Work: not null, Interrupted.IsCancellationRequested: true })
                     {
                         return emptyLayer;
                     }

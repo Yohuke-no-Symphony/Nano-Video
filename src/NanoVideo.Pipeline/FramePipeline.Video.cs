@@ -97,7 +97,7 @@ internal sealed partial class FramePipeline
                  (previewRecording.Value ?? exportRecording.Value) is { VideoLease: { } gpuLease } recordingGpu)
         {
             var superseded = recordingGpu.Work is not null && shaderFrame.Value is null
-                ? recordingGpu.Seek?.Token ?? default : default;
+                ? recordingGpu.Interrupted : default;
             frame = recordingGpu.Seek is { } seek
                 ? await seek.Frames.AcquireOriginalAsync(video, seconds, profile, token, superseded, session.Device)
                     .ConfigureAwait(false)

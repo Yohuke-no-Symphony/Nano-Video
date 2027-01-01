@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Avalonia.Media;
 using Avalonia.Rendering.Composition;
 
@@ -10,6 +11,7 @@ internal sealed class PlaybackVisualHandler : CompositionCustomVisualHandler
     private SkiaFrameOperation? frame;
     private long? lastSlot;
     private bool scheduled;
+    private long lastUpdate;
 
     public override void OnMessage(object message)
     {
@@ -20,6 +22,7 @@ internal sealed class PlaybackVisualHandler : CompositionCustomVisualHandler
         }
         frame = (SkiaFrameOperation)message;
         lastSlot = null;
+        lastUpdate = 0;
         Invalidate();
         if (!scheduled)
         {
@@ -30,14 +33,17 @@ internal sealed class PlaybackVisualHandler : CompositionCustomVisualHandler
 
     public override void OnAnimationFrameUpdate()
     {
-        if (frame?.PlaybackSlot?.Invoke() is not { } slot)
+        var now = Stopwatch.GetTimestamp();
+        var interval = lastUpdate == 0 ? 0 : Stopwatch.GetElapsedTime(lastUpdate, now).TotalSeconds;
+        lastUpdate = now;
+        if (frame?.PlaybackSlot?.Invoke(interval) is not { } window)
         {
             scheduled = false;
             return;
         }
-        if (slot != lastSlot)
+        if (window.Slot != lastSlot || window.DueSoon)
         {
-            lastSlot = slot;
+            lastSlot = window.Slot;
             Invalidate();
         }
         RegisterForNextAnimationFrameUpdate();

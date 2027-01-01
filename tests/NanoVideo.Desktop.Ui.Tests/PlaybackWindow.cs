@@ -1,7 +1,36 @@
+using NanoVideo.Desktop.Rendering;
+
 namespace NanoVideo.Desktop.Ui.Tests;
 
 internal static class PlaybackWindow
 {
+    // Background samples may reach the UI after it captured the input boundary. The new
+    // generation always begins with a UI request, even when the old GPU queue is still draining.
+    internal static PreviewSample FirstRequest(IReadOnlyList<PreviewSample> frames, int offset)
+    {
+        for (var index = offset; index < frames.Count; index++)
+        {
+            if (!frames[index].Background)
+            {
+                return frames[index];
+            }
+        }
+        throw new InvalidOperationException($"No UI request at or after input boundary {offset}.");
+    }
+
+    internal static PreviewSample[] Segment(IReadOnlyList<PreviewSample> frames, int from, int to)
+    {
+        var start = FirstRequest(frames, from);
+        var end = FirstRequest(frames, to);
+        if (start.Session != end.Session || start.Generation >= end.Generation)
+        {
+            throw new InvalidOperationException("A playback control did not start a new preview generation.");
+        }
+        return frames.Where(frame => frame.Session == start.Session &&
+            frame.Generation >= start.Generation && frame.Generation < end.Generation)
+            .OrderBy(frame => frame.Requested).ToArray();
+    }
+
     internal static IEnumerable<(string Phase, int Seconds, bool Report)> Runs(int seconds, bool coldOnly, bool warmOnly)
     {
         yield return ("cold", coldOnly ? seconds : Math.Min(seconds, 30), !warmOnly);

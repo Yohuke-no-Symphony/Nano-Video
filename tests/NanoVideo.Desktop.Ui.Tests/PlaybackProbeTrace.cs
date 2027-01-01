@@ -8,14 +8,18 @@ using NanoVideo.Desktop.Studio;
 namespace NanoVideo.Desktop.Ui.Tests;
 
 // Keep UI observations in memory. Only the opt-in trace retains every attempt, including
-// the first second and the context before and after each gap. File I/O starts after playback.
+// the first second and the context before and after each gap. CSV output starts after playback.
 internal sealed class PlaybackProbeTrace : IDisposable
 {
     private readonly StudioController studio;
     private readonly List<PlaybackPulse> pulses;
     private readonly List<(long Posted, long Received)> dispatches;
+    private readonly Dictionary<long, long> tickEnds = [];
     private readonly Timer heartbeat;
+    private readonly bool alertOnDelay = Environment.GetEnvironmentVariable("NANOVIDEO_TEST_DISPATCH_ALERT") == "1";
     private int pending;
+    private long lastDisplay;
+    private long alerted;
     private volatile bool closed;
 
     internal PlaybackProbeTrace(StudioController studio, int seconds)
@@ -23,14 +27,37 @@ internal sealed class PlaybackProbeTrace : IDisposable
         this.studio = studio;
         pulses = new((seconds + 2) * 180);
         dispatches = new((seconds + 2) * 20);
-        studio.PlaybackObserved += pulses.Add;
+        studio.PlaybackObserved += RecordPulse;
+        studio.PlaybackTickCompleted += RecordEnd;
         heartbeat = new(ObserveDispatcher, null, 50, 50);
+    }
+
+    private void RecordEnd(long wake, long end) => tickEnds[wake] = end;
+
+    private void RecordPulse(PlaybackPulse pulse)
+    {
+        pulses.Add(pulse);
+        if (alertOnDelay && pulse.Source == "display")
+        {
+            Volatile.Write(ref lastDisplay, pulse.Selected);
+        }
     }
 
     private void ObserveDispatcher(object? state)
     {
-        // Distinguish a missing animation callback from a stalled UI dispatcher. Never queue a burst of probes.
-        if (closed || Interlocked.Exchange(ref pending, 1) != 0)
+        if (closed)
+        {
+            return;
+        }
+        // A missing animation pulse can coincide with either a blocked dispatcher or responsive fallback ticks.
+        var display = Volatile.Read(ref lastDisplay);
+        if (display != 0 && Stopwatch.GetElapsedTime(display).TotalMilliseconds >= 200 &&
+            Volatile.Read(ref lastDisplay) == display && Interlocked.Exchange(ref alerted, display) != display)
+        {
+            Console.Error.WriteLine($"Dispatch delay {Environment.ProcessId} {DateTimeOffset.UtcNow:O}");
+        }
+        // Keep at most one dispatcher probe outstanding.
+        if (Interlocked.Exchange(ref pending, 1) != 0)
         {
             return;
         }
@@ -76,7 +103,7 @@ internal sealed class PlaybackProbeTrace : IDisposable
         attempts.WriteLine("session,generation,slot,attempt,index,status,discardedMs,requestedMs,startedMs,workerMs," +
             "preparedMs,dispatchedMs,gpuReadyMs,submittedMs,firstDrawMs,completedMs,lastDrawMs,draws,leadSlots," +
             "submittedSeconds,firstSelectedSeconds,drawnSeconds,videoMs,scriptMs,shaderMs,simulationMs,replayedFrames," +
-            "pauseMsAtRequest,fullCollections,divisor,simplified");
+            "pauseMsAtRequest,fullCollections,divisor,simplified,background");
         var attempt = 0;
         foreach (var frame in frames)
         {
@@ -90,17 +117,18 @@ internal sealed class PlaybackProbeTrace : IDisposable
                 $"{frame.Draws},{frame.PrefetchLead},{frame.SubmittedAtSeconds},{frame.FirstSelectionSeconds},{frame.AudioSeconds}," +
                 $"{render.Video.TotalMilliseconds:F4},{render.Script.TotalMilliseconds:F4},{render.Shader.TotalMilliseconds:F4}," +
                 $"{render.Simulation.TotalMilliseconds:F4},{render.ReplayedFrames},{frame.PausedAtRequest.TotalMilliseconds:F4}," +
-                $"{frame.CollectionsAtRequest},{render.OutputDivisor},{render.Simplified}"));
+                $"{frame.CollectionsAtRequest},{render.OutputDivisor},{render.Simplified},{frame.Background}"));
         }
         using var ticks = new StreamWriter(path + ".ticks.csv");
         ticks.WriteLine("session,generation,wakeMs,selectedMs,source,positionSeconds,due,next,pending,inFlight,active," +
-            "queued,playedAudioFrames,queuedAudioFrames,audioEmptyTransitions,pauseMs");
+            "queued,playedAudioFrames,queuedAudioFrames,audioEmptyTransitions,pauseMs,tickEndMs");
         foreach (var pulse in pulses)
         {
             ticks.WriteLine(string.Create(CultureInfo.InvariantCulture,
                 $"{pulse.Session},{pulse.Generation},{At(pulse.Wake)},{At(pulse.Selected)},{pulse.Source},{pulse.Position}," +
                 $"{pulse.Due},{pulse.Next},{pulse.Pending},{pulse.InFlight},{pulse.Active},{pulse.Queued}," +
-                $"{pulse.Audio?.Played},{pulse.Audio?.Queued},{pulse.Audio?.EmptyTransitions},{pulse.GcPause.TotalMilliseconds:F4}"));
+                $"{pulse.Audio?.Played},{pulse.Audio?.Queued},{pulse.Audio?.EmptyTransitions},{pulse.GcPause.TotalMilliseconds:F4}," +
+                $"{At(tickEnds.GetValueOrDefault(pulse.Wake))}"));
         }
     }
 
@@ -110,7 +138,8 @@ internal sealed class PlaybackProbeTrace : IDisposable
         {
             closed = true;
             heartbeat.Dispose();
-            studio.PlaybackObserved -= pulses.Add;
+            studio.PlaybackObserved -= RecordPulse;
+            studio.PlaybackTickCompleted -= RecordEnd;
         }
     }
 }

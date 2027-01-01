@@ -21,13 +21,20 @@ internal readonly record struct PreviewCadence(FrameRate Timeline, FrameRate Dis
 
     internal long SlotAt(VideoTime position) => Display.FrameAt(position, Start, Duration);
 
+    private double Lead(bool fullPlayback) => Limited || fullPlayback ? .100 : .050;
+
+    private int Depth(bool fullPlayback) =>
+        fullPlayback && !Limited ? FramePipeline.PREVIEW_LEAD : FramePipeline.PREVIEW_BATCH;
+
     internal long Horizon(VideoTime position, bool fullPlayback = false)
     {
         // Prime one batch. Capped playback also stays at one batch because it must replay intermediate steps.
-        var lead = Limited || fullPlayback ? .100 : .050;
-        var limit = fullPlayback && !Limited ? FramePipeline.PREVIEW_LEAD : FramePipeline.PREVIEW_BATCH;
-        return Math.Min(SlotAt(position + lead), SlotAt(position) + limit);
+        return Math.Min(SlotAt(position + Lead(fullPlayback)), SlotAt(position) + Depth(fullPlayback));
     }
+
+    // Both limits must admit the next slot. Recheck the actual audio clock after waking.
+    internal double RefillAt(long next, bool fullPlayback) =>
+        Math.Max((next - Depth(fullPlayback)) * (double)Interval, next * (double)Interval - Lead(fullPlayback));
 
     internal long? NextSourceFrame(long slot) =>
         Limited && slot < SlotAt(Duration) ? SourceFrame(slot + 1) : null;

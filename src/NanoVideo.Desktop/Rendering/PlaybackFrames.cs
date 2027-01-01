@@ -14,7 +14,7 @@ internal sealed class PlaybackFrames
     private (int Divisor, bool Simplified)? reported;
     private double drawSeconds;
     private double drawDeviation;
-    private long generation;
+    private long generation = -1;
 
     internal static Task<SKPicture> PrepareAsync(PreviewRequest request, bool transparent = false,
         CancellationToken? seek = null) =>
@@ -60,7 +60,7 @@ internal sealed class PlaybackFrames
     }
 
     // A mirror can be one redraw behind the main window. Each visual tracks its own last slot.
-    internal long? PlaybackSlot(long current, double position)
+    internal (long Slot, bool DueSoon)? PlaybackWindow(long current, double position, double refreshSeconds)
     {
         lock (gate)
         {
@@ -72,13 +72,16 @@ internal sealed class PlaybackFrames
             var deadline = position + DrawLead;
             foreach (var entry in pending)
             {
-                if (entry.Request.Slot.Seconds > deadline)
+                var next = entry.Request.Slot;
+                if (!next.IsDue(deadline))
                 {
-                    break;
+                    // Request a refresh in time for the next compositor pass. Only Draw advances
+                    // the queue and it always reads the device clock again when it gets a canvas.
+                    return (slot, next.IsDue(deadline + Math.Min(refreshSeconds, next.Interval)));
                 }
-                slot = entry.Request.Slot.Index;
+                slot = next.Index;
             }
-            return slot;
+            return (slot, false);
         }
     }
 
@@ -87,42 +90,59 @@ internal sealed class PlaybackFrames
         lock (gate)
         {
             // Enqueueing also evicts expired frames. Present the active frame even if the queue head lies in the future.
-            if (active is { Drawn: false } && active.Request.Slot.Seconds <= position)
+            if (active is { Drawn: false } && active.Request.Slot.IsDue(position))
             {
                 return true;
             }
-            return pending.TryPeek(out var next) && (!limited || next.Request.Slot.Seconds <= position + DrawLead);
+            return pending.TryPeek(out var next) && (!limited || next.Request.Slot.IsDue(position + DrawLead));
         }
     }
 
     internal bool Enqueue(PreviewRequest request, SKPicture picture, double position, GpuTexture? texture = null)
     {
+        TryEnqueue(request, picture, position, texture, null, out var due);
+        return due;
+    }
+
+    // Only a UI handoff may replace the queue. An old completion cannot evict the new session.
+    internal bool TryPublish(PreviewRequest request, SKPicture picture, double position, GpuTexture? texture,
+        CancellationToken stopped) => TryEnqueue(request, picture, position, texture, stopped, out _);
+
+    private bool TryEnqueue(PreviewRequest request, SKPicture picture, double position, GpuTexture? texture,
+        CancellationToken? stopped, out bool due)
+    {
         PlaybackFrame? retired;
-        bool due;
         lock (gate)
         {
+            if (stopped.HasValue && (generation != request.Generation ||
+                stopped.Value.IsCancellationRequested || request.Token.IsCancellationRequested))
+            {
+                due = false;
+                return false;
+            }
             if (request.Generation != generation)
             {
                 Clear();
                 generation = request.Generation;
             }
             // An obscured window receives no draw callbacks. Release expired images and native buffers here too.
+            request.Sample?.Submit(position);
             var entry = new PlaybackFrame(request, picture, texture);
             pending.Enqueue(entry);
             compositor?.Submit(entry, position);
             retired = Advance(position);
             // Advancing can expose a previously queued frame even when this submission is far ahead.
-            due = active is { Drawn: false } && active.Request.Slot.Seconds <= position;
+            due = active is { Drawn: false } && active.Request.Slot.IsDue(position);
         }
         retired?.Release();
-        return due;
+        return true;
     }
 
     private PlaybackFrame? Advance(double deadline)
     {
         PlaybackFrame? retired = null;
         // Hold the last due frame when an intermediate frame is missing to avoid showing a future frame early.
-        while (pending.TryPeek(out var next) && next.Request.Slot.Seconds <= deadline)
+        while (pending.TryPeek(out var next) && next.Request.Slot.IsDue(deadline))
         {
             active?.Request.Sample?.MarkDiscarded("expired");
             if (retired is null)
@@ -233,6 +253,7 @@ internal sealed class PlaybackFrames
     {
         lock (gate)
         {
+            generation = -1;
             compositor?.Stop();
             compositor = null;
             active?.Request.Sample?.MarkDiscarded("cleared");

@@ -1,12 +1,13 @@
 namespace NanoVideo.Desktop.Rendering;
 
-// Owned by the UI thread. The producer can start another evaluation as soon as there is
+// One producer owns scheduling. It can start another evaluation as soon as there is
 // capacity, even when the previous frame has not yet signalled its GPU completion.
 internal sealed class PlaybackSubmissions(int capacity)
 {
     private readonly Queue<Task> pending = [];
     internal Task Completion { get; private set; } = Task.CompletedTask;
-    internal int InFlight { get; private set; }
+    private int inFlight;
+    internal int InFlight => Volatile.Read(ref inFlight);
 
     internal Task Schedule(Task ready, Action<Exception?> publish)
     {
@@ -14,7 +15,7 @@ internal sealed class PlaybackSubmissions(int capacity)
         {
             pending.Dequeue();
         }
-        InFlight++;
+        Interlocked.Increment(ref inFlight);
         Completion = PublishAsync(Completion, ready, publish);
         if (!Completion.IsCompletedSuccessfully)
         {
@@ -36,7 +37,7 @@ internal sealed class PlaybackSubmissions(int capacity)
         {
             failure = error;
         }
-        InFlight--;
+        Interlocked.Decrement(ref inFlight);
         publish(failure);
     }
 }

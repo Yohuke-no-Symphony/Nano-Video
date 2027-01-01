@@ -155,6 +155,23 @@ internal static partial class PlaybackProbe
                 ]
             }
         };
+        if (Environment.GetEnvironmentVariable("NANOVIDEO_TEST_SCRIPT_WINDOW") == "1")
+        {
+            const string SOURCE = """
+                using NanoVideo.Scripting;
+
+                [EditorWindowMenu("Benchmark/Clock")]
+                public sealed class PreviewClock : EditorWindow
+                {
+                    public override void CreateGUI(EditorWindowContext ui)
+                    {
+                        ui.Label("time", ui.Selection.Time.TotalSeconds.ToString("F6"));
+                    }
+                }
+                """;
+            var tool = new ScriptAsset(Guid.NewGuid(), "Code", "PreviewClock", SOURCE, []) { Path = "Assets/Editor/PreviewClock.cs" };
+            document = document with { Scripts = [.. document.Scripts, tool] };
+        }
         if (passes > 0)
         {
             document = QualityProject(document, passes, continuous);

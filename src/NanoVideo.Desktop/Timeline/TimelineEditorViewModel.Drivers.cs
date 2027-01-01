@@ -12,34 +12,75 @@ internal sealed partial class TimelineEditorViewModel
     private TimelineSequence? boundSequence;
     private ProjectDocument? boundDocument;
     private FramePipeline? boundPipeline;
+    private FramePreview? boundRevision;
     private PropertyFrame? evaluatedFrame;
+    private ComponentFrame? evaluatedComponents;
+    private (long Generation, VideoTime Time)? notifiedPosition;
+    private ComponentFrame? notifiedComponents;
+    private CompositionFrameResults? notifiedInstances;
     private bool hasDrivers;
 
     public event Action? ResultsChanged;
 
-    public void FrameReady(FramePipeline renderer)
+    public void FrameReady(FramePipeline renderer, long generation = 0)
     {
         if (renderer != Pipeline || !renderer.HasPropertyResults)
         {
             return;
         }
-        evaluatedFrame = null;
-        propertyDefaults = null;
+        BindProperties(FieldPreview ?? Sequence);
+        var time = PropertyTime();
+        var (inputs, instances) = renderer.PropertySourcesAt(time);
+        var components = (propertyDefaults ?? inputs)?.EvaluationAt(time);
+        // Prefetch may publish a different frame first, or replace the result for this exact source time.
+        var stale = evaluatedFrame?.Time == time && !ReferenceEquals(evaluatedComponents, components);
+        if (!stale && notifiedPosition == (generation, time) && ReferenceEquals(notifiedComponents, components) &&
+            ReferenceEquals(notifiedInstances, instances))
+        {
+            return;
+        }
+        notifiedPosition = (generation, time);
+        notifiedComponents = components;
+        notifiedInstances = instances;
+        if (stale)
+        {
+            evaluatedFrame = null;
+        }
         ResultsChanged?.Invoke();
+    }
+
+    private void BindProperties(TimelineSequence sequence)
+    {
+        var revision = Pipeline?.PreviewRevision;
+        if (!ReferenceEquals(boundSequence, sequence) || !ReferenceEquals(boundDocument, Document) ||
+            boundPipeline != Pipeline || !ReferenceEquals(boundRevision, revision))
+        {
+            boundPipeline = Pipeline;
+            boundRevision = revision;
+            boundDocument = Document;
+            boundSequence = sequence;
+            evaluatedFrame = null;
+            evaluatedComponents = null;
+            propertyDefaults = null;
+            notifiedPosition = null;
+            notifiedComponents = null;
+            notifiedInstances = null;
+            hasDrivers = PropertyBindings.HasDrivers(sequence);
+        }
+    }
+
+    private VideoTime PropertyTime()
+    {
+        var rate = Document.FrameRate;
+        var cadence = PreviewCadence.Create(rate, playback.Playing ? playback.PreviewFrameRate : 0, Origin, playback.Range.Duration);
+        var index = cadence.SourceFrame(cadence.SlotAt(playback.Position));
+        return Origin + index * (double)rate.Denominator / rate.Numerator;
     }
 
     public PropertyFrame? Properties(bool force = false)
     {
         var sequence = FieldPreview ?? Sequence;
-        if (boundSequence != sequence || boundDocument != Document || boundPipeline != Pipeline)
-        {
-            boundPipeline = Pipeline;
-            boundDocument = Document;
-            boundSequence = sequence;
-            evaluatedFrame = null;
-            propertyDefaults = null;
-            hasDrivers = PropertyBindings.HasDrivers(sequence);
-        }
+        BindProperties(sequence);
         if (!hasDrivers && !force)
         {
             return null;
@@ -49,13 +90,10 @@ internal sealed partial class TimelineEditorViewModel
             var context = sequence == Sequence ? Document : Document with { Sequence = sequence };
             propertyDefaults = Pipeline?.PropertyInputs(context) ?? new(context);
         }
-        var rate = Document.FrameRate;
-        var cadence = PreviewCadence.Create(rate, playback.Playing ? playback.PreviewFrameRate : 0, Origin, playback.Range.Duration);
-        var index = cadence.SourceFrame(cadence.SlotAt(playback.Position));
-        var time = Origin + index * (double)rate.Denominator / rate.Numerator;
+        var time = PropertyTime();
         if (evaluatedFrame?.Time != time)
         {
-            evaluatedFrame = propertyDefaults.At(time);
+            evaluatedFrame = propertyDefaults.At(time, out evaluatedComponents);
         }
         return evaluatedFrame;
     }

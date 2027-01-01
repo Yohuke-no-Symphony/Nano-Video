@@ -21,7 +21,7 @@ public sealed class PlaybackVisualTests
         try
         {
             source.Present(new(16, 9), (canvas, _) => canvas.DrawColor(slot == 0 ? SKColors.Red : SKColors.Blue),
-                slot: () => slot);
+                slot: _ => (slot, false));
             main.Show();
             secondary.Show();
             Assert.Equal(SKColors.Red, Center(main));

@@ -16,6 +16,9 @@ internal sealed class EditorWindowSession : ObservableObject, IDisposable
     private readonly LinkedList<EditorWindowEvent> pending = [];
     private readonly Dictionary<string, EditorWindowEvent> drafts = new(StringComparer.Ordinal);
     private readonly CancellationTokenSource lifetime = new();
+    private (long Generation, VideoTime Time)? lastPosition;
+    private ProjectResource[]? viewResources;
+    private ProjectResource[] windowViews = [];
     private ScriptWorkerClient? worker;
     private ScriptWorkerClient? loading;
     private EditorSurface? surface;
@@ -64,8 +67,20 @@ internal sealed class EditorWindowSession : ObservableObject, IDisposable
     internal long DrawCount { get; private set; }
     internal void Refresh() => Post(new("refresh"));
 
+    internal void RefreshPosition(VideoTime time, long generation = 0)
+    {
+        // A script observes exact time, including moves within one preview frame.
+        if (lastPosition != (generation, time))
+        {
+            lastPosition = (generation, time);
+            Refresh();
+        }
+    }
+
     internal void Invalidate()
     {
+        lastPosition = null;
+        viewResources = null;
         // Pending input belongs to the previous selection and must never be replayed against a new target.
         // An already queued cancellation must still reach the worker if selection changes twice in one dispatch.
         var cancellations = pending.Where(input => input.Kind == "cancel").ToArray();
@@ -119,7 +134,12 @@ internal sealed class EditorWindowSession : ObservableObject, IDisposable
                 {
                     continue;
                 }
-                var views = update.Resources.Where(resource => resource.Extension == ".axaml").ToArray();
+                if (!ReferenceEquals(viewResources, update.Resources))
+                {
+                    windowViews = update.Resources.Where(resource => resource.Extension == ".axaml").ToArray();
+                    viewResources = update.Resources;
+                }
+                var views = windowViews;
                 var unchangedFailure = failed && item.Value.Kind != "retry" && failedBuild == update.Build.CacheKey &&
                     failedViews.SequenceEqual(views);
                 if (unchangedFailure && !fallback)

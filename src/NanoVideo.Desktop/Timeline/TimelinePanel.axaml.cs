@@ -142,11 +142,7 @@ internal sealed partial class TimelinePanel : UserControl
             {
                 minimap.RefreshPosition();
                 cursor.InvalidateVisual();
-                // Only channel headers depend on the clock. The playhead has its own drawing layer.
-                if (board.HasVisibleChannels)
-                {
-                    board.InvalidateVisual();
-                }
+                board.RefreshChannelValues();
             }
         };
         ViewportPan.Attach(TrackArea, e =>

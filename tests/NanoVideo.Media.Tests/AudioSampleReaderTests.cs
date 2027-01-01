@@ -3,6 +3,54 @@ namespace NanoVideo.Media.Tests;
 public sealed class AudioSampleReaderTests
 {
     [Fact]
+    public async Task PauseReturnsBeforeDeviceDrainButCompletesAtTheFinalClock()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var release = new ManualResetEventSlim();
+        var pausing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var device = new ControlledAudioOutput
+        {
+            Pausing = () =>
+            {
+                pausing.TrySetResult();
+                release.Wait(timeout.Token);
+            }
+        };
+        using var player = new AudioPlayer(() => device);
+        player.Play((_, samples) => samples.Clear(), 0, 2);
+        while (player.PositionSeconds == 0)
+        {
+            device.Advance(480);
+            await Task.Delay(1, timeout.Token);
+        }
+        var position = player.PositionSeconds;
+        var stop = player.PauseAsync();
+        try
+        {
+            await pausing.Task.WaitAsync(timeout.Token);
+            Assert.False(player.IsPlaying);
+            Assert.False(stop.IsCompleted);
+            Assert.Same(stop, player.PauseAsync());
+            device.Advance(960);
+        }
+        finally
+        {
+            release.Set();
+        }
+        await stop.WaitAsync(timeout.Token);
+        Assert.Equal(position + .02, player.PositionSeconds, 6);
+        Assert.Null(player.QueueSample);
+        player.Resume();
+        while (player.PositionSeconds <= position + .02)
+        {
+            device.Advance(480);
+            await Task.Delay(1, timeout.Token);
+        }
+        player.Pause();
+        Assert.Null(player.Error);
+    }
+
+    [Fact]
     public async Task DeviceQueueSampleExcludesStartupAndCountsEachObservedDepletionOnce()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));

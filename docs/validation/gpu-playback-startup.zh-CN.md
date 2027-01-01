@@ -1,6 +1,6 @@
 # 导出启动、长时间播放与粒子拖动
 
-[English](gpu-playback-startup.md) · [GPU 管线验收](gpu-pipeline.zh-CN.md)
+[English](gpu-playback-startup.md) · [GPU 管线验收](gpu-pipeline.zh-CN.md) · [UI 响应与后台播放](ui-playback.zh-CN.md)
 
 ## 范围与方法
 

@@ -18,6 +18,22 @@ namespace NanoVideo.Desktop.Ui.Tests;
 
 internal static partial class PlaybackProbe
 {
+    private static double? StallGap(PreviewSample[] frames, long blocked, long resumed)
+    {
+        if (blocked == 0)
+        {
+            return null;
+        }
+        var previous = blocked;
+        var gap = 0d;
+        foreach (var time in frames.Select(f => f.Completed).Where(t => t > blocked && t < resumed).Order().Append(resumed))
+        {
+            gap = Math.Max(gap, Milliseconds(previous, time));
+            previous = time;
+        }
+        return gap;
+    }
+
     private const int FPS = 60;
     private const int SEEK_COUNT = 37;
 
@@ -42,6 +58,7 @@ internal static partial class PlaybackProbe
         var rangeProbe = args is ["--trusted-case" or "--uhd", "--scrub-range", _, ..] &&
             double.TryParse(args[2], NumberStyles.Float, CultureInfo.InvariantCulture, out sourceEnd) && double.IsFinite(sourceEnd) &&
             args.Skip(3).All(arg => arg is "--full" or "--no-wait" or "--particles" or "--feedback" ||
+                arg == "--silent-clock" && args[0] == "--uhd" ||
                 arg.StartsWith("--rounds=", StringComparison.Ordinal) && int.TryParse(arg.AsSpan(9), out rounds) && rounds > 0);
         if (!gpuVideo && !rangeProbe && !scrub && args is not (["--quality-check"] or ["--quality-menu", _] or ["--trusted-case", "--profile" or "--compare-cache"]) &&
             (coldOnly && warmOnly || !TryReadFrameRate(args, out previewFps) ||
@@ -56,7 +73,7 @@ internal static partial class PlaybackProbe
                     "--export" or "--half" or "--quarter" or "--full" or "--auto" or "--uhd" or "--long" or
                     "--cold-only" or "--warm-only" or "--no-wait" or "--trusted-case" or "--sequential" or "--silent-clock"))))
         {
-            Console.Error.WriteLine("PlaybackProbe [--quick|--long] [--cold-only|--warm-only] [--export] [--uhd|--trusted-case] [--sequential] [--silent-clock (generated UHD sequential only)] [--no-wait] [--full|--half|--quarter|--auto] [--fps=0|15|24|25|30|50|60] | --trusted-case [--profile|--compare-cache|--scrub [--no-wait] [--resume]] | (--trusted-case|--uhd) --scrub-range <sourceSeconds> [--full] [--rounds=N] [--particles] [--feedback] [--no-wait] | --quality-check | --quality-menu <directory>");
+            Console.Error.WriteLine("PlaybackProbe [--quick|--long] [--cold-only|--warm-only] [--export] [--uhd|--trusted-case] [--sequential] [--silent-clock (generated UHD only)] [--no-wait] [--full|--half|--quarter|--auto] [--fps=0|15|24|25|30|50|60] | --trusted-case [--profile|--compare-cache|--scrub [--no-wait] [--resume]] | (--trusted-case|--uhd) --scrub-range <sourceSeconds> [--full] [--rounds=N] [--particles] [--feedback] [--no-wait] [--silent-clock (generated UHD only)] | --quality-check | --quality-menu <directory>");
             Console.Error.WriteLine("PlaybackProbe --prepare-mixed <4K60 video> <new directory> (requires NANOVIDEO_TRUSTED_CASE)");
             Console.Error.WriteLine("Use --ui-stall-ms=100 with --sequential --full --fps=0 to test independent presentation.");
             return 2;
@@ -222,10 +239,9 @@ internal static partial class PlaybackProbe
         string? backend = null;
         var inspect = false;
         TaskCompletionSource<PreviewSample>? completion = null;
-        studio.PreviewRequested += sample =>
+        void ConfigureSample(PreviewSample sample)
         {
             sample.WaitForGpu = waitForGpu;
-            frames.Add(sample);
             if (sample.Index % FPS == 0)
             {
                 sample.Inspect = (context, draw) =>
@@ -238,6 +254,15 @@ internal static partial class PlaybackProbe
                         Volatile.Write(ref cacheUsage, bytes);
                     }
                 };
+            }
+        }
+        studio.ConfigureBufferedSample = ConfigureSample;
+        studio.PreviewRequested += sample =>
+        {
+            frames.Add(sample);
+            if (!sample.Background)
+            {
+                ConfigureSample(sample);
             }
             if (sample.Index == target && sample.Render.Exact && sample.Render.OutputDivisor == PausedDivisor(quality) &&
                 completion is { } next)
@@ -415,6 +440,7 @@ internal static partial class PlaybackProbe
             var collections = GC.CollectionCount(GC.MaxGeneration) - fullCollections;
             var componentRequests = (transport.Editor.Pipeline?.ComponentRequestCount ?? 0) - initialRequests;
             transport.Toggle();
+            await studio.PauseCompletion.WaitAsync(token);
             var stopped = transport.Position;
             await Task.Delay(150, token);
             if (!reportPhase)
@@ -429,6 +455,8 @@ internal static partial class PlaybackProbe
             var duringStall = uiStallMs == 0 ? [] : rendered.Where(frame => frame.Submitted > 0 &&
                 frame.Submitted <= blocked && frame.Completed < resumed &&
                 frame.DrawStarted >= blocked + Stopwatch.Frequency / FPS).ToArray();
+            var produced = uiStallMs == 0 ? [] : rendered.Where(frame => frame.Requested >= blocked &&
+                frame.Submitted >= frame.Requested && frame.DrawStarted >= frame.Submitted && frame.Completed < resumed).ToArray();
             if (previewFps != 0)
             {
                 VerifySchedule(frames.Take(playbackRequests), cadence, "start");
@@ -504,7 +532,12 @@ internal static partial class PlaybackProbe
                         blockedMs = Milliseconds(blocked, resumed),
                         lastDrawMs = duringStall.Length == 0 ? (double?)null :
                             Milliseconds(blocked, duringStall.Max(frame => frame.Completed)),
-                        draws = duringStall.Select(frame => frame.Index).ToArray()
+                        draws = duringStall.Select(frame => frame.Index).ToArray(),
+                        producedAndDrawn = produced.Select(frame => frame.Index).ToArray(),
+                        backgroundGpuDraws = produced.Count(frame => frame.Background && frame.GpuReady >= frame.Requested &&
+                            frame.GpuReady <= frame.Submitted && frame.PreparedTextureUsed),
+                        maxGapMs = StallGap(rendered, blocked, resumed),
+                        lastNewFrameMs = produced.Length == 0 ? (double?)null : Milliseconds(blocked, produced.Max(frame => frame.Completed))
                     },
                     startSeconds = 1,
                     playSeconds = duration,
@@ -572,6 +605,11 @@ internal static partial class PlaybackProbe
                 {
                     throw new InvalidOperationException(blocked == 0 ? "Insufficient frame lead for the UI stall test." :
                         $"Only {duringStall.Length} prefetched frames drawn independently of the UI thread.");
+                }
+                if (uiStallMs >= 1000 && (produced.Length == 0 ||
+                    Milliseconds(produced.Max(frame => frame.Completed), resumed) > 100))
+                {
+                    throw new InvalidOperationException("Playback did not sustain new frames through the UI stall.");
                 }
             }
             else

@@ -192,9 +192,14 @@ internal sealed class FramePropertySet
     }
 
     public PropertyFrame At(VideoTime seconds, Func<DriverSignal, PropertyValue?>? signals = null,
+        FrameContext? context = null, CancellationToken token = default, double? eventWindow = null) =>
+        At(seconds, out _, signals, context, token, eventWindow);
+
+    internal PropertyFrame At(VideoTime seconds, out ComponentFrame? components, Func<DriverSignal, PropertyValue?>? signals = null,
         FrameContext? context = null, CancellationToken token = default, double? eventWindow = null)
     {
-        if (signals is null && EvaluationAt(seconds) is { Error: null } ready)
+        components = signals is null ? EvaluationAt(seconds) : null;
+        if (components is { Error: null } ready)
         {
             return Read(ready, context, token, eventWindow);
         }

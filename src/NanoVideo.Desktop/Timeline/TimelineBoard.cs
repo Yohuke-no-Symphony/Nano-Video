@@ -10,7 +10,19 @@ namespace NanoVideo.Desktop.Timeline;
 internal sealed partial class TimelineBoard : Control
 {
     internal const int HEADER = 226;
-    internal double HeaderWidth { get; set; } = HEADER;
+    internal double HeaderWidth
+    {
+        get;
+        set
+        {
+            if (field != value)
+            {
+                field = value;
+                InvalidateArrange();
+                channelValues.InvalidateVisual();
+            }
+        }
+    } = HEADER;
     private static IBrush CanvasFill => WorkbenchTheme.Brush("WorkbenchBackground");
     private static IBrush TrackFill => WorkbenchTheme.Brush("WorkbenchSurface");
     private static IBrush GroupFill => WorkbenchTheme.Brush("WorkbenchSection");
@@ -23,6 +35,7 @@ internal sealed partial class TimelineBoard : Control
     private static Pen TransitionPen => WorkbenchTheme.Stroke("WorkbenchWarning");
     private static Pen LinkedPen => WorkbenchTheme.Stroke("WorkbenchGuide");
     private readonly TimelineEditorViewModel editor;
+    private readonly TimelineChannelValues channelValues;
     private double offset;
     private double? guide;
     private bool invalid;
@@ -33,8 +46,15 @@ internal sealed partial class TimelineBoard : Control
     {
         WorkbenchTheme.Watch(this);
         this.editor = editor;
+        channelValues = new(this) { IsHitTestVisible = false, ClipToBounds = true };
+        WorkbenchTheme.Watch(channelValues);
+        LogicalChildren.Add(channelValues);
+        VisualChildren.Add(channelValues);
         Focusable = true;
         editor.InteractionCanceled += Reset;
+        editor.SelectionChanged += RefreshChannelValues;
+        editor.FieldPreviewChanged += RefreshChannelValues;
+        editor.ResultsChanged += RefreshChannelValues;
         DetachedFromVisualTree += (_, _) =>
         {
             Reset();
@@ -55,10 +75,31 @@ internal sealed partial class TimelineBoard : Control
         {
             offset = value;
             InvalidateVisual();
+            channelValues.InvalidateVisual();
         }
     }
 
     public void Scroll(double delta) => ScrollRequested?.Invoke(delta);
+
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        channelValues.Measure(availableSize);
+        return default;
+    }
+
+    protected override Size ArrangeOverride(Size finalSize)
+    {
+        channelValues.Arrange(new Rect(0, 0, Math.Min(HeaderWidth, finalSize.Width), finalSize.Height));
+        return finalSize;
+    }
+
+    internal void RefreshChannelValues()
+    {
+        if (HasVisibleChannels)
+        {
+            channelValues.InvalidateVisual();
+        }
+    }
 
     private double WidthInPixels => Math.Max(1, Bounds.Width - HeaderWidth);
     private double Units => editor.Range.Span / WidthInPixels;

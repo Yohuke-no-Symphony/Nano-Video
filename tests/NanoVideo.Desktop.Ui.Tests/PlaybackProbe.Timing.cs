@@ -64,6 +64,7 @@ internal static partial class PlaybackProbe
         {
             requestedWin32Composition = OperatingSystem.IsWindows() ? WindowsComposition ?? "default" : null,
             inFlightLimit = GpuRenderSession.MaxPendingFrames,
+            backgroundRequests = requests.Count(s => s.Background),
             completionSignals = requests.Count(s => s.UsesCompletionSignal),
             synchronousGpuFrames = requests.Count(s => !s.UsesCompletionSignal && s.GpuReady > 0),
             notRequested = cadence * seconds - slots.Length,

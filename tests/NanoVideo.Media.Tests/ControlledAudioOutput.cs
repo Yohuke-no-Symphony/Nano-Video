@@ -53,8 +53,14 @@ internal sealed class ControlledAudioOutput : IAudioOutput
         }
     }
 
+    internal Action? Pausing { get; init; }
+
     public void Pause(bool value)
     {
+        if (value)
+        {
+            Pausing?.Invoke();
+        }
         lock (gate)
         {
             paused = value;

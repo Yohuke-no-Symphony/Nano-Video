@@ -21,12 +21,21 @@ internal sealed class PlaybackTicker
             {
                 LastWake = Stopwatch.GetTimestamp();
                 IsFallback = true;
-                Tick?.Invoke();
+                DispatchTick();
             }
         };
     }
 
     public event Action? Tick;
+
+    internal event Action<long, long>? TickCompleted;
+
+    private void DispatchTick()
+    {
+        var wake = LastWake;
+        Tick?.Invoke();
+        TickCompleted?.Invoke(wake, Stopwatch.GetTimestamp());
+    }
 
     public void Start(TopLevel window)
     {
@@ -43,7 +52,7 @@ internal sealed class PlaybackTicker
             }
             lastTick = LastWake = Stopwatch.GetTimestamp();
             IsFallback = false;
-            Tick?.Invoke();
+            DispatchTick();
             if (generation == current)
             {
                 window.RequestAnimationFrame(Frame);

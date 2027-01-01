@@ -32,6 +32,9 @@ internal sealed partial class StudioController
     private readonly PlaybackTicker playbackTimer = new();
     private readonly PlaybackFrames playbackFrames = new();
     private readonly PreviewScheduler scheduler = new();
+    private Task audioStopped = Task.CompletedTask;
+    private long? pauseGeneration;
+    internal Task PauseCompletion { get; private set; } = Task.CompletedTask;
     private bool priming;
     private FramePipeline? pipeline;
     private CancellationTokenSource? frameLifetime;
@@ -64,7 +67,7 @@ internal sealed partial class StudioController
             _ = ReloadAsync();
         };
         transport.SeekRequested += Seek;
-        transport.PauseAtFrameRequested += time => PauseTimeline(time);
+        transport.PauseAtFrameRequested += PauseAt;
         transport.QualityRequested += value => _ = RunAsync(() =>
         {
             host.Configure(host.Settings with { PreviewQuality = value.ToString() });
@@ -93,9 +96,9 @@ internal sealed partial class StudioController
             scrubbing = true;
             previewGeneration++;
             scheduler.Invalidate();
-            resume = player.IsPlaying || priming;
+            resume = transport.Playing;
             priming = false;
-            player.Pause();
+            audioStopped = player.PauseAsync();
             playbackTimer.Stop();
             transport.Playing = false;
         };
@@ -439,26 +442,71 @@ internal sealed partial class StudioController
         {
             return Task.CompletedTask;
         }
-        if (player.IsPlaying || priming)
+        if (transport.Playing)
         {
-            PauseTimeline();
+            PauseCompletion = PausePlaybackAsync();
+            return PauseCompletion;
         }
-        else
+        SourceMonitor.Pause();
+        // Prepare a short window before starting the device clock so startup costs do not delay the entire playback.
+        priming = true;
+        transport.Playing = true;
+        if (pauseGeneration == previewGeneration)
         {
-            SourceMonitor.Pause();
-            // Prepare a short window before starting the device clock so startup costs do not delay the entire playback.
-            priming = true;
-            transport.Playing = true;
-            UpdatePosition(position >= pipeline.Duration ? 0 : position, true, resumeScrub: resumeScrub);
+            // A second toggle arrived before the device reported its exact stop point.
+            return PauseCompletion;
         }
+        UpdatePosition(position >= pipeline.Duration ? 0 : position, true, resumeScrub: resumeScrub);
         return Task.CompletedTask;
     }
 
-    private void PauseTimeline(VideoTime? target = null)
+    private void PauseAt(VideoTime target)
     {
-        player.Pause();
         playbackTimer.Stop();
-        var stopped = target ?? (priming ? position : player.PositionSeconds - Document.Range.Start);
+        audioStopped = player.PauseAsync();
+        priming = false;
+        transport.Playing = false;
+        UpdatePosition(target);
+    }
+
+    private async Task PausePlaybackAsync()
+    {
+        if (priming)
+        {
+            PauseAt(position);
+            return;
+        }
+        playbackTimer.Stop();
+        var lifetime = frameLifetime;
+        var generation = ++previewGeneration;
+        scheduler.Invalidate();
+        pauseGeneration = generation;
+        transport.Playing = false;
+        audioStopped = player.PauseAsync();
+        try
+        {
+            await audioStopped;
+            if (generation == previewGeneration && lifetime is not null && lifetime == frameLifetime && !closing)
+            {
+                // A new seek or project owns its own position. An immediate resume uses the final hardware clock.
+                UpdatePosition(player.PositionSeconds - Document.Range.Start, priming);
+            }
+        }
+        finally
+        {
+            if (pauseGeneration == generation)
+            {
+                pauseGeneration = null;
+            }
+        }
+    }
+
+    // Switching audio owners must finish shutting down the old output before another one starts.
+    private void PauseTimeline()
+    {
+        playbackTimer.Stop();
+        player.Pause();
+        VideoTime stopped = priming ? position : player.PositionSeconds - Document.Range.Start;
         priming = false;
         transport.Playing = false;
         UpdatePosition(stopped);

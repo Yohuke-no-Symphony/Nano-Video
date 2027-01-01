@@ -72,16 +72,20 @@ internal sealed partial class FramePipeline
 
     internal async Task<(SKPicture Picture, GpuTexture? Texture)> PrepareDisplayAsync(FrameContext frame,
         CancellationToken token, PreviewRender? request, long? nextSourceFrame, CancellationToken? seek,
-        SKPicture? candidate = null)
+        SKPicture? candidate = null, CancellationToken superseded = default)
     {
         var picture = candidate;
         try
         {
+            superseded.ThrowIfCancellationRequested();
             using var lease = lifetime.Enter(token);
             var gpu = previewGpu.Value;
             using var scope = gpu?.Activate();
-            picture ??= await RecordPreviewAsync(frame, lease.Token, request, nextSourceFrame, seek, true)
+            picture ??= await RecordPreviewAsync(frame, lease.Token, request, nextSourceFrame, seek, true, superseded)
                 .ConfigureAwait(false);
+            // Finish the active simulation step without canceling its script worker. A superseded
+            // playback recording can be discarded before allocating and submitting a GPU texture.
+            superseded.ThrowIfCancellationRequested();
             if (gpu is null)
             {
                 return (picture, null);
@@ -109,7 +113,8 @@ internal sealed partial class FramePipeline
     }
 
     internal async Task<SKPicture> RecordPreviewAsync(FrameContext frame, CancellationToken token, PreviewRender? request,
-        long? nextSourceFrame = null, CancellationToken? seek = null, bool transparent = false)
+        long? nextSourceFrame = null, CancellationToken? seek = null, bool transparent = false,
+        CancellationToken superseded = default)
     {
         using var lease = lifetime.Enter(token);
         // Wait for all parallel draws to finish before returning source pixels that Skia has yet to retain.
@@ -122,9 +127,10 @@ internal sealed partial class FramePipeline
         }
         double? next = nextSourceFrame is { } index && index > frame.FrameIndex
             ? file.Document.Range.Start + index * (double)rate.Denominator / rate.Numerator : null;
-        seek?.ThrowIfCancellationRequested();
+        var interrupted = seek ?? superseded;
+        interrupted.ThrowIfCancellationRequested();
         previewRecording.Value = new(work, nextSeconds: next, videoLease: videoLease,
-            seek: seek is { } superseded ? (superseded, scrubFrames) : null);
+            seek: seek is { } interactive ? (interactive, scrubFrames) : null) { Interrupted = interrupted };
         requestedPings.Value = AssetPingRequested is null ? null : [];
         if (!CanScalePreview)
         {
@@ -135,7 +141,7 @@ internal sealed partial class FramePipeline
         var render = await EvaluateAsync(frame, token, transparent, preview, request,
             compositions.Count == 0 && rigs.Count == 0 ? null : PublishInstances, canvas).ConfigureAwait(false);
         token.ThrowIfCancellationRequested();
-        seek?.ThrowIfCancellationRequested();
+        interrupted.ThrowIfCancellationRequested();
         render(canvas);
         var picture = recorder.EndRecording();
         PublishPings();

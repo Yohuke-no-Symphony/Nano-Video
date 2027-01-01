@@ -99,6 +99,7 @@ internal static partial class PlaybackProbe
         var restore = await ChangeAsync(fps);
         var end = frames.Count;
         model.Toggle();
+        await studio.PauseCompletion.WaitAsync(deadline.Token);
         var finalPosition = model.Position;
         var finalFrame = await VerifyPauseAsync(end, finalPosition);
         var expectedPlayingFrame = SourceAt((long)Math.Floor(EXACT_TIME * fps), fps);
@@ -132,6 +133,23 @@ internal static partial class PlaybackProbe
         }
         var replayPausedFrame = await VerifyPauseAsync(replayEnd, replayPosition);
         var replay = Segment("replay", replayAt, replayEnd, fps, 0);
+        model.Toggle();
+        await AdvanceAsync(replayPosition, fps);
+        var rapid = model.Position;
+        model.Toggle();
+        model.Toggle();
+        await studio.PauseCompletion.WaitAsync(deadline.Token);
+        if (!model.Playing || model.Position < rapid)
+        {
+            throw new InvalidOperationException("Immediate resume lost the final device position.");
+        }
+        await AdvanceAsync(model.Position, fps);
+        model.Toggle();
+        const double OVERRIDE = 28.25 / FPS;
+        var overrideStart = frames.Count;
+        model.Seek(OVERRIDE);
+        await studio.PauseCompletion.WaitAsync(deadline.Token);
+        await VerifyPauseAsync(overrideStart, OVERRIDE);
         return new
         {
             start, stopped, pausedFrame, seekSeconds = EXACT_TIME, seekFrame = exact.Index,
@@ -178,8 +196,8 @@ internal static partial class PlaybackProbe
             });
             var earliest = (long)Math.Floor(Math.BitIncrement(seconds * rate));
             var latest = (long)Math.Floor(Math.BitIncrement(model.Position * rate));
-            if (frames.Count <= from || frames[from].Index < SourceAt(earliest, rate) ||
-                frames[from].Index > SourceAt(latest, rate))
+            var first = PlaybackWindow.FirstRequest(frames, from);
+            if (first.Index < SourceAt(earliest, rate) || first.Index > SourceAt(latest, rate))
             {
                 throw new InvalidOperationException($"The first {rate} fps request did not follow the live audio clock.");
             }
@@ -208,10 +226,10 @@ internal static partial class PlaybackProbe
 
         object Segment(string name, int from, int to, int rate, long? first = null)
         {
-            var requests = frames.GetRange(from, to - from);
+            var requests = PlaybackWindow.Segment(frames, from, to);
             VerifySchedule(requests, rate, name);
             // Callbacks that finish after a seek or quality switch cannot establish that the preceding segment was presented.
-            var cutoff = frames[to].Requested;
+            var cutoff = PlaybackWindow.FirstRequest(frames, to).Requested;
             var drawn = requests.Where(sample => sample.Completed > 0 && sample.Completed < cutoff)
                 .DistinctBy(sample => sample.Index).OrderBy(sample => sample.Completed).ToArray();
             if (drawn.Length == 0 || first is not null && requests[0].Index != first)
@@ -221,6 +239,8 @@ internal static partial class PlaybackProbe
             }
             return new
             {
+                generation = requests[0].Generation,
+                priorNotifications = frames.Skip(from).TakeWhile(frame => frame.Background).Select(frame => frame.Index).ToArray(),
                 fps = rate, firstRequest = requests[0].Index, firstDraw = drawn[0].Index, lastDraw = drawn[^1].Index,
                 firstRequestShown = drawn[0].Index == requests[0].Index,
                 drawn = drawn.Length, onTime = drawn.Count(sample => WindowStatus(sample, rate) == "on-time"),
