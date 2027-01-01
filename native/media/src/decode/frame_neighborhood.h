@@ -14,8 +14,10 @@ public:
         entries_.reserve(MAX_FRAMES);
         outputs_.reserve(MAX_OUTPUTS);
     }
-    void Remember(const DecoderSession *owner, FramePointer frame, double start, double end, double target, double reverseStep);
-    void RememberOutput(const DecoderSession *owner, const AVFrame &frame, double start, double end);
+    void Remember(const DecoderSession *owner, FramePointer frame, double start, double end, double target,
+        double reverseStep, GpuConverter *converter);
+    void RememberOutput(const DecoderSession *owner, const AVFrame &frame, double start, double end,
+        GpuConverter *converter = nullptr);
     FramePointer Take(const DecoderSession *owner, double target, double &start, double &end);
     void Forget(const DecoderSession *owner);
     void Usage(uint64_t &bytes, uint64_t &stored, uint64_t &hits);
@@ -32,6 +34,7 @@ private:
     std::mutex gate_;
     std::vector<Entry> entries_;
     std::vector<Entry> outputs_;
+    void StoreNeighbor(const DecoderSession *owner, FramePointer frame, double start, double end, uint64_t bytes);
     bool HasOutput(const DecoderSession *owner, double start) const;
     void TrimOutputs(uint64_t incoming);
     uint64_t budget_, bytes_ = 0, stored_ = 0, hits_ = 0;

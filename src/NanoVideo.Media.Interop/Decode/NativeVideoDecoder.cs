@@ -11,6 +11,7 @@ public sealed unsafe class NativeVideoDecoder : SafeHandleZeroOrMinusOneIsInvali
     private const int SEEK_SUPERSEDED = 10;
     private readonly string path;
     private ulong seekEpoch;
+    private bool textures;
 
     public NativeVideoDecoder(string path, int mode) : base(true)
     {
@@ -24,11 +25,20 @@ public sealed unsafe class NativeVideoDecoder : SafeHandleZeroOrMinusOneIsInvali
     public string? Backend { get; private set; }
     public string? FallbackReason { get; private set; }
 
+    public bool HasKeyframeBetween(double after, double through) =>
+        NativeMethods.HasKeyframeIndex && NativeMethods.DecodeHasKeyframeBetween(this, after, through) != 0;
+
     /// <summary>Open a video stream by absolute path and apply quarter turns with positive angles counterclockwise.</summary>
-    public void Open(int stream, int rotation)
+    public void Open(int stream, int rotation) => Open(stream, rotation, 0);
+
+    /// <summary>Use an MTLDevice or ID3D11Device to convert compatible hardware frames.</summary>
+    public void Open(int stream, int rotation, nint device)
     {
         var error = stackalloc byte[CAPACITY];
-        Check(NativeMethods.DecodeOpen(this, path, stream, rotation, error, CAPACITY), error);
+        var enable = device != 0 && NativeMethods.HasDecodeTexture;
+        Check(enable ? NativeMethods.DecodeOpenDevice(this, path, stream, rotation, device, error, CAPACITY)
+            : NativeMethods.DecodeOpen(this, path, stream, rotation, error, CAPACITY), error);
+        textures = enable;
     }
 
     /// <summary>Read sequentially or seek to the frame covering the requested time. Return null at end of stream.</summary>
@@ -43,9 +53,23 @@ public sealed unsafe class NativeVideoDecoder : SafeHandleZeroOrMinusOneIsInvali
     /// A superseded selection must be followed by a seek on this session.</summary>
     public double? ReadWindow(Span<byte> bgra, int width, int height, double? seek, double upperBound,
         NativeVideoNeighborhood? neighbors, out bool skipped, out double? end, out bool hit,
-        CancellationToken superseded = default)
+        CancellationToken superseded = default) =>
+        ReadWindowCore(bgra, width, height, seek, upperBound, neighbors, out skipped, out end, out hit,
+            false, out _, superseded);
+
+    /// <summary>On a texture hit the fallback span is untouched. Dispose the texture after all GPU readers finish.</summary>
+    public double? ReadTextureWindow(Span<byte> bgra, int width, int height, double? seek, double upperBound,
+        NativeVideoNeighborhood? neighbors, out bool skipped, out double? end, out bool hit,
+        out NativeVideoTexture? texture, CancellationToken superseded = default) =>
+        ReadWindowCore(bgra, width, height, seek, upperBound, neighbors, out skipped, out end, out hit,
+            textures, out texture, superseded);
+
+    private double? ReadWindowCore(Span<byte> bgra, int width, int height, double? seek, double upperBound,
+        NativeVideoNeighborhood? neighbors, out bool skipped, out double? end, out bool hit,
+        bool tryTexture, out NativeVideoTexture? texture, CancellationToken superseded)
     {
         superseded.ThrowIfCancellationRequested();
+        texture = null;
         hit = false;
         var target = seek ?? upperBound;
         if (!NativeMethods.HasDecodeWindow)
@@ -63,12 +87,27 @@ public sealed unsafe class NativeVideoDecoder : SafeHandleZeroOrMinusOneIsInvali
         fixed (byte* pixels = bgra)
         {
             var reused = 0;
-            var result = neighbors is { IsInvalid: false, IsClosed: false }
-                ? NativeMethods.DecodeWindowCached(this, target, seek.HasValue ? 1 : 0, epoch, pixels, (uint)bgra.Length,
-                    width, height, out var seconds, out var next, out var backend, out var gap, message, CAPACITY,
-                    neighbors, upperBound, out reused)
-                : NativeMethods.DecodeWindow(this, target, seek.HasValue ? 1 : 0, epoch, pixels, (uint)bgra.Length,
-                    width, height, out seconds, out next, out backend, out gap, message, CAPACITY);
+            nint output = 0;
+            int result, backend, gap;
+            double seconds, next;
+            var seekFlag = seek.HasValue ? 1 : 0;
+            if (tryTexture)
+            {
+                result = neighbors is { IsInvalid: false, IsClosed: false } && NativeMethods.HasDecodeTextureCache
+                    ? NativeMethods.DecodeWindowTextureCached(this, target, seekFlag, epoch, pixels, (uint)bgra.Length,
+                        width, height, out seconds, out next, out backend, out gap, message, CAPACITY, out output,
+                        neighbors, upperBound, out reused)
+                    : NativeMethods.DecodeWindowTexture(this, target, seekFlag, epoch, pixels, (uint)bgra.Length,
+                        width, height, out seconds, out next, out backend, out gap, message, CAPACITY, out output);
+            }
+            else
+            {
+                result = neighbors is { IsInvalid: false, IsClosed: false }
+                    ? NativeMethods.DecodeWindowCached(this, target, seekFlag, epoch, pixels, (uint)bgra.Length,
+                        width, height, out seconds, out next, out backend, out gap, message, CAPACITY, neighbors, upperBound, out reused)
+                    : NativeMethods.DecodeWindow(this, target, seekFlag, epoch, pixels, (uint)bgra.Length,
+                        width, height, out seconds, out next, out backend, out gap, message, CAPACITY);
+            }
             if (result == SEEK_SUPERSEDED)
             {
                 superseded.ThrowIfCancellationRequested();
@@ -76,7 +115,12 @@ public sealed unsafe class NativeVideoDecoder : SafeHandleZeroOrMinusOneIsInvali
             skipped = gap != 0;
             hit = reused != 0;
             end = result == 0 ? next : null;
-            return FinishRead(result, seconds, backend, message);
+            var start = FinishRead(result, seconds, backend, message);
+            if (output != 0)
+            {
+                texture = new(output);
+            }
+            return start;
         }
     }
 

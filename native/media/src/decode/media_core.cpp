@@ -164,7 +164,7 @@ AVPixelFormat DecoderSession::SelectFormat(AVCodecContext *context, const AVPixe
     if (session->hardwareAttempt_) { session->negotiationFailed_ = true; }
     return AV_PIX_FMT_NONE;
 }
-void DecoderSession::Open(const char *path, int32_t streamIndex)
+void DecoderSession::Open(const char *path, int32_t streamIndex, void *device)
 {
     CheckCancelled();
     if (openAttempted_) { throw CoreError(ErrorCode::InvalidState, "A decoder can be opened only once."); }
@@ -178,6 +178,7 @@ void DecoderSession::Open(const char *path, int32_t streamIndex)
     streamIndex_ = streamIndex;
     try
     {
+        if (device && options_.mode != DecodeMode::Software) { converter_ = CreateGpuConverter(device); }
         try { OpenAttempt(options_.mode != DecodeMode::Software); }
         catch (const CoreError &failure)
         {
@@ -266,6 +267,10 @@ void DecoderSession::OpenAttempt(bool hardware)
 #ifdef _WIN32
         if (deviceType == AV_HWDEVICE_TYPE_VULKAN)
         { CheckAv(CreateVulkanHardwareDevice(&device_), ErrorCode::Unsupported, "Vulkan hardware adapter creation", true); }
+        else if (converter_ && (device_ = converter_->CreateDecoderDevice()) != nullptr)
+        {
+            // The decoder and its shader now use the same D3D11 device.
+        }
         else
 #endif
         { CheckAv(av_hwdevice_ctx_create(&device_, deviceType, nullptr, nullptr, 0), ErrorCode::Unsupported, "av_hwdevice_ctx_create", true); }
@@ -381,7 +386,9 @@ FramePointer DecoderSession::TakeNeighbor(double target, std::optional<uint64_t>
 {
     CheckReady();
     CheckSeekEpoch(epoch);
-    if (requiresSeek_ || colorContext_.hdrEvidence || colorContext_.unsupportedColorMetadata) { return {}; }
+    // A superseded read invalidates the cursor, not previously verified PTS intervals.
+    // A cache hit never advances the cursor. ReadOutput still requires a seek on the next miss.
+    if (colorContext_.hdrEvidence || colorContext_.unsupportedColorMetadata) { return {}; }
     const auto cache = neighborhood_.lock();
     if (!cache) { return {}; }
     auto frame = cache->Take(this, target, start, end);
@@ -390,7 +397,7 @@ FramePointer DecoderSession::TakeNeighbor(double target, std::optional<uint64_t>
         frame = Download(std::move(frame));
     }
     CheckSeekEpoch(epoch);
-    if (frame) { cache->RememberOutput(this, *frame, start, end); }
+    if (frame) { cache->RememberOutput(this, *frame, start, end, converter_.get()); }
     return frame;
 }
 FramePointer DecoderSession::ReadForward(int64_t timestamp, bool &skipped, std::optional<uint64_t> epoch)
@@ -456,7 +463,7 @@ FramePointer DecoderSession::ReadSelected(int64_t timestamp, std::optional<uint6
             timing.evidence == DISPLAY_ORIGINAL_PTS && nextTiming.evidence == DISPLAY_ORIGINAL_PTS)
         {
             cache->Remember(this, std::move(frame), DisplaySeconds(timing, neighborOrigin_),
-                DisplaySeconds(nextTiming, neighborOrigin_), *neighborTarget_, reverseStep_);
+                DisplaySeconds(nextTiming, neighborOrigin_), *neighborTarget_, reverseStep_, converter_.get());
         }
         if (skipped && order > 0) { *skipped = true; }
         frame = std::move(next);
@@ -499,7 +506,7 @@ FramePointer DecoderSession::ReadOutput(int64_t timestamp, std::optional<uint64_
                 if (const auto cache = neighborhood_.lock())
                 {
                     cache->RememberOutput(this, *frame, DisplaySeconds(outputDisplayTiming_, neighborOrigin_),
-                        DisplaySeconds(pendingDisplayTiming_, neighborOrigin_));
+                        DisplaySeconds(pendingDisplayTiming_, neighborOrigin_), converter_.get());
                 }
             }
             ++info_.deliveredFrames;
@@ -522,6 +529,69 @@ FramePointer DecoderSession::ReadOutput(int64_t timestamp, std::optional<uint64_
     }
     catch (...) { failed_ = true; throw; }
 }
+void DecoderSession::RequestTexture(int width, int height, int rotation)
+{
+    texture_.reset();
+    conversion_ = {};
+    conversion_.width = width;
+    conversion_.height = height;
+    conversion_.rotation = rotation;
+}
+
+bool DecoderSession::ConvertHardwareFrame(const AVFrame &frame, AVPixelFormat format)
+{
+    auto &params = conversion_;
+    const bool transposed = params.rotation == 90 || params.rotation == 270;
+    const int width = transposed ? params.height : params.width;
+    const int height = transposed ? params.width : params.height;
+    // D3D11VA exposes the coded image (e.g. 1088 rows for 1080p). Only dispatch
+    // over the visible samples and clamp the chroma filter before the padding.
+    if (!converter_ || !width || !height || format != AV_PIX_FMT_NV12 || colorContext_.hdrEvidence ||
+        HasHdrEvidence(&frame) || frame.crop_left || frame.crop_top || (width | height) % 2 != 0 ||
+        width > frame.width || height > frame.height ||
+        frame.crop_right != static_cast<size_t>(frame.width - width) ||
+        frame.crop_bottom != static_cast<size_t>(frame.height - height))
+    {
+        return false;
+    }
+
+    // Resolve exactly the metadata that a download would give to the CPU converter.
+    AVFrame metadata = frame;
+    metadata.width = width;
+    metadata.height = height;
+    metadata.crop_bottom = metadata.crop_right = 0;
+    metadata.format = format;
+    metadata.hw_frames_ctx = nullptr;
+    const auto color = ResolveColor(&metadata, colorContext_);
+    if (color.primaries != AVCOL_PRI_BT709 ||
+        (color.transfer != AVCOL_TRC_BT709 && color.transfer != AVCOL_TRC_IEC61966_2_1) ||
+        (color.transfer == AVCOL_TRC_BT709 && color.range != AVCOL_RANGE_MPEG) ||
+        (color.chromaLocation != AVCHROMA_LOC_LEFT && color.chromaLocation != AVCHROMA_LOC_CENTER))
+    {
+        return false;
+    }
+    // Match the 16.16 lookup table quantization in the pinned libswscale legacy
+    // converter (libswscale/yuv2rgb.c), including the separate green offsets.
+    const bool full = color.range == AVCOL_RANGE_JPEG;
+    const auto *matrix = sws_getCoefficients(color.matrix);
+    params.transfer = color.transfer == AVCOL_TRC_BT709;
+    params.left = color.chromaLocation == AVCHROMA_LOC_LEFT;
+    params.black = full ? 0 : 16;
+    params.scale = full ? 65536 : (65536 * 255) / 219;
+    params.offset = 32768 + (full ? 0 : 326 * params.scale - (400 << 16));
+    for (int i = 0; i < 4; ++i)
+    {
+        int64_t value = i < 2 ? matrix[i] : -matrix[i];
+        if (full) { value = value * 224 / 255; }
+        params.expansion[i] = static_cast<int32_t>((value + 4) >> 3);
+        params.coefficients[i] = static_cast<int32_t>((value * 65536 + 32768) / params.scale);
+    }
+    metadata.format = frame.format;
+    metadata.hw_frames_ctx = frame.hw_frames_ctx;
+    texture_ = converter_->Convert(metadata, params);
+    return texture_ != nullptr;
+}
+
 FramePointer DecoderSession::Download(FramePointer frame)
 {
     const auto start = Clock::now();
@@ -542,11 +612,30 @@ FramePointer DecoderSession::Download(FramePointer frame)
     const auto confirmed = result == noErr && property && CFGetTypeID(property) == CFBooleanGetTypeID() && CFBooleanGetValue(static_cast<CFBooleanRef>(property));
     if (property) { CFRelease(property); }
     if (!confirmed) { throw CoreError(ErrorCode::Unsupported, "VideoToolbox did not confirm hardware acceleration (property status=" + std::to_string(result) + ").", true); }
+    const auto pixelBuffer = reinterpret_cast<CVPixelBufferRef>(frame->data[3]);
+    if (!pixelBuffer) { throw CoreError(ErrorCode::Decode, "VideoToolbox output has no pixel buffer.", true); }
+    const auto format = av_map_videotoolbox_format_to_pixfmt(CVPixelBufferGetPixelFormatType(pixelBuffer));
+#else
+    if (!frame->hw_frames_ctx) { throw CoreError(ErrorCode::Decode, "Hardware frame has no transfer context.", true); }
+    const auto format = reinterpret_cast<const AVHWFramesContext *>(frame->hw_frames_ctx->data)->sw_format;
+#endif
+#ifdef _WIN32
+    if (info_.activeBackend == DecoderBackend::D3D11VA && format != AV_PIX_FMT_NV12 && format != AV_PIX_FMT_P010)
+    { throw CoreError(ErrorCode::Unsupported, "Hardware readback requires NV12 or P010LE.", true); }
+#endif
+    const auto sourceFormat = codec_->sw_pix_fmt != AV_PIX_FMT_NONE ? codec_->sw_pix_fmt : colorContext_.sourcePixelFormat;
+    if (const auto *failure = HardwareReadbackFailure(sourceFormat, format))
+    { throw CoreError(ErrorCode::Unsupported, failure, true); }
+    if (ConvertHardwareFrame(*frame, format))
+    {
+        info_.hardwareConfirmed = true;
+        return frame;
+    }
+#ifdef __APPLE__
+    // Only the host transfer needs an FFmpeg frame pool. A retained native
+    // neighbor should keep the pixel buffer without creating a pool per image.
     if (!frame->hw_frames_ctx)
     {
-        const auto pixelBuffer = reinterpret_cast<CVPixelBufferRef>(frame->data[3]);
-        if (!pixelBuffer) { throw CoreError(ErrorCode::Decode, "VideoToolbox output has no pixel buffer.", true); }
-        const auto format = av_map_videotoolbox_format_to_pixfmt(CVPixelBufferGetPixelFormatType(pixelBuffer));
         auto *buffer = av_hwframe_ctx_alloc(device_);
         if (!buffer) { throw std::bad_alloc(); }
         frame->hw_frames_ctx = buffer;
@@ -558,23 +647,13 @@ FramePointer DecoderSession::Download(FramePointer frame)
         static_cast<AVVTFramesContext *>(frames->hwctx)->color_range = frame->color_range;
         CheckAv(av_hwframe_ctx_init(buffer), ErrorCode::Unsupported, "av_hwframe_ctx_init(VideoToolbox readback)", true);
     }
-#else
-    if (!frame->hw_frames_ctx) { throw CoreError(ErrorCode::Decode, "Hardware frame has no transfer context.", true); }
 #endif
-    const auto *frames = reinterpret_cast<const AVHWFramesContext *>(frame->hw_frames_ctx->data);
-#ifdef _WIN32
-    if (info_.activeBackend == DecoderBackend::D3D11VA && frames->sw_format != AV_PIX_FMT_NV12 && frames->sw_format != AV_PIX_FMT_P010)
-    { throw CoreError(ErrorCode::Unsupported, "Hardware readback requires NV12 or P010LE.", true); }
-#endif
-    const auto sourceFormat = codec_->sw_pix_fmt != AV_PIX_FMT_NONE ? codec_->sw_pix_fmt : colorContext_.sourcePixelFormat;
-    if (const auto *failure = HardwareReadbackFailure(sourceFormat, frames->sw_format))
-    { throw CoreError(ErrorCode::Unsupported, failure, true); }
     FramePointer cpu(av_frame_alloc());
     if (!cpu) { throw std::bad_alloc(); }
-    cpu->format = frames->sw_format;
+    cpu->format = format;
     CheckAv(av_hwframe_transfer_data(cpu.get(), frame.get(), 0), ErrorCode::Decode, "av_hwframe_transfer_data", true);
     CheckAv(av_frame_copy_props(cpu.get(), frame.get()), ErrorCode::Decode, "av_frame_copy_props(hardware download)", true);
-    if (cpu->format != frames->sw_format || cpu->width != frame->width || cpu->height != frame->height || cpu->hw_frames_ctx)
+    if (cpu->format != format || cpu->width != frame->width || cpu->height != frame->height || cpu->hw_frames_ctx)
     { throw CoreError(ErrorCode::Decode, "Hardware download changed geometry or produced a non-CPU frame.", true); }
     const auto *sourceDescriptor = av_pix_fmt_desc_get(sourceFormat);
     const auto *outputDescriptor = av_pix_fmt_desc_get(static_cast<AVPixelFormat>(cpu->format));

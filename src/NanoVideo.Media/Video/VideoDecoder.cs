@@ -3,7 +3,7 @@ using NanoVideo.Media.Interop;
 
 namespace NanoVideo.Media;
 
-internal sealed class VideoDecoder(string path, MediaInfo info, HardwareMode mode) : IDisposable
+internal sealed class VideoDecoder(string path, MediaInfo info, HardwareMode mode, nint device) : IDisposable
 {
     private NativeVideoDecoder? native;
     private readonly Lock gate = new();
@@ -13,7 +13,10 @@ internal sealed class VideoDecoder(string path, MediaInfo info, HardwareMode mod
     internal string? Backend => native?.Backend;
     internal string? FallbackReason => native?.FallbackReason;
 
-    internal Task<(VideoFrame? Frame, bool Skipped, double? End, bool Hit)> NextAsync(double? seek, double upperBound,
+    internal bool HasKeyframeBetween(double after, double through) =>
+        native?.HasKeyframeBetween(after, through) == true;
+
+    internal Task<(VideoFrameStorage? Frame, bool Skipped, double? End, bool Hit)> NextAsync(double? seek, double upperBound,
         CancellationToken token, CancellationToken superseded, VideoFrameNeighborhood? neighbors)
     {
         return Task.Run(() =>
@@ -23,29 +26,43 @@ internal sealed class VideoDecoder(string path, MediaInfo info, HardwareMode mod
             using var interrupt = token.Register(native.Cancel);
             if (opening)
             {
-                native.Open(info.VideoStreamIndex, info.Rotation);
+                native.Open(info.VideoStreamIndex, info.Rotation, device);
                 if (seek == 0)
                 {
                     seek = null;
                 }
             }
             var pixels = RentPixels();
+            NativeVideoTexture? texture = null;
             try
             {
-                var seconds = native.ReadWindow(pixels, info.Width, info.Height, seek, upperBound, neighbors?.Frames,
-                    out var skipped, out var end, out var hit, superseded);
+                var seconds = device != 0
+                    ? native.ReadTextureWindow(pixels, info.Width, info.Height, seek, upperBound,
+                        OperatingSystem.IsMacOS() ? neighbors?.Frames : null, out var skipped, out var end, out var hit,
+                        out texture, superseded)
+                    : native.ReadWindow(pixels, info.Width, info.Height, seek, upperBound, neighbors?.Frames,
+                        out skipped, out end, out hit, superseded);
                 token.ThrowIfCancellationRequested();
                 if (!seconds.HasValue)
                 {
-                    Recycle(pixels);
-                    return ((VideoFrame?)null, skipped, end, false);
+                    return ((VideoFrameStorage?)null, skipped, end, false);
                 }
-                return (new VideoFrame(info.Width, info.Height, seconds.Value, pixels), skipped, end, hit);
+                var frame = new VideoFrame(info.Width, info.Height, seconds.Value, texture is null ? pixels : []);
+                var storage = new VideoFrameStorage(frame, texture is null ? Recycle : null, texture);
+                if (texture is null)
+                {
+                    pixels = null;
+                }
+                texture = null;
+                return (storage, skipped, end, hit);
             }
-            catch
+            finally
             {
-                Recycle(pixels);
-                throw;
+                texture?.Dispose();
+                if (pixels is not null)
+                {
+                    Recycle(pixels);
+                }
             }
         }, token);
     }

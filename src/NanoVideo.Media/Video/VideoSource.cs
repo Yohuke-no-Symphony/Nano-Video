@@ -15,10 +15,8 @@ public sealed class VideoSource : IDisposable
     private readonly HardwareMode mode;
     private readonly SemaphoreSlim gate = new(1, 1);
     private readonly CancellationTokenSource lifetime = new();
-    private readonly LinkedList<VideoFrameStorage> cache = [];
-    private VideoDecoder? decoder;
-    private VideoTime? tailEnd;
-    private bool ended;
+    private readonly VideoDecodeWindow cpu = new(0);
+    private VideoDecodeWindow? gpu;
     private int disposed;
 
     private VideoSource(string path, MediaInfo info, long cacheBytes, HardwareMode mode)
@@ -36,7 +34,7 @@ public sealed class VideoSource : IDisposable
     public int Height => info.Height;
     public bool HasAudio => info.HasAudio;
     public VideoTime DurationSeconds => info.DurationSeconds;
-    public long CachedBytes => cache.Count * (long)Width * Height * 4;
+    public long CachedBytes => (cpu.Cache.Count + (gpu?.Cache.Count ?? 0)) * (long)Width * Height * 4;
     internal long ConvertedFrames { get; private set; }
     internal long RandomSeeks { get; private set; }
     internal long SupersededReads { get; private set; }
@@ -66,6 +64,19 @@ public sealed class VideoSource : IDisposable
     internal async Task<VideoFrameStorage> AcquireFrameAsync(VideoTime seconds, CancellationToken token,
         CancellationToken superseded = default) =>
         (await ReadFrameAsync(seconds, false, token, superseded).ConfigureAwait(false)).Current;
+
+    internal async Task<VideoFrameStorage> AcquireGpuFrameAsync(double seconds, nint device, CancellationToken token,
+        CancellationToken superseded = default) =>
+        (await ReadFrameAsync(seconds, false, token, superseded, device: mode == HardwareMode.Cpu ? 0 : device)
+            .ConfigureAwait(false)).Current;
+
+    internal async Task<(VideoFrameStorage Current, VideoTime End)> AcquireGpuWindowAsync(VideoTime seconds,
+        nint device, CancellationToken token, CancellationToken superseded = default, VideoFrameNeighborhood? neighbors = null)
+    {
+        var (frame, next) = await ReadFrameAsync(seconds, true, token, superseded, neighbors,
+            device: mode == HardwareMode.Cpu ? 0 : device).ConfigureAwait(false);
+        return (frame, next ?? DurationSeconds);
+    }
 
     internal async Task<(VideoFrameStorage Current, VideoTime End)> AcquireWindowAsync(VideoTime seconds, CancellationToken token,
         CancellationToken superseded = default, VideoFrameNeighborhood? neighbors = null)
@@ -116,7 +127,7 @@ public sealed class VideoSource : IDisposable
 
     private async Task<(VideoFrameStorage Current, VideoTime? Next)> ReadFrameAsync(VideoTime seconds, bool next,
         CancellationToken token, CancellationToken superseded = default, VideoFrameNeighborhood? neighbors = null,
-        bool prefetchAdjacent = false)
+        bool prefetchAdjacent = false, nint device = 0)
     {
         ObjectDisposedException.ThrowIf(disposed != 0, this);
         if (!double.IsFinite(seconds) || seconds < 0 || seconds >= DurationSeconds)
@@ -126,27 +137,41 @@ public sealed class VideoSource : IDisposable
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(token, lifetime.Token);
         using var waiting = superseded.CanBeCanceled ? CancellationTokenSource.CreateLinkedTokenSource(stop.Token, superseded) : null;
         await gate.WaitAsync(waiting?.Token ?? stop.Token).ConfigureAwait(false);
+        var window = cpu;
         try
         {
             ObjectDisposedException.ThrowIf(disposed != 0, this);
             double? seek = null;
+            if (device != 0)
+            {
+                if (gpu?.Device != device)
+                {
+                    gpu?.Dispose();
+                    gpu = new(device);
+                }
+                window = gpu;
+            }
             var upperBound = seconds + PTS_ROUNDING_SECONDS;
-            var beyondTail = !tailEnd.HasValue || upperBound >= tailEnd.Value;
-            if (cache.First is null || cache.First.Value.Seconds > upperBound ||
-                !ended && beyondTail && cache.Last!.Value.Seconds + 2 < seconds)
+            var beyondTail = !window.TailEnd.HasValue || upperBound >= window.TailEnd.Value;
+            // During a scrub, retained intervals can leave the decode cursor far behind the playhead.
+            // Use a closer indexed keyframe on a miss. Open GOPs still take the normal PTS backoff below.
+            var indexedSeek = device != 0 && neighbors is not null && !window.Ended &&
+                window.TailEnd is { } tail && tail < seconds && window.Decoder?.HasKeyframeBetween(tail, seconds) == true;
+            if (window.Cache.First is null || window.Cache.First.Value.Seconds > upperBound ||
+                indexedSeek || !window.Ended && beyondTail && window.Cache.Last!.Value.Seconds + 2 < seconds)
             {
                 seek = seconds;
-                decoder ??= new(path, info, Backend switch
+                window.Decoder ??= new(path, info, Backend switch
                 {
                     null => mode,
                     "CPU" => HardwareMode.Cpu,
                     _ => HardwareMode.Gpu
-                });
+                }, device);
             }
-            while (seek.HasValue || NeedsFrame(seconds, upperBound, next, prefetchAdjacent))
+            while (seek.HasValue || window.NeedsFrame(seconds, upperBound, next, prefetchAdjacent))
             {
                 // Merge adjacent frames with equal PTS during prefetch too, so the cache never returns a zero-length frame.
-                var (frame, skipped, end, hit) = await decoder!.NextAsync(seek, upperBound, stop.Token, superseded, neighbors)
+                var (frame, skipped, end, hit) = await window.Decoder!.NextAsync(seek, upperBound, stop.Token, superseded, neighbors)
                     .ConfigureAwait(false);
                 if (frame is not null)
                 {
@@ -155,7 +180,7 @@ public sealed class VideoSource : IDisposable
                 if (hit)
                 {
                     // A retained frame does not advance the native cursor. Keep the forward window intact.
-                    return (new VideoFrameStorage(frame!, decoder.Recycle), end);
+                    return (frame!, end);
                 }
                 if (seek.HasValue)
                 {
@@ -163,61 +188,68 @@ public sealed class VideoSource : IDisposable
                     {
                         RandomSeeks++;
                     }
-                    ClearCache();
-                    ended = false;
+                    window.ClearCache();
+                    window.Ended = false;
                 }
                 if (seek is > 0 && (frame == null || frame.Seconds > upperBound))
                 {
                     if (frame is not null)
                     {
-                        decoder.Recycle(frame.Bgra);
+                        frame.Release();
                     }
                     seek = Math.Max(0, seek.Value - Math.Max(.25, 2 * (seconds - seek.Value)));
                     continue;
                 }
                 if (frame is null)
                 {
-                    ended = true;
+                    window.Ended = true;
                     break;
                 }
-                Backend ??= decoder.Backend;
-                FallbackReason ??= decoder.FallbackReason;
+                Backend ??= window.Decoder.Backend;
+                FallbackReason ??= window.Decoder.FallbackReason;
                 seek = null;
                 if (skipped)
                 {
                     // Cache only contiguous presentation intervals. A frame before a skip cannot cover the skipped time.
-                    ClearCache();
+                    window.ClearCache();
                 }
-                ended = end == double.PositiveInfinity;
-                tailEnd = ended ? DurationSeconds : end;
-                cache.AddLast(new VideoFrameStorage(frame, decoder.Recycle));
+                window.Ended = end == double.PositiveInfinity;
+                window.TailEnd = window.Ended ? DurationSeconds : end;
+                window.Cache.AddLast(frame);
                 while (CachedBytes > budget)
                 {
-                    cache.First!.Value.Release();
-                    cache.RemoveFirst();
+                    var other = window == cpu ? gpu : cpu;
+                    if (other is { Cache.Count: > 1 } || other is { Cache.Count: 1 } && window.TailEnd is null)
+                    {
+                        other.EvictFirst();
+                    }
+                    else
+                    {
+                        window.EvictFirst();
+                    }
                 }
             }
-            for (var node = cache.Last; node != null; node = node.Previous)
+            for (var node = window.Cache.Last; node != null; node = node.Previous)
             {
                 if (node.Value.Seconds <= upperBound)
                 {
-                    return (node.Value.Retain(), node.Next?.Value.Seconds ?? tailEnd);
+                    return (node.Value.Retain(), node.Next?.Value.Seconds ?? window.TailEnd);
                 }
             }
-            var first = cache.First?.Value ?? throw new InvalidDataException(LanguageCatalog.Get("MediaNoFrames"));
+            var first = window.Cache.First?.Value ?? throw new InvalidDataException(LanguageCatalog.Get("MediaNoFrames"));
             return (first.Retain(), first.Seconds);
         }
         catch (OperationCanceledException) when (superseded.IsCancellationRequested && !stop.IsCancellationRequested)
         {
             // A superseded native selection must seek again, but the decoder remains usable.
             SupersededReads++;
-            ClearCache();
-            ended = false;
+            window.ClearCache();
+            window.Ended = false;
             throw;
         }
         catch
         {
-            Reset();
+            window.Dispose();
             stop.Token.ThrowIfCancellationRequested();
             throw;
         }
@@ -225,43 +257,6 @@ public sealed class VideoSource : IDisposable
         {
             gate.Release();
         }
-    }
-
-    private bool NeedsFrame(VideoTime seconds, VideoTime upperBound, bool next, bool prefetchAdjacent)
-    {
-        if (ended)
-        {
-            return false;
-        }
-        if (cache.Last is not { } last)
-        {
-            return true;
-        }
-        // A retained native neighbor gives the exact interval without downloading another image.
-        // Sequential prefetch still prepares that neighbor, even when the current interval is known.
-        if (!prefetchAdjacent && tailEnd.HasValue)
-        {
-            return upperBound >= tailEnd.Value;
-        }
-        return next ? last.Value.Seconds <= upperBound : last.Value.Seconds < seconds - PTS_ROUNDING_SECONDS;
-    }
-
-    private void ClearCache()
-    {
-        foreach (var frame in cache)
-        {
-            frame.Release();
-        }
-        cache.Clear();
-        tailEnd = null;
-    }
-
-    private void Reset()
-    {
-        ClearCache();
-        decoder?.Dispose();
-        decoder = null;
-        ended = false;
     }
 
     /// <summary>Cancel pending work, close the native decoder and release cached frames.</summary>
@@ -275,7 +270,8 @@ public sealed class VideoSource : IDisposable
         gate.Wait();
         try
         {
-            Reset();
+            cpu.Dispose();
+            gpu?.Dispose();
             lifetime.Dispose();
         }
         finally

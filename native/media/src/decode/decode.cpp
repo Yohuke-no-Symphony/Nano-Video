@@ -166,12 +166,18 @@ int nv_decode_create(void **session, int mode, char *error, uint32_t capacity)
 
 int nv_decode_open(void *session, const char *path, int stream, int rotation, char *error, uint32_t capacity)
 {
+    return nv_decode_open_device(session, path, stream, rotation, nullptr, error, capacity);
+}
+
+int nv_decode_open_device(void *session, const char *path, int stream, int rotation, void *device,
+    char *error, uint32_t capacity)
+{
     return boundary(error, capacity, session ? &static_cast<VideoReader *>(session)->session.Info() : nullptr, [&]
     {
         require(session && path && rotation >= 0 && rotation < 360 && rotation % 90 == 0,
             "Missing source or unsupported video rotation");
         auto &reader = *static_cast<VideoReader *>(session);
-        reader.session.Open(path, stream);
+        reader.session.Open(path, stream, device);
         reader.rotation = rotation;
         const auto start = reader.session.SourceStream()->start_time;
         reader.origin = start == AV_NOPTS_VALUE ? 0 : start;
@@ -179,10 +185,29 @@ int nv_decode_open(void *session, const char *path, int stream, int rotation, ch
     });
 }
 
+int nv_decode_has_keyframe_between(void *session, double after, double through)
+{
+    if (!session || after < 0 || !(after < through) || !std::isfinite(through)) { return 0; }
+    try
+    {
+        auto &reader = *static_cast<VideoReader *>(session);
+        const auto base = reader.session.StreamTimeBase();
+        const auto ticks = std::floor(through * base.den / base.num);
+        if (!(ticks >= 0 && ticks < static_cast<double>(INT64_MAX)) ||
+            reader.origin > INT64_MAX - static_cast<int64_t>(ticks)) { return 0; }
+        const auto *entry = avformat_index_get_entry_from_timestamp(reader.session.SourceStream(),
+            reader.origin + static_cast<int64_t>(ticks), AVSEEK_FLAG_BACKWARD);
+        if (!entry || !(entry->flags & AVINDEX_KEYFRAME) || (entry->flags & AVINDEX_DISCARD_FRAME)) { return 0; }
+        const auto time = (static_cast<double>(entry->timestamp) - reader.origin) * base.num / base.den;
+        return after < time && time <= through;
+    }
+    catch (...) { return 0; }
+}
+
 static int read_frame(void *session, double seek_seconds, uint8_t *pixels, uint32_t length,
     int width, int height, double *seconds, int *backend, int *skipped, char *message, uint32_t capacity,
     double *end_seconds = nullptr, std::optional<uint64_t> epoch = std::nullopt,
-    const Neighborhood &cache = {}, double upper_bound = 0, int *hit = nullptr)
+    const Neighborhood &cache = {}, double upper_bound = 0, int *hit = nullptr, void **texture = nullptr)
 {
     return boundary(message, capacity, session ? &static_cast<VideoReader *>(session)->session.Info() : nullptr, [&]
     {
@@ -190,6 +215,7 @@ static int read_frame(void *session, double seek_seconds, uint8_t *pixels, uint3
             static_cast<uint64_t>(width) * height * 4 <= length && std::isfinite(seek_seconds) &&
             ((!skipped && seek_seconds == -1) || seek_seconds >= 0), "Invalid read arguments or undersized BGRA buffer");
         auto &reader = *static_cast<VideoReader *>(session);
+        reader.session.RequestTexture(texture ? width : 0, texture ? height : 0, reader.rotation);
         reader.session.SelectNeighborhood(cache, upper_bound, reader.origin);
         FramePointer frame;
         if (cache)
@@ -209,10 +235,12 @@ static int read_frame(void *session, double seek_seconds, uint8_t *pixels, uint3
                     : reader.session.DisplaySeconds(next, reader.origin);
             }
         }
-        reader.convert(frame.get(), pixels, width, height);
+        auto image = reader.session.TakeTexture();
+        if (!image) { reader.convert(frame.get(), pixels, width, height); }
         const auto &info = reader.session.Info();
         *backend = static_cast<int>(info.activeBackend);
         if (!info.fallbackReason.empty()) { report(message, capacity, info.fallbackReason.c_str()); }
+        if (texture) { *texture = image.release(); }
         return NV_DECODE_OK;
     });
 }
@@ -241,6 +269,48 @@ int nv_decode_window(void *session, double target_seconds, int seek, uint64_t ep
 {
     return nv_decode_window_cached(session, target_seconds, seek, epoch, pixels, length, width, height, seconds,
         end_seconds, backend, skipped, message, capacity, nullptr, target_seconds, nullptr);
+}
+
+int nv_decode_window_texture(void *session, double target_seconds, int seek, uint64_t epoch,
+    uint8_t *pixels, uint32_t length, int width, int height, double *seconds, double *end_seconds,
+    int *backend, int *skipped, char *message, uint32_t capacity, void **texture)
+{
+    return nv_decode_window_texture_cached(session, target_seconds, seek, epoch, pixels, length, width, height,
+        seconds, end_seconds, backend, skipped, message, capacity, texture, nullptr, target_seconds, nullptr);
+}
+
+int nv_decode_window_texture_cached(void *session, double target_seconds, int seek, uint64_t epoch,
+    uint8_t *pixels, uint32_t length, int width, int height, double *seconds, double *end_seconds,
+    int *backend, int *skipped, char *message, uint32_t capacity, void **texture, void *cache,
+    double upper_bound, int *hit)
+{
+    if (texture) { *texture = nullptr; }
+    if (hit) { *hit = 0; }
+    if (!texture || !end_seconds || !skipped || target_seconds < 0 || (seek != 0 && seek != 1) ||
+        (cache && (!hit || !std::isfinite(upper_bound) || upper_bound < 0)))
+    {
+        report(message, capacity, "Invalid texture window arguments");
+        return NV_DECODE_INVALID;
+    }
+    *skipped = 0;
+#ifdef _WIN32
+    // Never pin a slice in the decoder's finite D3D11VA texture array.
+    cache = nullptr;
+#endif
+    const auto result = read_frame(session, target_seconds, pixels, length, width, height, seconds, backend,
+        seek ? nullptr : skipped, message, capacity, end_seconds, epoch,
+        cache ? *static_cast<Neighborhood *>(cache) : Neighborhood{}, upper_bound, hit, texture);
+    if (result != NV_DECODE_OK && session)
+    {
+        // A request can be superseded after GPU completion but before publication.
+        static_cast<VideoReader *>(session)->session.TakeTexture();
+    }
+    return result;
+}
+
+void nv_decode_texture_release(void *texture)
+{
+    nanovideo::media::VideoTexture owned(texture);
 }
 
 void *nv_decode_neighbors_create(uint64_t budget)

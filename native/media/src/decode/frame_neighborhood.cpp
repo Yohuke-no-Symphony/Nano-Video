@@ -12,12 +12,25 @@ namespace
 // Reject buffers whose retained size or surface pool capacity cannot be established.
 uint64_t Footprint(const AVFrame &frame, DecoderBackend backend, uint64_t budget)
 {
-    if (frame.nb_side_data || frame.metadata || frame.nb_extended_buf || frame.opaque_ref ||
+    if (frame.metadata || frame.nb_extended_buf || frame.opaque_ref ||
         frame.decode_error_flags || (frame.flags & (AV_FRAME_FLAG_CORRUPT | AV_FRAME_FLAG_INTERLACED)))
     {
         return 0;
     }
     uint64_t bytes = sizeof(AVFrame);
+    // HEVC can repeat the encoder's unregistered SEI on every frame. Count the
+    // complete backing buffer and keep rejecting unaccounted or display metadata.
+    for (int i = 0; i < frame.nb_side_data; ++i)
+    {
+        const auto *side = frame.side_data[i];
+        constexpr uint64_t OVERHEAD = sizeof(AVFrameSideData *) + sizeof(AVFrameSideData) + sizeof(AVBufferRef);
+        if (side->type != AV_FRAME_DATA_SEI_UNREGISTERED || side->metadata || !side->buf ||
+            bytes >= budget || OVERHEAD > budget - bytes || side->buf->size > budget - bytes - OVERHEAD)
+        {
+            return 0;
+        }
+        bytes += OVERHEAD + side->buf->size;
+    }
     if (backend != DecoderBackend::Software)
     {
 #ifdef __APPLE__
@@ -49,11 +62,27 @@ uint64_t Footprint(const AVFrame &frame, DecoderBackend backend, uint64_t budget
 }
 
 void FrameNeighborhood::Remember(const DecoderSession *owner, FramePointer frame, double start, double end,
-    double target, double reverseStep)
+    double target, double reverseStep, GpuConverter *converter)
 {
     // Choose which already-decoded intervals to retain. Actual lookups always check both original PTS bounds.
     const auto duration = end - start;
     if (duration <= 0 || target - end > MAX_FRAMES * std::max(reverseStep, duration)) { return; }
+    if (converter && frame->format == AV_PIX_FMT_VIDEOTOOLBOX && target - end < MAX_FRAMES * duration)
+    {
+        // Reversing a fast drag often lands between previously requested frames. While the
+        // cache is cold, detach nearby planes already decoded on the way to the target.
+        // Leave space for actual requests and stop copying once the working set fills.
+        bool warming;
+        {
+            std::lock_guard lock(gate_);
+            warming = outputs_.size() < MAX_OUTPUTS * 3 / 4 && bytes_ < budget_ / 4 * 3;
+        }
+        if (warming)
+        {
+            RememberOutput(owner, *frame, start, end, converter);
+            return;
+        }
+    }
     if (reverseStep > duration && target - end >= duration)
     {
         const auto predicted = target - std::floor((target - start) / reverseStep) * reverseStep;
@@ -61,9 +90,22 @@ void FrameNeighborhood::Remember(const DecoderSession *owner, FramePointer frame
     }
     const auto size = Footprint(*frame, owner->Info().activeBackend, budget_);
     if (!size || sizeof(Entry) > budget_ - size) { return; }
-    const auto bytes = size + sizeof(Entry);
+    StoreNeighbor(owner, std::move(frame), start, end, size + sizeof(Entry));
+}
+
+void FrameNeighborhood::StoreNeighbor(const DecoderSession *owner, FramePointer frame,
+    double start, double end, uint64_t bytes)
+{
     std::lock_guard lock(gate_);
     if (HasOutput(owner, start)) { return; }
+    for (auto it = entries_.begin(); it != entries_.end(); ++it)
+    {
+        if (it->owner == owner && it->start == start)
+        {
+            std::rotate(it, it + 1, entries_.end());
+            return;
+        }
+    }
     TrimOutputs(bytes);
     // Even a large budget must leave the decoder room to make forward progress.
     while (entries_.size() >= MAX_FRAMES || bytes_ > budget_ - bytes)
@@ -93,20 +135,46 @@ void FrameNeighborhood::TrimOutputs(uint64_t incoming)
     }
 }
 
-void FrameNeighborhood::RememberOutput(const DecoderSession *owner, const AVFrame &frame, double start, double end)
+void FrameNeighborhood::RememberOutput(const DecoderSession *owner, const AVFrame &frame, double start, double end,
+    [[maybe_unused]] GpuConverter *converter)
 {
-    // The selected frame was already downloaded for presentation. Retain its smaller
-    // native planes, never another GPU surface or a second BGRA copy.
-    const auto size = Footprint(frame, DecoderBackend::Software, budget_);
+    if (!(start < end)) { return; }
+    FramePointer copy;
+    auto size = Footprint(frame, DecoderBackend::Software, budget_);
+    if (frame.format == AV_PIX_FMT_VIDEOTOOLBOX)
+    {
+#ifdef __APPLE__
+        size = Footprint(frame, owner->Info().activeBackend, budget_);
+        if (!size || sizeof(Entry) > budget_ - size) { return; }
+        {
+            std::lock_guard lock(gate_);
+            if (HasOutput(owner, start)) { return; }
+        }
+        if (converter && size + sizeof(Entry) <= budget_ / (MAX_FRAMES * 2))
+        {
+            copy.reset(converter->CopyPlanes(frame));
+        }
+        if (!copy)
+        {
+            copy.reset(av_frame_clone(&frame));
+            if (copy) { StoreNeighbor(owner, std::move(copy), start, end, size + sizeof(Entry)); }
+            return;
+        }
+        size = Footprint(*copy, owner->Info().activeBackend, budget_);
+#else
+        return;
+#endif
+    }
+    // Reserve long-lived slots for smaller independent planes, never a decoder surface.
     if (!size || size >= static_cast<uint64_t>(frame.width) * frame.height * 4 ||
-        size + sizeof(Entry) > budget_ / (MAX_FRAMES * 2) || !(start < end))
+        size + sizeof(Entry) > budget_ / (MAX_FRAMES * 2))
     {
         return;
     }
     const auto bytes = size + sizeof(Entry);
     std::lock_guard lock(gate_);
     if (HasOutput(owner, start)) { return; }
-    FramePointer copy(av_frame_clone(&frame));
+    if (!copy) { copy.reset(av_frame_clone(&frame)); }
     if (!copy) { return; }
     TrimOutputs(bytes);
     if (bytes_ > budget_ - bytes) { return; }

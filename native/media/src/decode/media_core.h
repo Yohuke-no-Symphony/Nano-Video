@@ -2,6 +2,7 @@
 // Adapted for NanoVideo from AegiNext shared/media_core.h at dc09609d4965.
 #pragma once
 #include "display_timing_tracker.h"
+#include "gpu_conversion.h"
 #include <atomic>
 #include <cstdint>
 #include <memory>
@@ -70,7 +71,9 @@ public:
     ~DecoderSession();
     DecoderSession(const DecoderSession &) = delete;
     DecoderSession &operator=(const DecoderSession &) = delete;
-    void Open(const char *path, int32_t streamIndex);
+    void Open(const char *path, int32_t streamIndex, void *device = nullptr);
+    void RequestTexture(int width, int height, int rotation);
+    VideoTexture TakeTexture() noexcept { return std::move(texture_); }
     FramePointer ReadFrame();
     FramePointer ReadForward(int64_t timestamp, bool &skipped, std::optional<uint64_t> epoch = std::nullopt);
     FramePointer ReadFrameForSeek(int64_t timestamp);
@@ -100,6 +103,7 @@ private:
     FramePointer ReadOutput(int64_t timestamp, std::optional<uint64_t> epoch = std::nullopt, bool *skipped = nullptr);
     FramePointer ReadSelected(int64_t timestamp, std::optional<uint64_t> epoch, bool *skipped);
     FramePointer Download(FramePointer frame);
+    bool ConvertHardwareFrame(const AVFrame &frame, AVPixelFormat format);
     void Fallback(const std::string &reason);
     DecodeOptions options_;
     DecoderSessionInfo info_;
@@ -123,6 +127,9 @@ private:
     AVPacket *packet_ = nullptr;
     AVBufferRef *device_ = nullptr;
     void *videoToolbox_ = nullptr;
+    std::unique_ptr<GpuConverter> converter_;
+    Conversion conversion_{};
+    VideoTexture texture_;
     FramePointer scratch_;
     FramePointer pendingFrame_;
     std::weak_ptr<FrameNeighborhood> neighborhood_;

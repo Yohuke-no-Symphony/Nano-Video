@@ -8,6 +8,9 @@ extern "C" {
 enum { NV_DECODE_OK = 0, NV_DECODE_EOF = 1, NV_DECODE_INVALID = 2, NV_DECODE_CANCELLED = 6, NV_DECODE_SUPERSEDED = 10 };
 NV_API int nv_decode_create(void **session, int mode, char *error, uint32_t capacity);
 NV_API int nv_decode_open(void *session, const char *path, int stream, int rotation, char *error, uint32_t capacity);
+// Bind a borrowed MTLDevice or ID3D11Device at open. Unsupported paths still return regular BGRA frames.
+NV_API int nv_decode_open_device(void *session, const char *path, int stream, int rotation, void *device,
+    char *error, uint32_t capacity);
 NV_API int nv_decode_read(void *session, double seek_seconds, uint8_t *pixels, uint32_t length,
     int width, int height, double *seconds, int *backend, char *message, uint32_t capacity);
 // Advance from the current decoder cursor, without seeking. If the very next
@@ -20,6 +23,20 @@ NV_API int nv_decode_forward(void *session, double target_seconds, uint8_t *pixe
 NV_API int nv_decode_window(void *session, double target_seconds, int seek, uint64_t epoch,
     uint8_t *pixels, uint32_t length, int width, int height, double *seconds, double *end_seconds,
     int *backend, int *skipped, char *message, uint32_t capacity);
+// A non-null result owns a completed BGRA8 MTLTexture or ID3D11Texture2D. Only on a null
+// texture is the fallback pixel buffer written. The texture can outlive the decoder.
+NV_API int nv_decode_window_texture(void *session, double target_seconds, int seek, uint64_t epoch,
+    uint8_t *pixels, uint32_t length, int width, int height, double *seconds, double *end_seconds,
+    int *backend, int *skipped, char *message, uint32_t capacity, void **texture);
+// Retain eligible native decoder surfaces, never a second copy of a BGRA texture.
+// A hit leaves the forward cursor unchanged, as with nv_decode_window_cached.
+NV_API int nv_decode_window_texture_cached(void *session, double target_seconds, int seek, uint64_t epoch,
+    uint8_t *pixels, uint32_t length, int width, int height, double *seconds, double *end_seconds,
+    int *backend, int *skipped, char *message, uint32_t capacity, void **texture, void *cache,
+    double upper_bound, int *hit);
+NV_API void nv_decode_texture_release(void *texture);
+// Query the existing demuxer index without seeking or changing the presentation cursor.
+NV_API int nv_decode_has_keyframe_between(void *session, double after, double through);
 // May overlap a window read. Start at epoch zero and increase to supersede an obsolete
 // selection. After NV_DECODE_SUPERSEDED, the next read must seek using the new epoch.
 NV_API void nv_decode_set_seek_epoch(void *session, uint64_t epoch);

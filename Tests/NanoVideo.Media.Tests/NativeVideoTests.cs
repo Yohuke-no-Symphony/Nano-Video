@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using NanoVideo.Core.Projects;
 using NanoVideo.Media.Interop;
 
@@ -6,6 +7,27 @@ namespace NanoVideo.Media.Tests;
 
 public sealed class NativeVideoTests
 {
+    [DllImport("/System/Library/Frameworks/Metal.framework/Metal")]
+    private static extern nint MTLCreateSystemDefaultDevice();
+
+    [DllImport("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")]
+    private static extern void CFRelease(nint value);
+
+    [DllImport("d3d11.dll")]
+    private static extern int D3D11CreateDevice(nint adapter, int driver, nint software, uint flags, nint levels,
+        uint count, uint version, out nint device, nint level, nint context);
+
+    private static nint CreateDevice()
+    {
+        if (OperatingSystem.IsMacOS())
+        {
+            return MTLCreateSystemDefaultDevice();
+        }
+        const uint BGRA_AND_VIDEO = 0x20 | 0x800;
+        Marshal.ThrowExceptionForHR(D3D11CreateDevice(0, 1, 0, BGRA_AND_VIDEO, 0, 0, 7, out var device, 0, 0));
+        return device;
+    }
+
     private static async Task<VideoFrameWindow> WindowAsync(VideoSource source, double seconds,
         VideoFrameNeighborhood neighbors)
     {
@@ -271,6 +293,169 @@ public sealed class NativeVideoTests
     }
 
     [Fact]
+    public async Task TextureRequestsPreserveSoftwareFramesAndPublishedSnapshots()
+    {
+        using var input = new AudioFixture();
+        var path = Path.Combine(input.DirectoryPath, "software.mkv");
+        await EncodeAsync("-f", "lavfi", "-i", "testsrc2=size=96x64:rate=10:duration=1",
+            "-c:v", "ffv1", path);
+        using var video = await VideoSource.OpenAsync(path, cacheBytes: 0, mode: HardwareMode.Cpu);
+        var snapshot = await video.GetFrameAsync(.24);
+        var pixels = snapshot.Bgra.ToArray();
+        var lease = await video.AcquireGpuFrameAsync(.24, 0, default);
+        try
+        {
+            Assert.Equal(0, lease.Texture);
+            Assert.Same(snapshot, lease.Frame);
+            await video.GetFrameAsync(.81);
+            Assert.Equal(pixels, lease.Frame.Bgra);
+        }
+        finally
+        {
+            lease.Release();
+        }
+        Assert.Equal(pixels, snapshot.Bgra);
+    }
+
+    [Fact]
+    public async Task DeviceTextureHasAnIndependentPresentationWindowAndOutlivesTheDecoder()
+    {
+        if (Environment.GetEnvironmentVariable(OperatingSystem.IsMacOS()
+            ? "NANOVIDEO_TEST_VIDEOTOOLBOX" : "NANOVIDEO_TEST_D3D11VA") != "1")
+        {
+            return;
+        }
+        using var input = new AudioFixture();
+        var path = Path.Combine(input.DirectoryPath, "texture.mp4");
+        await EncodeAsync("-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=1",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", path);
+        var device = CreateDevice();
+        Assert.NotEqual(0, device);
+        try
+        {
+            using var video = await VideoSource.OpenAsync(path, cacheBytes: 0, mode: HardwareMode.Gpu);
+            var first = await video.AcquireGpuFrameAsync(.01, device, default);
+            try
+            {
+                var texture = first.Texture;
+                Assert.NotEqual(0, texture);
+                Assert.Empty(first.Frame.Bgra);
+                var cpu = await video.GetFrameAsync(.01);
+                Assert.Equal(cpu.Seconds, first.Seconds);
+                Assert.Equal(video.Width * video.Height * 4, cpu.Bgra.Length);
+                var cached = await video.AcquireGpuFrameAsync(.02, device, default);
+                try
+                {
+                    Assert.Same(first, cached);
+                }
+                finally
+                {
+                    cached.Release();
+                }
+                using var cancel = new CancellationTokenSource();
+                cancel.Cancel();
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                    video.AcquireGpuFrameAsync(.8, device, default, cancel.Token));
+                foreach (var time in new[] { .8, .34, .9 })
+                {
+                    var next = await video.AcquireGpuFrameAsync(time, device, default);
+                    try
+                    {
+                        Assert.NotEqual(0, next.Texture);
+                        Assert.NotEqual(texture, next.Texture);
+                        Assert.Equal((await video.GetFrameAsync(time)).Seconds, next.Seconds);
+                        Assert.InRange(video.CachedBytes, 1, 2L * video.Width * video.Height * 4);
+                    }
+                    finally
+                    {
+                        next.Release();
+                    }
+                }
+                video.Dispose();
+                Assert.Equal(texture, first.Texture);
+            }
+            finally
+            {
+                first.Release();
+            }
+        }
+        finally
+        {
+            if (OperatingSystem.IsMacOS())
+            {
+                CFRelease(device);
+            }
+            else
+            {
+                Marshal.Release(device);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task ReverseTextureHitsKeepTheForwardCursorAndReleaseBoundedSurfaces()
+    {
+        if (!OperatingSystem.IsMacOS() || Environment.GetEnvironmentVariable("NANOVIDEO_TEST_VIDEOTOOLBOX") != "1")
+        {
+            return;
+        }
+        using var input = new AudioFixture();
+        var path = Path.Combine(input.DirectoryPath, "gpu-neighbors.mp4");
+        await EncodeAsync("-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=2",
+            "-c:v", "libx264", "-g", "30", "-pix_fmt", "yuv420p", path);
+        const int BUDGET = 4 * 1024 * 1024;
+        var device = CreateDevice();
+        Assert.NotEqual(0, device);
+        try
+        {
+            using var video = await VideoSource.OpenAsync(path, cacheBytes: 0, mode: HardwareMode.Gpu);
+            using var neighbors = new VideoFrameNeighborhood(BUDGET);
+            using var tiny = new VideoFrameNeighborhood(1);
+            async Task<(double Start, double End)> ReadAsync(double seconds, VideoFrameNeighborhood cache)
+            {
+                var (current, end) = await video.AcquireGpuWindowAsync(seconds, device, default, neighbors: cache);
+                try
+                {
+                    Assert.NotEqual(0, current.Texture);
+                    Assert.Empty(current.Frame.Bgra);
+                    return (current.Seconds, end);
+                }
+                finally
+                {
+                    current.Release();
+                }
+            }
+
+            await ReadAsync(0, neighbors);
+            var latest = await ReadAsync(.8, neighbors);
+            Assert.InRange(neighbors.Bytes, 1, BUDGET);
+            var seeks = video.RandomSeeks;
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                video.AcquireGpuWindowAsync(.78, device, default, new(true), neighbors));
+            var previous = await ReadAsync(.78, neighbors);
+            Assert.Equal(23 / 30d, previous.Start, 8);
+            Assert.Equal(latest.Start, previous.End);
+            Assert.Equal(previous, await ReadAsync(.79, neighbors));
+            Assert.Equal(2, neighbors.Hits);
+            Assert.Equal(latest, await ReadAsync(.81, neighbors));
+            Assert.Equal(seeks, video.RandomSeeks);
+            Assert.InRange(neighbors.Bytes, 1, BUDGET);
+            await ReadAsync(.34, tiny);
+            Assert.Equal(0, tiny.StoredFrames);
+            Assert.Equal(0, tiny.Bytes);
+            Assert.Equal(0, neighbors.Bytes);
+            await ReadAsync(1.2, neighbors);
+            Assert.InRange(neighbors.Bytes, 1, BUDGET);
+            video.Dispose();
+            Assert.Equal(0, neighbors.Bytes);
+        }
+        finally
+        {
+            CFRelease(device);
+        }
+    }
+
+    [Fact]
     public async Task DeviceProofRequiresAnActualDecodedFrame()
     {
         using var input = new AudioFixture();
@@ -333,6 +518,27 @@ public sealed class NativeVideoTests
         {
             Assert.Equal("VideoToolbox", source.Backend);
             Assert.Null(source.FallbackReason);
+            var device = CreateDevice();
+            Assert.NotEqual(0, device);
+            try
+            {
+                var compatible = await source.AcquireGpuFrameAsync(.1, device, default);
+                try
+                {
+                    Assert.Equal(0, compatible.Texture);
+                    var reference = await source.GetFrameAsync(.1);
+                    Assert.Equal(reference.Seconds, compatible.Seconds);
+                    Assert.Equal(reference.Bgra, compatible.Frame.Bgra);
+                }
+                finally
+                {
+                    compatible.Release();
+                }
+            }
+            finally
+            {
+                CFRelease(device);
+            }
         }
     }
 
