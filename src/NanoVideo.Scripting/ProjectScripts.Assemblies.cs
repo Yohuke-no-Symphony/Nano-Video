@@ -14,6 +14,8 @@ namespace NanoVideo.Scripting;
 public sealed partial class ProjectScripts
 {
     public IReadOnlyDictionary<string, string> AssemblyKeys { get; } = new Dictionary<string, string>();
+    public IEnumerable<(string Name, ReadOnlyMemory<byte> Image)> AssemblyImages =>
+        Artifact.Modules.Select(module => (module.Name, (ReadOnlyMemory<byte>)module.Image));
     private ProjectResource[] assemblyInputs = [];
 
     public bool MatchesRuntime(ProjectDocument document)
@@ -44,7 +46,7 @@ public sealed partial class ProjectScripts
         try
         {
             var inputs = resources.Where(ScriptAssemblyPlan.IsInput).ToArray();
-            var plan = ScriptAssemblyPlan.Create(sources, inputs, runtimeOnly);
+            var plan = ScriptAssemblyPlan.Create(sources, inputs, runtimeOnly).Where(g => !g.EnableAvalonia).ToArray();
             if (runtimeOnly)
             {
                 var included = plan.SelectMany(g => g.Scripts).Select(s => s.Id).ToHashSet();
@@ -59,7 +61,9 @@ public sealed partial class ProjectScripts
             }
             var cache = new ScriptCache(projectDirectory);
             var builds = BuildAsync(plan, libraries, cache, force, token, overlapEmission).GetAwaiter().GetResult();
-            return new(sources, builds, libraries.Values, null) { assemblyInputs = inputs, cache = cache };
+            var native = plan.Length == 0 ? [] : ScriptAssemblyPlan.NativeLibraries(inputs, runtimeOnly)
+                .Select(resource => ReadNative(resource, readLibrary)).ToArray();
+            return new(sources, builds, libraries.Values, null, native) { assemblyInputs = inputs, cache = cache };
         }
         catch (Exception error) when (error is JsonException or IOException or UnauthorizedAccessException or
             InvalidDataException or BadImageFormatException or Win32Exception)
@@ -67,6 +71,16 @@ public sealed partial class ProjectScripts
             token.ThrowIfCancellationRequested();
             return new(sources, [], [], new("VM2060", error.Message, 1, 1, true));
         }
+    }
+
+    private static ScriptModule ReadNative(ProjectResource resource, Func<ProjectResource, byte[]>? read)
+    {
+        if (read is null || resource.Name != Path.GetFileName(resource.Name))
+        {
+            throw new InvalidDataException(LanguageCatalog.Format("AssemblyInvalid", resource.Path));
+        }
+        var data = read(resource);
+        return new(resource.Name, Convert.ToHexString(SHA256.HashData(data)), data, []);
     }
 
     private static ScriptModule ReadLibrary(ProjectResource resource, Func<ProjectResource, byte[]>? read)
@@ -153,7 +167,7 @@ public sealed partial class ProjectScripts
             .Select(module => MetadataReference.CreateFromImage(module.Image)));
 
     private ProjectScripts(ScriptAsset[] scripts, ScriptAssemblyResult[] results, IEnumerable<ScriptModule> libraries,
-        ScriptDiagnostic? error)
+        ScriptDiagnostic? error, ScriptModule[]? native = null)
     {
         Scripts = scripts;
         if (error is not null)
@@ -165,6 +179,11 @@ public sealed partial class ProjectScripts
         RebuiltAssemblies = results.Where(r => !r.Cached && r.Artifact.Image.Length != 0).Select(r => r.Request.Name).ToArray();
         var key = results.Length == 1 ? results[0].Request.Key :
             Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Concat(AssemblyKeys.Values))));
+        if (native is { Length: > 0 })
+        {
+            var identity = string.Join('\n', native.Select(module => $"{module.Key}:{module.Name}"));
+            key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key + identity)));
+        }
         var modules = new List<ScriptModule>(libraries);
         Dictionary<Guid, ScriptEntry> entries = [];
         Dictionary<Guid, string> owners = [];
@@ -236,7 +255,7 @@ public sealed partial class ProjectScripts
             Inspectors = [.. registrations], Windows = [.. windows.Values], Assemblies = owners
         };
         SaveExtensions(ref build);
-        Artifact = new(build, [], []) { Modules = modules.ToArray() };
+        Artifact = new(build, [], []) { Modules = modules.ToArray(), NativeLibraries = native ?? [] };
     }
 
     private CSharpCompilation EditorCompilation(ScriptCompileRequest request)

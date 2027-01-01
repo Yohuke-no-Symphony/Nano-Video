@@ -8,14 +8,26 @@ namespace NanoVideo.Desktop.Workbench;
 
 internal sealed partial class PreferencesViewModel : ObservableObject
 {
+    private readonly UserSettings original;
     private readonly ShortcutRow[] commands;
     private readonly IReadOnlyCollection<PreferenceSearchResult> settingsIndex;
 
     public PreferencesViewModel(UserSettings settings, IReadOnlyList<WorkbenchAction> registered,
         IReadOnlyCollection<PreferenceSearchResult>? settingsIndex = null)
     {
+        original = settings;
         this.settingsIndex = settingsIndex ?? [];
         Rendering = new(settings);
+        Snap = settings.TimelineSnap;
+        EditMode = settings.TimelineEditMode switch { "Ripple" => 1, "Overwrite" => 2, _ => 0 };
+        Arguments = settings.ExternalTools.Arguments;
+        Extensions = settings.ExternalTools.Extensions;
+        IncludeShaders = settings.ExternalTools.IncludeShaders;
+        IncludeDefinitions = settings.ExternalTools.IncludeDefinitions;
+        IncludeExtra = settings.ExternalTools.IncludeExtra;
+        ImageApplication = settings.ExternalTools.Image;
+        AudioApplication = settings.ExternalTools.Audio;
+        VideoApplication = settings.ExternalTools.Video;
         Workspace = settings.Workspace;
         AutoSave = settings.AutoSaveMinutes;
         Backup = settings.BackupMinutes;
@@ -30,6 +42,60 @@ internal sealed partial class PreferencesViewModel : ObservableObject
         var bindings = ShortcutMap.Resolve(registered, settings.Shortcuts);
         commands = registered.Select(action => new ShortcutRow(action, bindings[action.Id])).ToArray();
         RefreshShortcuts();
+    }
+
+    public bool TwoColumns { get; set; }
+    public double ThumbnailSize { get; set; } = 64;
+    public bool Snap { get; set; }
+    public int EditMode { get; set; }
+    public string[] EditModes => [UiLanguage.Get("Settings.Normal"), UiLanguage.Get("SequenceRipple"), UiLanguage.Get("SequenceOverwrite")];
+    public string Extensions { get; set; } = "";
+    public bool IncludeShaders { get; set; }
+    public bool IncludeDefinitions { get; set; }
+    public bool IncludeExtra { get; set; }
+    public string ImageApplication { get; set; }
+    public string VideoApplication { get; set; }
+    public string AudioApplication { get; set; }
+    public string? Solution { get; init; }
+    public bool HasProject => Solution is not null;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PreviewCommand))]
+    private string arguments = "";
+
+    public string PreviewCommand
+    {
+        get
+        {
+            var solution = Solution ?? Path.Combine(Workspace, "Project.sln");
+            var source = Path.Combine(Path.GetDirectoryName(solution) ?? "", "Assets", "Example.cs");
+            try
+            {
+                var info = ExternalEditorLauncher.Build(Editor?.Path ?? EditorPath, solution, source, 12, 4, Arguments);
+                return string.Join(" ", new[] { info.FileName }.Concat(info.ArgumentList)
+                    .Select(value => value.Contains(' ') ? $"\"{value}\"" : value));
+            }
+            catch (Exception error) when (error is IOException or InvalidDataException or ArgumentException)
+            {
+                return error.Message;
+            }
+        }
+    }
+
+    internal ExternalToolsSettings Tools()
+    {
+        _ = ExternalEditorLauncher.Expand(Arguments, "Project.sln", null, 1, 1);
+        return new()
+        {
+            Arguments = Arguments.Trim(),
+            Extensions = Extensions.Trim(),
+            IncludeShaders = IncludeShaders,
+            IncludeDefinitions = IncludeDefinitions,
+            IncludeExtra = IncludeExtra,
+            Image = ImageApplication.Trim(),
+            Video = VideoApplication.Trim(),
+            Audio = AudioApplication.Trim()
+        };
     }
 
     public string[] LanguageIds { get; } = ["system", .. UiLanguage.Packs.Select(pack => pack.LanguageID)];
@@ -53,9 +119,11 @@ internal sealed partial class PreferencesViewModel : ObservableObject
     [ObservableProperty]
     private string workspace = "";
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PreviewCommand))]
     private string editorPath = "";
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsCustom))]
+    [NotifyPropertyChangedFor(nameof(PreviewCommand))]
     private EditorChoice? editor;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Selected))]
@@ -96,7 +164,8 @@ internal sealed partial class PreferencesViewModel : ObservableObject
         }
 
         var settings = settingsIndex.Where(item => item.Matches(query))
-            .OrderByDescending(item => item.Title.Contains(query, StringComparison.CurrentCultureIgnoreCase));
+            .OrderByDescending(item => item.Title.Equals(query, StringComparison.CurrentCultureIgnoreCase))
+            .ThenByDescending(item => item.Title.Contains(query, StringComparison.CurrentCultureIgnoreCase));
         var allCommands = UiLanguage.Get("Shortcuts").Contains(query, StringComparison.CurrentCultureIgnoreCase);
         var shortcuts = commands.Where(row => allCommands || row.Matches(query))
             .Select(row => new PreferenceSearchResult("Shortcuts", row.Command.Id, Command: row));
@@ -147,6 +216,10 @@ internal sealed partial class PreferencesViewModel : ObservableObject
         OnPropertyChanged(nameof(Languages));
         OnPropertyChanged(nameof(RefreshModes));
         OnPropertyChanged(nameof(ScriptModes));
+        var editMode = EditMode;
+        OnPropertyChanged(nameof(EditModes));
+        EditMode = editMode;
+        OnPropertyChanged(nameof(EditMode));
         OnPropertyChanged(nameof(Editors));
         Language = language;
         Refresh = refresh;
@@ -212,8 +285,13 @@ internal sealed partial class PreferencesViewModel : ObservableObject
             throw new InvalidDataException(UiLanguage.Get("MissingIde"));
         }
         var map = new Dictionary<string, string>(current.Shortcuts ?? []);
+        var initialBindings = ShortcutMap.Resolve(commands.Select(row => row.Command).ToArray(), original.Shortcuts);
         foreach (var row in commands)
         {
+            if (Equals(row.Gesture, initialBindings[row.Command.Id]))
+            {
+                continue;
+            }
             if (Equals(row.Gesture, row.Command.Default))
             {
                 map.Remove(row.Command.Id);
@@ -223,15 +301,38 @@ internal sealed partial class PreferencesViewModel : ObservableObject
                 map[row.Command.Id] = row.Gesture?.ToString() ?? "";
             }
         }
+        var tools = Tools();
+        foreach (var application in new[] { tools.Image, tools.Video, tools.Audio })
+        {
+            if (application.Length > 0 && (!Path.IsPathFullyQualified(application) ||
+                !File.Exists(application) && !(OperatingSystem.IsMacOS() && ExternalEditorLauncher.IsBundle(application))))
+            {
+                throw new InvalidDataException(UiLanguage.Format("Settings.MissingApp", application));
+            }
+        }
+        var editingMode = EditMode switch { 1 => "Ripple", 2 => "Overwrite", _ => "Normal" };
+        var folder = Path.GetFullPath(Workspace.Trim());
+        var autoSave = ReadNumber(AutoSave);
+        var backup = ReadNumber(Backup);
+        var keep = ReadNumber(Keep);
         return Rendering.Build(current) with
         {
-            Workspace = Path.GetFullPath(Workspace.Trim()),
-            AutoSaveMinutes = ReadNumber(AutoSave), BackupMinutes = ReadNumber(Backup), BackupCount = ReadNumber(Keep),
-            MaximumConcurrentTasks = ConcurrentTasks <= StudioTaskService.MAX_CONCURRENCY ? ReadNumber(ConcurrentTasks)
+            ExternalTools = tools == original.ExternalTools ? current.ExternalTools : tools,
+            TimelineEditMode = editingMode == original.TimelineEditMode ? current.TimelineEditMode : editingMode,
+            TimelineSnap = Snap == original.TimelineSnap ? current.TimelineSnap : Snap,
+            Workspace = folder == original.Workspace ? current.Workspace : folder,
+            AutoSaveMinutes = autoSave == original.AutoSaveMinutes ? current.AutoSaveMinutes : autoSave,
+            BackupMinutes = backup == original.BackupMinutes ? current.BackupMinutes : backup,
+            BackupCount = keep == original.BackupCount ? current.BackupCount : keep,
+            MaximumConcurrentTasks = ConcurrentTasks == original.MaximumConcurrentTasks ? current.MaximumConcurrentTasks :
+                ConcurrentTasks <= StudioTaskService.MAX_CONCURRENCY ? ReadNumber(ConcurrentTasks)
                 : throw new InvalidDataException(UiLanguage.Get("Tasks.InvalidLimit")),
-            Language = LanguageIds[Language], Shortcuts = map,
-            ShowFileExtensions = ShowFileExtensions,
-            OpenScriptsExternally = ScriptMode == 1, ExternalEditor = path, AutoRefreshAssets = Refresh == 0
+            Language = LanguageIds[Language] == original.Language ? current.Language : LanguageIds[Language],
+            Shortcuts = map,
+            ShowFileExtensions = ShowFileExtensions == original.ShowFileExtensions ? current.ShowFileExtensions : ShowFileExtensions,
+            OpenScriptsExternally = (ScriptMode == 1) == original.OpenScriptsExternally ? current.OpenScriptsExternally : ScriptMode == 1,
+            ExternalEditor = path == original.ExternalEditor ? current.ExternalEditor : path,
+            AutoRefreshAssets = (Refresh == 0) == original.AutoRefreshAssets ? current.AutoRefreshAssets : Refresh == 0
         };
     }
 

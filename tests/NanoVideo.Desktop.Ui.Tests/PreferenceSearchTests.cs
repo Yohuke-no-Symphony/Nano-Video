@@ -73,9 +73,9 @@ public sealed class PreferenceSearchTests : IDisposable
         Assert.True(model.NoResults);
         Search("");
         Assert.False(model.NoResults);
-        Assert.True(dialog.GeneralTab.IsEffectivelyVisible);
+        Assert.True(dialog.Categories.IsEffectivelyVisible);
         Search(UiLanguage.Get("Tasks.Limit"));
-        Assert.False(dialog.GeneralTab.IsEffectivelyVisible);
+        Assert.False(dialog.Categories.IsEffectivelyVisible);
         var first = Assert.IsType<ListBoxItem>(dialog.SearchResults.ContainerFromIndex(0));
         var point = first.TranslatePoint(new Rect(first.Bounds.Size).Center, dialog)!.Value;
         dialog.MouseMove(point);

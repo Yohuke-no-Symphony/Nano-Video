@@ -4,7 +4,7 @@ English · [简体中文](inspector-api.zh-CN.md)
 
 Save each C# example under `Assets/` with the indicated filename, then select 动画 / 脉冲 (Animation / Pulse) in Add Component. Attach components to clips, tracks or groups. Each instance stores its own inputs. Link `energy` to a music output and drive the picture with `light`. Viewing ordinary fields and using presets requires no script execution. Custom layouts, buttons and picture evaluation require trusting the current project.
 
-[Editor windows and desktop extensions](editor-windows.md) describes AXAML layouts, field slots and local styles.
+[Editor windows and project plug-ins](editor-windows.md) describes AXAML layouts, field slots and local styles.
 
 See [video time](video-time.md) for typed durations and [component sources](component-sources.md) for track, clip and media inputs.
 

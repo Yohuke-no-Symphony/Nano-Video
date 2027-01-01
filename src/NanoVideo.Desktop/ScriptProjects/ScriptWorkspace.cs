@@ -29,7 +29,7 @@ public static partial class ScriptWorkspace
 
     public static string SourceFile(ProjectFile file, Guid id)
     {
-        if (file.Document.Resources.FirstOrDefault(r => r.Id == id && r.Extension == ".hlsli") is { } include)
+        if (file.Document.Resources.FirstOrDefault(r => r.Id == id && r.Origin is null && !PluginLibraries.IsPlugin(r)) is { } include)
         {
             return AssetDisk.Resolve(file.DirectoryPath, include.Path);
         }
@@ -52,9 +52,9 @@ public static partial class ScriptWorkspace
         return Legacy(file) ? WriteProject(file, false) : UpdateProject(ScriptFiles.Save(file));
     }
 
-    internal static string UpdateProject(ProjectFile file) => WriteProject(file, true);
+    internal static string UpdateProject(ProjectFile file, ExternalToolsSettings? tools = null) => WriteProject(file, true, tools: tools);
 
-    internal static void Regenerate(ProjectFile file)
+    internal static void Regenerate(ProjectFile file, ExternalToolsSettings? tools = null)
     {
         foreach (var path in new[] { ProjectPath(file), SolutionPath(file) })
         {
@@ -64,11 +64,12 @@ public static partial class ScriptWorkspace
                 File.Copy(path, path + $".{DateTime.UtcNow:yyyyMMddHHmmssfffffff}.bak");
             }
         }
-        WriteProject(file, true, true);
+        WriteProject(file, true, true, tools);
     }
 
-    private static string WriteProject(ProjectFile file, bool direct, bool regenerate = false)
+    private static string WriteProject(ProjectFile file, bool direct, bool regenerate = false, ExternalToolsSettings? tools = null)
     {
+        tools ??= new();
         if (!ScriptLanguage.IsValidNamespace(file.Document.ScriptNamespace))
         {
             throw new InvalidDataException(UiLanguage.Get("ScriptInvalidNamespace"));
@@ -79,9 +80,10 @@ public static partial class ScriptWorkspace
         {
             sync.AddReference(assembly);
         }
-        if (direct && file.Document.Resources.Any(r => r.Extension is ".asmdef" or ".asmref"))
+        if (direct && (file.Document.Resources.Any(ScriptAssemblyPlan.IsInput) ||
+            file.Document.Scripts.Any(AvaloniaScript.IsTool)))
         {
-            return WriteAssemblies(file, project, sync);
+            return WriteAssemblies(file, project, sync, tools);
         }
         var links = direct ? null : new ScriptLinks(file.Document);
         var items = new XElement("ItemGroup");
@@ -90,7 +92,7 @@ public static partial class ScriptWorkspace
             var tag = script.Kind == "Shader" ? "None" : "Compile";
             if (links is null)
             {
-                if (script.Missing || script.Path is null)
+                if (script.Missing || script.Path is null || script.Kind == "Shader" && !tools.IncludeShaders)
                 {
                     continue;
                 }
@@ -102,7 +104,7 @@ public static partial class ScriptWorkspace
             items.Add(new XElement(tag, new XAttribute("Include", name), new XAttribute("Link", links.PathFor(script))));
             sync.AddSource(name, script);
         }
-        foreach (var fileItem in file.Document.Resources.Where(r => !r.Missing && r.Extension is ".hlsli" or ".axaml").OrderBy(r => r.Id))
+        foreach (var fileItem in file.Document.Resources.Where(r => !r.Missing && r.Origin is null && tools.Include(r)).OrderBy(r => r.Id))
         {
             items.Add(new XElement("None", new XAttribute("Include", EscapePath(fileItem.Path))));
         }

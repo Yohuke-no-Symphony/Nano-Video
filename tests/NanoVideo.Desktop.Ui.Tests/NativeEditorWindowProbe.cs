@@ -186,19 +186,16 @@ internal static class NativeEditorWindowProbe
         {
             await studio.RequestCloseAsync(UnsavedPolicy.Discard);
             await host.Tasks.DrainAsync(token);
-            host.Extensions.Dispose();
         }
     }
 
     private static async Task CheckExample(StudioController studio, StudioHost host, string path, string output, CancellationToken token)
     {
-        var package = DesktopExtensionPackage.Read(Path.GetFullPath(path));
-        if (package.Manifest.Id != "sample.guides")
-        {
-            throw new InvalidDataException(path);
-        }
-        host.Extensions.Install(package);
-        host.Extensions.Authorize(package.Manifest.Id, package.Digest);
+        var project = studio.File!;
+        var destination = Path.Combine(project.DirectoryPath, "Assets", "Editor", Path.GetFileName(path));
+        File.Copy(path, destination);
+        studio.Attach(AssetDatabase.Refresh(project));
+        await studio.ProjectEditorLoading.WaitAsync(token);
         var window = studio.Window;
         var menu = window.FindControl<MenuItem>("PanelMenu")!;
         static IEnumerable<MenuItem> Menus(MenuItem parent) =>
@@ -225,7 +222,7 @@ internal static class NativeEditorWindowProbe
         await Task.Delay(120, token);
         Save(window, "native-inspector.png");
         Save((Window)TopLevel.GetTopLevel(check)!, "native-extension.png");
-        host.Extensions.Disable(package.Manifest.Id);
+        window.Commands.Single(command => command.Id == "Revoke").Command.Execute(null);
         if (window.Workbench.Editors.Count != 0)
         {
             throw new InvalidOperationException("Native window survived revocation.");

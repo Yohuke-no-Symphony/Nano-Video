@@ -15,12 +15,12 @@ internal sealed partial class StudioHost
 {
     private readonly List<StudioController> sessions = [];
     private readonly string settingsPath;
+    internal System.Collections.Concurrent.ConcurrentDictionary<(string Project, Guid Asset), string> LoadedEditorLibraries { get; } = new();
 
     public StudioHost(string directory)
     {
         AudioLibrary = new(Tasks);
         DirectoryPath = directory;
-        Extensions = new(directory);
         WindowState = new(directory);
         settingsPath = Path.Combine(directory, "settings.json");
         try
@@ -37,13 +37,13 @@ internal sealed partial class StudioHost
             Settings = Settings with { OpenScriptsExternally = true, ExternalEditor = "auto" };
         }
         Settings = Normalize(Settings);
+        ApplyTheme();
         Tasks.MaximumConcurrentTasks = Settings.MaximumConcurrentTasks;
     }
 
     public TimelineAudioLibrary AudioLibrary { get; }
     public string DirectoryPath { get; }
     internal WorkbenchStateStore WindowState { get; }
-    internal Extensions.DesktopExtensions Extensions { get; }
     public IStudioTaskService Tasks { get; } = new StudioTaskService();
     public UserSettings Settings { get; private set; }
     public string? SettingsError { get; }
@@ -52,6 +52,9 @@ internal sealed partial class StudioHost
     private static UserSettings Normalize(UserSettings settings) => settings with
     {
         EditorPreferenceVersion = 1,
+        Theme = settings.Theme ?? new(),
+        ExternalTools = settings.ExternalTools ?? new(),
+        PluginPreferences = settings.PluginPreferences ?? new(),
         PreviewQuality = PreviewQualitySettings.Parse(settings.PreviewQuality).ToString(),
         PreviewFrameRate = PreviewFrameRates.Normalize(settings.PreviewFrameRate),
         PreviewGpuCacheMiB = PreviewGpuCache.Normalize(settings.PreviewGpuCacheMiB),
@@ -62,7 +65,10 @@ internal sealed partial class StudioHost
     {
         settings = Normalize(settings);
         var languageChanged = Settings.Language != settings.Language;
-        var preferencesChanged = Settings.ShowFileExtensions != settings.ShowFileExtensions ||
+        var themeChanged = Settings.Theme != settings.Theme;
+        var preferencesChanged = Settings.ExternalTools != settings.ExternalTools ||
+            Settings.TimelineEditMode != settings.TimelineEditMode || Settings.TimelineSnap != settings.TimelineSnap ||
+            Settings.PluginPreferences != settings.PluginPreferences || Settings.ShowFileExtensions != settings.ShowFileExtensions ||
             Settings.PreviewFrameRate != settings.PreviewFrameRate ||
             Settings.PreviewGpuCacheMiB != settings.PreviewGpuCacheMiB ||
             Settings.PreviewQuality != settings.PreviewQuality || Settings.PreviewDecodeMode != settings.PreviewDecodeMode ||
@@ -70,6 +76,10 @@ internal sealed partial class StudioHost
             Settings.ExternalEditor != settings.ExternalEditor || Settings.OpenScriptsExternally != settings.OpenScriptsExternally;
         JsonFile.Write(settingsPath, settings);
         Settings = settings;
+        if (themeChanged)
+        {
+            ApplyTheme();
+        }
         Tasks.MaximumConcurrentTasks = settings.MaximumConcurrentTasks;
         if (languageChanged)
         {
@@ -161,7 +171,6 @@ internal sealed partial class StudioHost
             {
                 await session.CommitCloseAsync();
             }
-            Extensions.Dispose();
             return true;
         }
         finally

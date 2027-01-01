@@ -6,17 +6,18 @@ using Avalonia.Platform;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Timeline;
 using NanoVideo.Media;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Source;
 
 internal sealed partial class SourceScope
 {
-    private static readonly Pen wave = new(TimelineDrawing.Tint(ClipKind.Audio));
-    private static readonly Pen overlay = new(Brush.Parse("#D4E9FFFD"));
-    private static readonly Pen leftChannel = new(Brush.Parse("#85F5D6"), 1.2);
-    private static readonly Pen rightChannel = new(Brush.Parse("#B2CCFF"), 1.2);
+    private static Pen WavePen => WorkbenchTheme.Stroke("WorkbenchEnvelope");
+    private static Pen OverlayPen => WorkbenchTheme.Stroke("WorkbenchWaveOverlay");
+    private static Pen LeftChannelPen => WorkbenchTheme.Stroke("WorkbenchWaveLeft", 1.2);
+    private static Pen RightChannelPen => WorkbenchTheme.Stroke("WorkbenchWaveRight", 1.2);
 
-    private static uint[] Colorize(SourceAudioPreview data, CancellationToken token)
+    private static uint[] Colorize(SourceAudioPreview data, SpectrumGradient gradient, CancellationToken token)
     {
         const int BINS = TimelineAudioBlock.BINS;
         var width = data.Minimum.Length;
@@ -26,7 +27,7 @@ internal sealed partial class SourceScope
             token.ThrowIfCancellationRequested();
             for (var bin = 0; bin < BINS; bin++)
             {
-                pixels[(BINS - 1 - bin) * width + x] = TimelineAudioTile.SpectrumColor(data.Spectrum[x * BINS + bin]);
+                pixels[(BINS - 1 - bin) * width + x] = gradient[data.Spectrum[x * BINS + bin]];
             }
         }
         return pixels;
@@ -70,7 +71,7 @@ internal sealed partial class SourceScope
             var first = range.Pixel(offset + data.FirstSample / (double)AudioMix.SAMPLE_RATE, content.Width);
             for (var channel = 0; channel < 2; channel++)
             {
-                var pen = channel == 0 ? leftChannel : rightChannel;
+                var pen = channel == 0 ? LeftChannelPen : RightChannelPen;
                 for (var i = 0; i + 1 < data.Stereo.Length / 2; i++)
                 {
                     var x = first + i * step;
@@ -85,7 +86,7 @@ internal sealed partial class SourceScope
             }
             return;
         }
-        var stroke = stacked || spectrogram == null ? wave : overlay;
+        var stroke = stacked || spectrogram == null ? WavePen : OverlayPen;
         var scale = content.Width / data.Minimum.Length;
         for (var i = 0; i < data.Minimum.Length; i++)
         {
@@ -104,7 +105,7 @@ internal sealed partial class SourceScope
             var y = area.Bottom - area.Height * Math.Log(frequency / bottom, top / bottom);
             var label = frequency < 1000 ? $"{frequency} Hz" : $"{frequency / 1000} kHz";
             context.DrawLine(TimelinePaint.Grid, new(0, y), new(area.Width, y));
-            context.FillRectangle(axisBadge, new(1, y - 6, 38, 12), 2);
+            context.FillRectangle(AxisBadgeBrush, new(1, y - 6, 38, 12), 2);
             TimelinePaint.Label(context, label, 4, y, 35, TimelinePaint.Muted, 9);
         }
     }

@@ -8,7 +8,7 @@
         x:DataType="vm:MainWindowViewModel"
         Title="{Binding WindowTitle}"
         Width="1440" Height="900" MinWidth="740" MinHeight="480"
-        WindowStartupLocation="CenterScreen" Background="#151719"
+        WindowStartupLocation="CenterScreen" Background="{DynamicResource WorkbenchBackground}"
         Foreground="{DynamicResource WorkbenchText}">
   <Window.Styles>
     <Style Selector="Menu#MenuBar > MenuItem">

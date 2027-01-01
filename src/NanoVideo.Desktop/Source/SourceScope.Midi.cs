@@ -4,13 +4,14 @@ using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Timeline;
 using NanoVideo.Media;
 using NanoVideo.Pipeline;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Source;
 
 internal sealed partial class SourceScope
 {
-    private static readonly IBrush blackKey = Brush.Parse("#15171B");
-    private static readonly IBrush noteText = Brush.Parse("#241A35");
+    private static IBrush BlackKeyBrush => WorkbenchTheme.Brush("WorkbenchField");
+    private static IBrush NoteTextBrush => WorkbenchTheme.Brush("WorkbenchOnAccent");
     private static readonly string[] pitches = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
 
     private void DrawMidi(DrawingContext context, Rect content, ScorePerformance performance)
@@ -29,7 +30,7 @@ internal sealed partial class SourceScope
             var y = Y(pitch);
             if (pitch % 12 is 1 or 3 or 6 or 8 or 10)
             {
-                context.FillRectangle(blackKey, new(0, y, grid.Width, row));
+                context.FillRectangle(BlackKeyBrush, new(0, y, grid.Width, row));
             }
             if (pitch % 12 == 0)
             {
@@ -67,7 +68,7 @@ internal sealed partial class SourceScope
                 {
                     label += $"  ·  {Math.Round(note.Velocity * 127)}";
                 }
-                TimelinePaint.Label(context, label, titleX, y + height / 2, titleWidth, noteText, 10);
+                TimelinePaint.Label(context, label, titleX, y + height / 2, titleWidth, NoteTextBrush, 10);
             }
         }
         if (row * 12 >= 17)
@@ -77,7 +78,7 @@ internal sealed partial class SourceScope
                 if (pitch % 12 == 0)
                 {
                     var y = Math.Clamp(Y(pitch) + row / 2, grid.Y + 7, grid.Bottom - 7);
-                    context.FillRectangle(axisBadge, new(0, y - 7, 23, 14), 2);
+                    context.FillRectangle(AxisBadgeBrush, new(0, y - 7, 23, 14), 2);
                     TimelinePaint.Label(context, $"C{pitch / 12 - 1}", 3, y, 20, TimelinePaint.Muted, 9);
                 }
             }

@@ -22,6 +22,7 @@ internal sealed class EditorDrawingSurface : Control, IDisposable
 
     public EditorDrawingSurface()
     {
+        WorkbenchTheme.Watch(this);
         ClipToBounds = Focusable = true;
         ResourcesChanged += (_, _) => InvalidateVisual();
         ActualThemeVariantChanged += (_, _) => InvalidateVisual();

@@ -8,7 +8,7 @@ internal sealed record EditorChoice(string Label, string? Path)
 
     public static EditorChoice[] Discover()
     {
-        List<EditorChoice> choices = [new(UiLanguage.Get("Automatic"), "auto"), new(UiLanguage.Get("DefaultApp"), "")];
+        List<EditorChoice> choices = [new(UiLanguage.Get("Settings.Auto"), "auto"), new(UiLanguage.Get("DefaultApp"), "")];
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         List<string> paths = [];
         if (OperatingSystem.IsMacOS())

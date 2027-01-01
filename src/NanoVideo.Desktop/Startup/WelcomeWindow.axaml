@@ -37,7 +37,7 @@
       <Setter Property="Text" Value="{DynamicResource NV.PinnedProjects}" />
     </Style>
     <Style Selector="ListBoxItem:selected /template/ ContentPresenter, ListBoxItem:selected:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="#263E3B" />
+      <Setter Property="Background" Value="{DynamicResource WorkbenchListSelection}" />
     </Style>
     <Style Selector="Button.pin">
       <Setter Property="ToolTip.Tip" Value="{DynamicResource NV.PinProject}" />
@@ -135,7 +135,7 @@
                   <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                   <TextBlock Text="{Binding Path}" Foreground="{DynamicResource WorkbenchMuted}" TextTrimming="CharacterEllipsis" FontSize="11" />
                 </StackPanel>
-                <TextBlock Grid.Column="2" IsVisible="{Binding Missing}" Text="{DynamicResource NV.Missing}" Foreground="#F7AF83" VerticalAlignment="Center" FontSize="12" />
+                <TextBlock Grid.Column="2" IsVisible="{Binding Missing}" Text="{DynamicResource NV.Missing}" Foreground="{DynamicResource WorkbenchWarning}" VerticalAlignment="Center" FontSize="12" />
                 <Button Grid.Column="3" Classes="tool pin" Classes.pinned="{Binding Pinned}" Click="OnPin">
                   <wb:WorkbenchIcon Kind="Pin" />
                 </Button>
@@ -145,11 +145,11 @@
         </ListBox>
         <StackPanel IsVisible="{Binding Empty}" VerticalAlignment="Center" HorizontalAlignment="Center"
                     Spacing="12" IsHitTestVisible="False">
-          <wb:WorkbenchIcon Kind="FolderOpen" Width="42" Height="42" HorizontalAlignment="Center" Foreground="#707B80" />
+          <wb:WorkbenchIcon Kind="FolderOpen" Width="42" Height="42" HorizontalAlignment="Center" Foreground="{DynamicResource WorkbenchMuted}" />
           <TextBlock Text="{Binding EmptyText}" Foreground="{DynamicResource WorkbenchMuted}" />
         </StackPanel>
         <TextBlock Grid.Row="1" Margin="0,12,0,0" IsVisible="{Binding HasError}" Text="{Binding Error}"
-                   Foreground="#F7AF83" MaxLines="3" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                   Foreground="{DynamicResource WorkbenchWarning}" MaxLines="3" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
                    ToolTip.Tip="{Binding ErrorDetail}" />
       </Grid>
     </Grid>

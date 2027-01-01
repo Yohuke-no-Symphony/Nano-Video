@@ -16,6 +16,8 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
     internal HardwareMode PreviewDecodeMode { get; set; }
     private readonly HashSet<Guid> collapsed = [];
     private readonly HashSet<Guid> searchCollapsed = [];
+    private readonly HashSet<Guid> allPluginTypes = [];
+    private readonly Dictionary<Guid, (string Path, string? Revision, PluginTypeInfo[] Types)> pluginTypes = [];
     private Dictionary<Guid, AssetTreeRow> folders = [];
     private ProjectDocument document = null!;
     private HashSet<Guid> Collapsed => string.IsNullOrWhiteSpace(Search) ? collapsed : searchCollapsed;
@@ -25,6 +27,7 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
     public event Action<Guid>? ScriptRequested;
     public event Action<Guid>? TimelineRequested;
     public event Action<Guid>? GraphRequested;
+    public event Action<AssetTreeRow>? PluginTypeRequested;
 
     public event Action<AssetTreeRow>? FileRequested;
     public IEnumerable<NamedSubclip> Subclips(Guid asset) =>
@@ -150,6 +153,8 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
     public void Reset()
     {
         collapsed.Clear();
+        allPluginTypes.Clear();
+        pluginTypes.Clear();
         location = AssetFolders.Root;
         Search = null;
         Selected = null;
@@ -243,6 +248,13 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
                 Details = $"{UiLanguage.Get(node.Kind + "Item")}\n{node.Path}"
             });
         }
+        var binaries = current.Resources.Where(PluginLibraries.IsManaged).Where(item => !item.Missing)
+            .Select(item => item.Id).ToHashSet();
+        foreach (var id in pluginTypes.Keys.Where(id => !binaries.Contains(id)).ToArray())
+        {
+            pluginTypes.Remove(id);
+            allPluginTypes.Remove(id);
+        }
         foreach (var resource in current.Resources)
         {
             var parent = resource.Origin?.ParentId ?? FolderForPath(resource.Path);
@@ -250,12 +262,26 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
             Add(new(resource.Id, resource.Name, parent)
             {
                 IsRigMask = data?.TypeId == RigMask.TYPE_ID,
-                CustomIcon = data is null ? null : AssetIcons.ResolveIcon(file, data.Icon ?? TypeIcon?.Invoke(data.TypeId), Previews,
+                CustomIcon = PluginLibraries.IsPlugin(resource) ? "PackageVariantClosed" :
+                    data is null ? null : AssetIcons.ResolveIcon(file, data.Icon ?? TypeIcon?.Invoke(data.TypeId), Previews,
                     data.TypeId == RigMask.TYPE_ID ? "RigMask" : "DataAsset"),
                 ReadOnly = resource.Origin is not null, Resource = resource, Missing = resource.Missing, Details = resource.Path,
                 FilePath = file is not null && resource.Origin is not null
                     ? AssetDisk.Resolve(file.DirectoryPath, resource.Path) : Full(resource.Path)
             });
+            if (file is not null && binaries.Contains(resource.Id))
+            {
+                var path = AssetDisk.Resolve(file.DirectoryPath, resource.Path);
+                var revision = resource.Plugin?.ContentHash ?? resource.Revision;
+                if (!pluginTypes.TryGetValue(resource.Id, out var cached) || cached.Path != path || cached.Revision != revision)
+                {
+                    pluginTypes[resource.Id] = (path, revision, PluginTypeInfo.Read(path));
+                }
+                foreach (var child in PluginRows(resource.Id))
+                {
+                    Add(child);
+                }
+            }
         }
         var parents = folders.Values.SelectMany(row => row.Children).Where(row => !row.IsFolder).ToDictionary(row => row.Id);
         foreach (var output in members)
@@ -274,7 +300,7 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
         {
             Prepare(root, root.Id, 0);
         }
-        index = roots.SelectMany(row => row.DescendantsAndSelf()).ToDictionary(row => row.Id);
+        index = roots.SelectMany(row => row.DescendantsAndSelf(includeTypes: true)).ToDictionary(row => row.Id);
         foreach (var item in index.Values.Where(row => !row.IsFolder && (row.Origin is not null || !row.ReadOnly && row.Asset is null)))
         {
             // Count individual uses while showing each referring file once.
@@ -311,9 +337,56 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
         {
             descriptions[row.Id] = descriptions.TryGetValue(row.Id, out var info)
                 ? info with { Name = row.Name, Missing = row.Missing, MissingReference = row.MissingReference }
-                : new(row.Id, row.Name, row.IsFolder ? AssetType.Folder : AssetType.Graph,
+                : new(row.Id, row.Name, row.IsFolder ? AssetType.Folder : row.PluginType is not null ? AssetType.Resource : AssetType.Graph,
                     null, row.ParentId ?? row.Id, "", GraphKind: row.Kind);
         }
+        Rebuild();
+    }
+
+    public bool ShowsAllTypes(Guid id) => allPluginTypes.Contains(id);
+
+    private IEnumerable<AssetTreeRow> PluginRows(Guid id)
+    {
+        foreach (var type in pluginTypes[id].Types.Where(type => type.Role is not null || ShowsAllTypes(id)))
+        {
+            var key = new AssetOrigin(id, "type:" + type.FullName, type.Name).StableId();
+            yield return new(key, type.Name, id)
+            {
+                PluginType = type, ReadOnly = true, CustomIcon = "Code", Details = type.FullName
+            };
+        }
+    }
+
+    public void ShowPluginTypes(Guid id, bool showAll)
+    {
+        if (Find(id) is not { } row || !pluginTypes.ContainsKey(id) || ShowsAllTypes(id) == showAll)
+        {
+            return;
+        }
+        if (showAll)
+        {
+            allPluginTypes.Add(id);
+        }
+        else
+        {
+            allPluginTypes.Remove(id);
+        }
+        foreach (var child in row.Children.Where(child => child.PluginType is not null))
+        {
+            index.Remove(child.Id);
+            descriptions.Remove(child.Id);
+        }
+        row.Children.RemoveAll(child => child.PluginType is not null);
+        foreach (var child in PluginRows(id))
+        {
+            index.Add(child.Id, child);
+            descriptions[child.Id] = new(child.Id, child.Name, AssetType.Resource, null, id, "");
+            row.Children.Add(child);
+        }
+        row.Count = 0;
+        Prepare(row, row.RootId, (int)(row.Indent / 13));
+        Collapsed.Remove(id);
+        row.NotifyOutputsChanged();
         Rebuild();
     }
 
@@ -507,6 +580,20 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
                 Navigate(row.Id);
             }
             else
+            {
+                Toggle(row);
+            }
+        }
+        else if (row.PluginType is { } type)
+        {
+            if (type.IsSettings || type.Role == "IDesktopExtension")
+            {
+                PluginTypeRequested?.Invoke(row);
+            }
+        }
+        else if (row.Resource is { } resource && PluginLibraries.IsPlugin(resource))
+        {
+            if (row.HasOutputs)
             {
                 Toggle(row);
             }

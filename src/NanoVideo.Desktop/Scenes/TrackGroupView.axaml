@@ -110,13 +110,13 @@
         </ListBox>
         <TextBlock Grid.Row="3" Classes="subtle" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
                    Text="{Binding EmptyText}" IsVisible="{Binding Empty}" />
-        <TextBlock Grid.Row="4" Text="{DynamicResource NV.GroupReview}" Foreground="#FFBF84"
+        <TextBlock Grid.Row="4" Text="{DynamicResource NV.GroupReview}" Foreground="{DynamicResource WorkbenchWarning}"
                    TextWrapping="Wrap" IsVisible="{Binding NeedsReview}" />
       </Grid>
     </Grid>
     <Border Grid.Row="1" Background="{DynamicResource WorkbenchSurface}" Padding="14,12">
       <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
-        <TextBlock Text="{Binding Error}" TextWrapping="Wrap" Foreground="#FFAD93" />
+        <TextBlock Text="{Binding Error}" TextWrapping="Wrap" Foreground="{DynamicResource WorkbenchError}" />
         <Button Grid.Column="1" x:Name="ResetButton" Content="{DynamicResource NV.TrackGroupReset}"
                 Command="{Binding ResetCommand}" IsEnabled="{Binding !Empty}" />
         <Button Grid.Column="2" x:Name="CancelButton" Content="{DynamicResource NV.Cancel}" MinWidth="72"

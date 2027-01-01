@@ -91,7 +91,7 @@ public static partial class AssetDatabase
                 throw AssetMetadata.Invalid(resource.Path);
             }
             Register(resource.Path, resource.Id, "Resource", resource.Origin is null ? null : ".nvasset", resource.Origin);
-            entries[resource.Path] = new(resource.Id, "Resource") { ImportProfile = resource.ImportProfile };
+            entries[resource.Path] = new(resource.Id, "Resource") { ImportProfile = resource.ImportProfile, Plugin = resource.Plugin };
         }
         if (document.Timelines.Length == 0)
         {
@@ -147,7 +147,14 @@ public static partial class AssetDatabase
             if (!item.IsText)
             {
                 var binary = plan.StagedBinary(path) ?? path;
-                resources[i] = item with { Missing = !File.Exists(binary), Revision = File.Exists(binary) ? AssetDisk.Stamp(binary) : null };
+                var exists = File.Exists(binary);
+                resources[i] = item with
+                {
+                    Missing = !exists,
+                    Revision = exists ? AssetDisk.Stamp(binary) : null,
+                    Plugin = exists && PluginLibraries.IsPlugin(item)
+                        ? PluginBinary.Inspect(binary, item.Extension, item.Plugin) : item.Plugin
+                };
                 continue;
             }
             if (item.Origin is not null && (!AssetDisk.IsImportOutput(item.Path) || item.Origin.StableId() != item.Id))
@@ -182,7 +189,7 @@ public static partial class AssetDatabase
         foreach (var item in resources.Where(r => !r.Missing && r.Origin is null))
         {
             AssetMetadata.Ensure(file.DirectoryPath, AssetDisk.Resolve(file.DirectoryPath, item.Path), item.Id, "Resource", plan,
-                new(item.Id, "Resource") { ImportProfile = item.ImportProfile });
+                new(item.Id, "Resource") { ImportProfile = item.ImportProfile, Plugin = item.Plugin });
         }
         return file with { Document = file.Document with { Resources = resources } };
     }

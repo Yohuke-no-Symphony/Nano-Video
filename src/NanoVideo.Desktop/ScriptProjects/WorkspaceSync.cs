@@ -10,6 +10,7 @@ internal sealed class WorkspaceSync
 {
     internal const string CACHE_PATH = ProjectCache.FOLDER_NAME + "/" + ProjectCache.IDE;
 
+    private readonly HashSet<string> sharedReferences = new(StringComparer.OrdinalIgnoreCase);
     private readonly string project;
     private readonly string folder;
     private readonly string manifest;
@@ -144,6 +145,11 @@ internal sealed class WorkspaceSync
 
     internal void AddReference(string assemblyName, byte[] data)
     {
+        // A worker view and a desktop UI project can share the same host reference.
+        if (!sharedReferences.Add(assemblyName))
+        {
+            return;
+        }
         var file = assemblyName + ".dll";
         var name = $"lib/{file}";
         if (legacyManifest is not null && baseline.TryGetValue(name, out var last))

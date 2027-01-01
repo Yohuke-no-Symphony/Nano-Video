@@ -35,12 +35,13 @@ public sealed class AssetReader
     }
 
     public static AssetReader Empty { get; } = new(AssetDirectory.Empty);
+    public SettingsValues Settings => directory.Settings;
     public AssetDirectory Directory => Copy(directory);
 
     private static AssetDirectory Copy(AssetDirectory input) => new([.. input.Assets],
         input.Dependencies.ToDictionary(pair => pair.Key, pair => pair.Value.ToArray()))
     {
-        Usages = [.. input.Usages], Subclips = [.. input.Subclips]
+        Settings = input.Settings, Usages = [.. input.Usages], Subclips = [.. input.Subclips]
     };
 
     public AssetInfo? GetAssetInfo(Guid id) => byId.GetValueOrDefault(id);

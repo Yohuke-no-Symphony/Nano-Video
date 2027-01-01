@@ -3,14 +3,15 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
 using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Timeline;
 
 internal sealed class TimelineMinimap : Decorator
 {
     private const double HANDLE_WIDTH = 6;
-    private static readonly IBrush surface = Brush.Parse("#191B1F");
-    private static readonly IBrush tail = Brush.Parse("#141619");
+    private static IBrush SurfaceBrush => WorkbenchTheme.Brush("WorkbenchBackground");
+    private static IBrush TailBrush => WorkbenchTheme.Brush("WorkbenchField");
     private static readonly Cursor resize = new(StandardCursorType.SizeWestEast);
     private static readonly Cursor move = new(StandardCursorType.Hand);
     private readonly PlaybackViewModel model;
@@ -26,6 +27,7 @@ internal sealed class TimelineMinimap : Decorator
 
     public TimelineMinimap(PlaybackViewModel model)
     {
+        WorkbenchTheme.Watch(this);
         this.model = model;
         ClipToBounds = true;
         Child = thumb = new(model) { IsHitTestVisible = false };
@@ -55,14 +57,14 @@ internal sealed class TimelineMinimap : Decorator
 
     public override void Render(DrawingContext context)
     {
-        context.FillRectangle(surface, new(Bounds.Size));
+        context.FillRectangle(SurfaceBrush, new(Bounds.Size));
         if (sequence is null || view.Extent <= 0 || Bounds.Width <= 0)
         {
             return;
         }
         var scale = Bounds.Width / view.Extent;
         var end = view.ContentDuration * scale;
-        context.FillRectangle(tail, new(end, 0, Bounds.Width - end, Bounds.Height));
+        context.FillRectangle(TailBrush, new(end, 0, Bounds.Width - end, Bounds.Height));
         context.DrawLine(TimelinePaint.Edge, new(end, 0), new(end, Bounds.Height));
         var tracks = sequence.Tracks;
         var band = Math.Max(0, Bounds.Height - 6) / Math.Max(1, tracks.Length);

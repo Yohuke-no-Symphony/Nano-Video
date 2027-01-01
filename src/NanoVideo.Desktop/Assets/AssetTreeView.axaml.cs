@@ -123,6 +123,10 @@ public sealed partial class AssetTreeView : UserControl
             {
                 PreviewRequested?.Invoke(asset, null);
             }
+            else if (row.Resource is { Origin: null } resource && OpenInScriptEditor?.Invoke(resource) == true)
+            {
+                return;
+            }
             else if (row.IsRigMask || row.Type is "Rig" or "RigPose" or "RigAnimation" or "RigAnimator" or "Material" or "Include" or "Font" or "TextStyle")
             {
                 ResourceCommandRequested?.Invoke("Open", row.Id);

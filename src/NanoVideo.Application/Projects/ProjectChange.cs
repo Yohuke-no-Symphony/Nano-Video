@@ -67,6 +67,8 @@ public sealed record ProjectChange(ProjectDocument Before, ProjectDocument After
             AssetFolderIds = MergeFolders(current.AssetFolderIds, from.AssetFolderIds, to.AssetFolderIds),
             ScriptFolderIds = MergeFolders(current.ScriptFolderIds, from.ScriptFolderIds, to.ScriptFolderIds),
             Name = from.Name == to.Name ? current.Name : to.Name,
+            Defaults = from.Defaults == to.Defaults ? current.Defaults : to.Defaults,
+            Settings = from.Settings == to.Settings ? current.Settings : to.Settings,
             ScriptNamespace = from.ScriptNamespace == to.ScriptNamespace ? current.ScriptNamespace : to.ScriptNamespace,
             Graph = from.Graph == to.Graph ? current.Graph : to.Graph
         };

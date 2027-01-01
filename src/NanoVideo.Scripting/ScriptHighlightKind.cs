@@ -8,5 +8,7 @@ public enum ScriptHighlightKind
     Type,
     Literal,
     Comment,
-    UnusedImport
+    UnusedImport,
+    Number,
+    Method
 }

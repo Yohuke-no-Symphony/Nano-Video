@@ -13,14 +13,15 @@ namespace NanoVideo.Desktop.Source;
 internal sealed partial class SourceScope : Control, IDisposable
 {
     private const double RULER = 19;
-    private static readonly IBrush background = Brush.Parse("#1B1D20");
-    private static readonly IBrush surface = Brush.Parse("#242629");
-    private static readonly IBrush axisBadge = Brush.Parse("#CC242629");
+    private static IBrush BackgroundBrush => WorkbenchTheme.Brush("WorkbenchBackground");
+    private static IBrush SurfaceBrush => WorkbenchTheme.Brush("WorkbenchSurface");
+    private static IBrush AxisBadgeBrush => WorkbenchTheme.Brush("WorkbenchSurface");
     private readonly SourceScopeMarkers markers = new() { IsHitTestVisible = false };
     private SourcePlayer? player;
     private TimelineRange range;
     private SourceAudioPreview? audio;
     private Bitmap? spectrogram;
+    private SpectrumGradient? palette;
     private CancellationTokenSource? request;
     private bool spectrum;
     private bool queued;
@@ -32,6 +33,8 @@ internal sealed partial class SourceScope : Control, IDisposable
     public SourceScope()
     {
         ClipToBounds = true;
+        WorkbenchTheme.Watch(this, RefreshPalette);
+        WorkbenchTheme.Watch(markers);
         LogicalChildren.Add(markers);
         VisualChildren.Add(markers);
         ViewportPan.Attach(this, _ =>
@@ -120,6 +123,20 @@ internal sealed partial class SourceScope : Control, IDisposable
         }
     }
 
+    private void RefreshPalette()
+    {
+        var current = WorkbenchTheme.Spectrum;
+        if (!disposed && audio is { Spectrum.Length: > 0 } data && palette != current)
+        {
+            var pixels = Colorize(data, current, CancellationToken.None);
+            var next = CreateSpectrogram(pixels, data.Minimum.Length);
+            spectrogram?.Dispose();
+            spectrogram = next;
+            palette = current;
+        }
+        InvalidateVisual();
+    }
+
     private async void ReadAudio()
     {
         queued = false;
@@ -135,9 +152,16 @@ internal sealed partial class SourceScope : Control, IDisposable
             stop.Token.ThrowIfCancellationRequested();
             if (data.Spectrum.Length > 0)
             {
-                var pixels = await Task.Run(() => Colorize(data, stop.Token), stop.Token);
-                stop.Token.ThrowIfCancellationRequested();
+                SpectrumGradient gradient;
+                uint[] pixels;
+                do
+                {
+                    gradient = WorkbenchTheme.Spectrum;
+                    pixels = await Task.Run(() => Colorize(data, gradient, stop.Token), stop.Token);
+                    stop.Token.ThrowIfCancellationRequested();
+                } while (gradient != WorkbenchTheme.Spectrum);
                 spectrogram = CreateSpectrogram(pixels, data.Minimum.Length);
+                palette = gradient;
             }
             audio = data;
             analysisError = null;
@@ -166,7 +190,7 @@ internal sealed partial class SourceScope : Control, IDisposable
     public override void Render(DrawingContext context)
     {
         var width = Bounds.Width;
-        context.FillRectangle(background, new(Bounds.Size));
+        context.FillRectangle(BackgroundBrush, new(Bounds.Size));
         if (player is null || range.Span <= 0 || width <= 0 || Bounds.Height <= RULER)
         {
             return;
@@ -189,7 +213,7 @@ internal sealed partial class SourceScope : Control, IDisposable
 
     private void DrawRuler(DrawingContext context, double width)
     {
-        context.FillRectangle(surface, new(0, 0, width, RULER));
+        context.FillRectangle(SurfaceBrush, new(0, 0, width, RULER));
         var step = TimelineRuler.Step(range, width);
         var begin = (long)Math.Floor(range.Start / step);
         var last = (long)Math.Floor((range.Start + range.Span) / step);

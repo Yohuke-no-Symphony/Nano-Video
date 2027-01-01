@@ -32,8 +32,8 @@
       <Setter Property="ShowButtonSpinner" Value="False"/>
       <Setter Property="FormatString" Value="0.####"/>
       <Setter Property="VerticalContentAlignment" Value="Center"/>
-      <Setter Property="Background" Value="#17191B"/>
-      <Setter Property="BorderBrush" Value="#3A3E42"/>
+      <Setter Property="Background" Value="{DynamicResource WorkbenchField}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchFieldBorder}"/>
       <Setter Property="BorderThickness" Value="1"/>
     </Style>
     <Style Selector="NumericUpDown /template/ ButtonSpinner, NumericUpDown /template/ TextBox">
@@ -57,7 +57,7 @@
       <Setter Property="HorizontalContentAlignment" Value="Center"/>
     </Style>
     <Style Selector="TextBlock.weak">
-      <Setter Property="Foreground" Value="#F0B861"/>
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchWarning}"/>
     </Style>
   </Window.Styles>
   <Grid RowDefinitions="*,Auto">

@@ -13,7 +13,7 @@ internal sealed partial class StudioController
 {
     private AssetReferencePicker ReferencePicker(AssetReferenceField target, (Guid? Id, string Name)[] options,
         Guid? selected, string name, Action<Guid?>? assign = null, bool mixed = false, bool thumbnail = true,
-        BuiltinChoice[]? builtins = null)
+        BuiltinChoice[]? builtins = null, bool draft = false)
     {
         builtins ??= [];
         var index = Array.FindIndex(builtins, item => item.Selected);
@@ -29,7 +29,7 @@ internal sealed partial class StudioController
             PlaceholderText = index < 0 ? UiLanguage.Get(mixed ? "VectorMixed" : "Missing") : null
         };
         return ReferencePicker(target, picker, [.. new Guid?[builtins.Length], .. options.Select(item => item.Id)],
-            assign, thumbnail: thumbnail, builtins: builtins);
+            assign, draft: draft, thumbnail: thumbnail, builtins: builtins);
     }
 
     private AssetReferencePicker ReferencePicker(AssetReferenceField target, ComboBox picker, Guid?[] options,

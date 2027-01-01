@@ -10,10 +10,10 @@ namespace NanoVideo.Desktop.Music;
 
 internal sealed class MusicBeatLane : Control
 {
-    private static readonly Pen beatLine = new(Brush.Parse("#AC73D8C1"));
-    private static readonly Pen firstLine = new(Brush.Parse("#F8BA58"), 2);
-    private static readonly Pen selectedLine = new(Brush.Parse("#F9FBFC"), 1.5);
-    private static readonly Pen playhead = new(Brush.Parse("#F6B851"), 1.5);
+    private static Pen BeatLinePen => WorkbenchTheme.Stroke("WorkbenchListOutline");
+    private static Pen FirstLinePen => WorkbenchTheme.Stroke("WorkbenchWarning", 2);
+    private static Pen SelectedLinePen => WorkbenchTheme.Stroke("WorkbenchText", 1.5);
+    private static Pen PlayheadPen => WorkbenchTheme.Stroke("WorkbenchPlayhead", 1.5);
     private double? pressed;
     private int index = -1;
     private BeatMap? preview;
@@ -21,6 +21,7 @@ internal sealed class MusicBeatLane : Control
 
     public MusicBeatLane()
     {
+        WorkbenchTheme.Watch(this);
         ClipToBounds = true;
         Focusable = true;
         ViewportPan.Attach(this, _ =>
@@ -59,7 +60,7 @@ internal sealed class MusicBeatLane : Control
                 context.DrawLine(TimelinePaint.Connector, new(x, 18), new(x, height));
             }
             var cursor = range.Pixel(model.Position, width);
-            context.DrawLine(playhead, new(cursor, 0), new(cursor, height));
+            context.DrawLine(PlayheadPen, new(cursor, 0), new(cursor, height));
         }
         var begin = Array.BinarySearch(marks.Points, range.Start);
         var previous = double.NegativeInfinity;
@@ -76,7 +77,7 @@ internal sealed class MusicBeatLane : Control
             {
                 continue;
             }
-            var pen = active ? selectedLine : i == 0 ? firstLine : beatLine;
+            var pen = active ? SelectedLinePen : i == 0 ? FirstLinePen : BeatLinePen;
             context.DrawLine(pen, new(x, 20), new(x, height));
             context.FillRectangle(pen.Brush!, new(x - 3, 20, 6, 8), 2);
             if (x - previous > 34 && width - x > 23)

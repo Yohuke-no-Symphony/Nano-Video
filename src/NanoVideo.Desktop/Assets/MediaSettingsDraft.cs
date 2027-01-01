@@ -3,10 +3,19 @@ using NanoVideo.Core.Projects;
 namespace NanoVideo.Desktop.Assets;
 
 // Record only fields the user changes so mixed selections retain unrelated values.
-internal sealed class MediaSettingsDraft(IEnumerable<ProjectAsset> assets)
+internal sealed class MediaSettingsDraft
 {
-    private readonly Dictionary<Guid, MediaImportSettings> original =
-        assets.ToDictionary(a => a.Id, a => a.ImportSettings ?? new());
+    private readonly Dictionary<Guid, MediaImportSettings> original;
+
+    public MediaSettingsDraft(IEnumerable<ProjectAsset> assets)
+    {
+        original = assets.ToDictionary(a => a.Id, a => a.ImportSettings ?? new());
+    }
+
+    public MediaSettingsDraft(MediaImportSettings? initial)
+    {
+        original = new() { [Guid.Empty] = initial ?? new() };
+    }
     private readonly Dictionary<string, Func<MediaImportSettings, MediaImportSettings>> changes = [];
     private readonly HashSet<string> invalid = [];
 
@@ -31,6 +40,13 @@ internal sealed class MediaSettingsDraft(IEnumerable<ProjectAsset> assets)
         }
     }
 
+    public MediaImportSettings Build(MediaImportSettings current)
+    {
+        var next = changes.Values.Aggregate(current, (value, change) => change(value));
+        next.Validate();
+        return next;
+    }
+
     public ProjectDocument Apply(ProjectDocument document)
     {
         if (!Valid || !Modified)
@@ -44,8 +60,7 @@ internal sealed class MediaSettingsDraft(IEnumerable<ProjectAsset> assets)
                 return asset;
             }
             var current = asset.ImportSettings ?? new();
-            var next = changes.Values.Aggregate(current, (value, change) => change(value));
-            next.Validate();
+            var next = Build(current);
             return current == next ? asset : asset with { ImportSettings = next };
         }).ToArray();
         return updated.SequenceEqual(document.Assets) ? document : document with { Assets = updated };

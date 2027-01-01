@@ -39,7 +39,8 @@ public sealed class MediaBindingPlan
             items[existing.Id] = existing;
             return existing;
         }
-        var asset = new ProjectAsset(Guid.NewGuid(), AssetCatalog.Classify(source), source);
+        var kind = AssetCatalog.Classify(source);
+        var asset = new ProjectAsset(Guid.NewGuid(), kind, source) { ImportSettings = document.Defaults.For(kind) };
         if (AssetCatalog.IsProjectPath(file, source))
         {
             AssetDisk.CheckPath(file.DirectoryPath, source);

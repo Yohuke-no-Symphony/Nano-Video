@@ -11,7 +11,7 @@
 | 给片段、轨道或组增加可调节的功能 | 创建「实时组件」，用 `[AddComponentMenu]` 标出入口。通过「添加组件」或拖入脚本使用 | [Pulse.cs](../templates/NightVoyage/Assets/Pulse.cs) 的 `energy` 接音乐来源，`gain` 为手动幅度，`light` 供属性驱动读取 |
 | 在节点图里计算或绘制 | 创建计算或绘制脚本，声明 `[NodeMenu]` 入口和端口，再添加到节点图 | 下文的频谱光晕。运行时使用的材质、贴图和样式还需满足[依赖收集约定](materials-and-styles.zh-CN.md#节点图与脚本) |
 | 根据当前工程批量生成可编辑内容 | 创建「编辑工具」，用 `[EditorTool]` 声明入口。通过「代码 → 工程编辑工具」执行 | [Chapters.cs](../templates/NightVoyage/Assets/Chapters.cs) 按 12 个章节生成标题与入场动画 |
-| 常驻工具窗口或自定义 Inspector | 在 `Assets/Editor/` 中注册窗口 | [编辑器窗口与桌面扩展](editor-windows.zh-CN.md) |
+| 常驻工具窗口或自定义 Inspector | 在 `Assets/Editor/` 中注册窗口 | [编辑器窗口与工程插件](editor-windows.zh-CN.md) |
 
 组件的 `Evaluate(FrameContext frame, ComponentInputs inputs)` 根据当前帧和声明的输入设置输出。建议始终由输入和时间计算，避免依赖上一次调用，这样反向拖动和离线导出也能得到相同结果。重命名界面标签时保留输入和输出 ID，便于已有实例继续匹配。
 
@@ -167,13 +167,14 @@ public sealed class Glow
   "references": ["Show.Common"],
   "includePlatforms": [],
   "autoReferenced": true,
+  "overrideReferences": true,
   "precompiledReferences": ["Palette.dll"]
 }
 ```
 
 示例假设已有 `Show.Common` 程序集以及放在 `Assets/` 下的托管 `Palette.dll`，不需要时可清空对应数组。工程依赖可用名称或 `GUID:<资产标识>`，检查器会写入稳定的 GUID。`.asmref` 可写为 `{"reference":"Show.Effects"}`。设置 `"includePlatforms":["Editor"]` 后，运行时和导出会排除此程序集。默认程序集自动引用开启 `autoReferenced` 的定义，命名程序集需显式声明依赖。运行时程序集引用仅编辑器程序集、DLL 文件名不明确或存在循环引用时会报错。授权执行前请检查脚本和二进制文件。
 
-IDE 解决方案按程序集生成独立的 SDK 工程和相应的项目引用。内置编译使用源码快照并沿用相同的目录归属规则。可将 IDE 指向随包 SDK，或单独安装兼容的 .NET 10 SDK。
+IDE 解决方案按程序集生成独立的 SDK 工程和相应的项目引用。内置编译使用源码快照并沿用相同的目录归属规则。可将 IDE 指向随包 SDK，或单独安装兼容的 .NET 10 SDK。平台选择、DLL 自动引用、原生库调用和 Avalonia 工具的用法详见[工程插件库](plugin-libraries.zh-CN.md)。
 
 ## 用 Rider 或其他 IDE 编辑
 

@@ -83,7 +83,7 @@ internal sealed record LastScriptBuild(ScriptAsset[] Scripts, ProjectResource[] 
                         graphs: ScriptVersion.RestoreFunctions(project.Document.Graphs, saved.Functions),
                         projectDirectory: project.DirectoryPath,
                         libraryReader: saved.Libraries is null ? null : resource => saved.ReadLibrary(directory, resource));
-                    return build.Success && (saved.AssemblyInputs?.Any(r => r.Extension == ".dll") != true ||
+                    return build.Success && (saved.AssemblyInputs?.Any(PluginLibraries.IsPlugin) != true ||
                         saved.BuildKey == build.Build.CacheKey) ? build : null;
                 }
             }

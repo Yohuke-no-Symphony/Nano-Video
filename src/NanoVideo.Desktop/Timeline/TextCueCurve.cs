@@ -20,7 +20,7 @@ internal sealed class TextCueCurve : Control
 
     public TextCueCurve()
     {
-        ActualThemeVariantChanged += (_, _) => InvalidateVisual();
+        WorkbenchTheme.Watch(this);
     }
 
     public override void Render(DrawingContext context)
@@ -34,7 +34,7 @@ internal sealed class TextCueCurve : Control
         var group = model.Layer.CueMotions.ElementAtOrDefault((int)Motion) ?? [];
         var palette = new WorkbenchPalette(this);
         var border = new Pen(palette.Border);
-        var curve = new Pen(palette.Accent, 1.6);
+        var curve = TimelinePaint.VectorX;
         for (var i = 0; i <= 4; i++)
         {
             var x = 1 + width * i / 4;

@@ -47,7 +47,7 @@
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="local:VariantTarget">
                 <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="0,3">
-                  <wb:WorkbenchIcon Kind="Warning" Width="16" Height="16" Foreground="#FEB86B"/>
+                  <wb:WorkbenchIcon Kind="Warning" Width="16" Height="16" Foreground="{DynamicResource WorkbenchWarning}"/>
                   <TextBlock Grid.Column="1" Text="{Binding Name}"/>
                 </Grid>
               </DataTemplate>

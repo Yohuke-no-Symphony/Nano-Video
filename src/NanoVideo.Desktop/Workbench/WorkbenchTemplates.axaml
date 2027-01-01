@@ -158,6 +158,7 @@
             <Border Grid.Row="1" Grid.Column="1" Background="Gray"/>
           </Grid>
           <Border Background="{Binding $parent[Button].Tag}"/>
+          <Border BorderBrush="{DynamicResource WorkbenchFieldBorder}" BorderThickness="1" CornerRadius="3"/>
         </Panel>
       </Border>
     </Button>

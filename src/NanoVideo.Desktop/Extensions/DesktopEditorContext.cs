@@ -1,3 +1,7 @@
+using System.Reflection;
+using NanoVideo.Core.Projects;
+using NanoVideo.Core.Assets;
+using NanoVideo.Scripting;
 using NanoVideo.Core.Scripting;
 
 namespace NanoVideo.Desktop.Extensions;
@@ -28,6 +32,17 @@ public sealed class DesktopEditorContext
     public Action<string, Guid?, bool> Open { get; }
     public Action Close { get; }
     public Func<bool, Task> HistoryAsync { get; }
+    internal Func<SettingsValues> Preferences { get; init; } = () => new();
+
+    /// <summary>Returns a local settings copy while this context belongs to the current project.</summary>
+    public T GetPreferences<T>() where T : class, new()
+    {
+        var type = typeof(T);
+        var page = type.GetCustomAttribute<PreferencesAttribute>() ?? throw new ArgumentException(type.FullName);
+        return Preferences().Pages.TryGetValue(page.Id ?? type.FullName!, out var data)
+            ? DataAssetJson.Deserialize<T>(data) : new T();
+    }
+
     public event Action? Changed;
     internal void Notify() => Changed?.Invoke();
     internal void Disconnect() => Changed = null;

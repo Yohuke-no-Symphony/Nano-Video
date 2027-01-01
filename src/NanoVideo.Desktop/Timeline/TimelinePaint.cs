@@ -7,19 +7,20 @@ namespace NanoVideo.Desktop.Timeline;
 
 internal static class TimelinePaint
 {
-    public static readonly IBrush Accent = Brush.Parse("#73D8C1");
-    public static readonly IBrush Muted = Brush.Parse("#A3ABB3");
-    public static readonly IBrush Text = Brush.Parse("#E5EBEF");
-    public static readonly Pen Edge = new(Brush.Parse("#41454C"));
-    public static readonly Pen Active = new(Accent, 1.6);
-    public static readonly Pen VectorY = new(Brush.Parse("#C5A1FF"), 1.6);
-    public static readonly Pen VectorZ = new(Brush.Parse("#F3A391"), 1.6);
-    public static readonly Pen Playhead = new(Brush.Parse("#FFCA7E"), 1.4);
-    public static readonly IBrush Neutral = Brush.Parse("#848C98");
-    public static readonly IBrush Effect = Brush.Parse("#B69AE8");
-    public static readonly IBrush Transition = Brush.Parse("#ECBB80");
-    public static readonly Pen Grid = new(Brush.Parse("#0EFFFFFF"));
-    public static readonly Pen Connector = new(Brush.Parse("#56616C"));
+    public static IBrush Accent => WorkbenchTheme.Brush("WorkbenchAccent");
+    public static IBrush Muted => WorkbenchTheme.Brush("WorkbenchMuted");
+    public static IBrush Text => WorkbenchTheme.Brush("WorkbenchText");
+    public static Pen Edge => WorkbenchTheme.Stroke("WorkbenchTrackBorder");
+    public static Pen Active => WorkbenchTheme.Stroke("WorkbenchAccent", 1.6);
+    public static Pen VectorX => WorkbenchTheme.Stroke("WorkbenchCurveX", 1.6);
+    public static Pen VectorY => WorkbenchTheme.Stroke("WorkbenchCurveY", 1.6);
+    public static Pen VectorZ => WorkbenchTheme.Stroke("WorkbenchCurveZ", 1.6);
+    public static Pen Playhead => WorkbenchTheme.Stroke("WorkbenchPlayhead", 1.4);
+    public static IBrush Neutral => WorkbenchTheme.Brush("WorkbenchMuted");
+    public static IBrush Effect => WorkbenchTheme.Brush("WorkbenchPortMaterial");
+    public static IBrush Transition => WorkbenchTheme.Brush("WorkbenchWarning");
+    public static Pen Grid => WorkbenchTheme.Stroke("WorkbenchTimeGrid");
+    public static Pen Connector => WorkbenchTheme.Stroke("WorkbenchGuide");
     private static readonly Dictionary<string, Geometry> icons = [];
 
     public static void Icon(DrawingContext context, string name, double x, double y, IBrush color, double size = 14)
@@ -49,6 +50,6 @@ internal static class TimelinePaint
     public static void Diamond(DrawingContext context, Point point, bool selected)
     {
         using var transform = context.PushTransform(Matrix.CreateRotation(Math.PI / 4) * Matrix.CreateTranslation(point));
-        context.FillRectangle(selected ? Accent : Text, new(-3.5, -3.5, 7, 7));
+        context.FillRectangle(selected ? Accent : WorkbenchTheme.Brush("WorkbenchKeyframe"), new(-3.5, -3.5, 7, 7));
     }
 }

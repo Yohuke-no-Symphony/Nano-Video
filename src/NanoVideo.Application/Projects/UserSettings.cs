@@ -5,11 +5,16 @@ namespace NanoVideo.Application.Projects;
 
 public sealed record UserSettings
 {
+    public ExternalToolsSettings ExternalTools { get; init; } = new();
+    public bool TimelineSnap { get; init; }
+    public string TimelineEditMode { get; init; } = "Normal";
+    public SettingsValues PluginPreferences { get; init; } = new();
     public HardwareMode PreviewDecodeMode { get; init; } = HardwareMode.Auto;
     public string PreviewQuality { get; init; } = "Full";
     public int PreviewFrameRate { get; init; }
     public int PreviewGpuCacheMiB { get; init; }
     public string Language { get; init; } = "system";
+    public ThemeSettings Theme { get; init; } = new();
     public Dictionary<string, string> Shortcuts { get; init; } = [];
     public bool AutoRefreshAssets { get; init; } = true;
     public bool ShowFileExtensions { get; init; } = true;

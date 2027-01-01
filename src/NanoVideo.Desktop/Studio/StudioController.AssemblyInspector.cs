@@ -14,6 +14,16 @@ internal sealed partial class StudioController
         DataContext = new AssemblyInspectorViewModel(Document, resource, source => SaveInspectorResource(resource, source))
     };
 
+    private Control PluginInspector(ProjectResource resource) => new PluginInspectorView
+    {
+        DataContext = new PluginInspectorViewModel(resource, assets.Model.ShowsAllTypes(resource.Id),
+            show => assets.Model.ShowPluginTypes(resource.Id, show),
+            settings => SaveInspectorResource(resource, resource with { Plugin = settings }))
+        {
+            RestartRequired = IsPluginPendingRestart(resource.Id)
+        }
+    };
+
     private void CreateAssembly(bool reference)
     {
         var folder = AssetFolders.RelativePath(Document, assets.Model.CurrentFolder);

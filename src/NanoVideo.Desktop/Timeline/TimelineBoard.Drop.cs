@@ -90,7 +90,7 @@ internal sealed partial class TimelineBoard
                 return null;
             }
             var media = rows.Select(item => item.Asset!).ToArray();
-            var duration = media.Sum(asset => asset.Kind == AssetKind.Image ? 5 : editor.SourceDuration(asset.Id) ?? 1e-6);
+            var duration = media.Sum(asset => asset.Kind == AssetKind.Image ? editor.Document.Defaults.ImageSeconds : editor.SourceDuration(asset.Id) ?? 1e-6);
             return CanInsert(duration) ? new(media, null, []) : null;
         }
         var row = rows.SingleOrDefault();
@@ -179,7 +179,7 @@ internal sealed partial class TimelineBoard
         try
         {
             var kinds = paths.Select(AssetCatalog.CandidateKind).ToArray();
-            var minimum = kinds.Sum(kind => kind == AssetKind.Image ? 5 : 1e-6);
+            var minimum = kinds.Sum(kind => kind == AssetKind.Image ? editor.Document.Defaults.ImageSeconds : 1e-6);
             return kinds.Length != 0 && kinds.All(kind => editor.AcceptsMedia(track?.Id, kind)) && CanInsert(minimum)
                 ? new(null, null, paths) : null;
         }

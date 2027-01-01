@@ -37,7 +37,7 @@
 
 `Core` 保存角色、姿势、动作、分层状态机和文字时序。动作与状态机共用 `DataAssetDocument` 封装。`Builtins` 按请求时间采样各层并求解[角色绑定](rig-animation.zh-CN.md)，`Pipeline` 解析各实例的依赖，并将变形后的三角形交给 `Rendering` 绘制。正文和 VFX 在排版后共用[字形时序与变换](materials-and-styles.zh-CN.md#单独设置字词时序)。独立复制合成时会复制运行时辅助代码，继续使用工程已有的编辑工具注册。
 
-`Desktop` 管理[工作台控件](workbench-panels.zh-CN.md)、停靠和原生扩展的生命周期。工程[编辑器窗口和检查器](editor-windows.zh-CN.md)通过脚本 Worker 交换视图状态与编辑请求，宿主按当前修订校验修改。渲染快照排除编辑器专用工具。原生扩展单独安装，与工程脚本分别授权。
+`Desktop` 管理[工作台控件](workbench-panels.zh-CN.md)、停靠和原生扩展的生命周期。工程[编辑器窗口和检查器](editor-windows.zh-CN.md)通过脚本 Worker 交换视图状态与编辑请求，宿主按当前修订校验修改。渲染快照排除编辑器专用工具。工程授权同时覆盖在桌面主进程中运行的工具和工程插件。
 
 ## 本地化
 

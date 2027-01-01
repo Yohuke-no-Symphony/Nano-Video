@@ -169,7 +169,7 @@
     </Grid>
     <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
       <ScrollViewer MaxHeight="70" HorizontalScrollBarVisibility="Disabled">
-        <TextBlock Text="{Binding Status}" Foreground="#F0B861"/>
+        <TextBlock Text="{Binding Status}" Foreground="{DynamicResource WorkbenchWarning}"/>
       </ScrollViewer>
       <Button Grid.Column="1" IsCancel="True" Click="Cancel" Content="{DynamicResource NV.Cancel}"/>
       <Button Grid.Column="2" x:Name="Accept" IsDefault="True" Click="Confirm" Classes="primary"

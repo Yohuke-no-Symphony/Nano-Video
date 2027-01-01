@@ -159,6 +159,7 @@ internal sealed partial class StudioController
         before.FrameRate == next.FrameRate && before.Range == next.Range && before.Export == next.Export &&
         (before.Assets != next.Assets || before.Subclips != next.Subclips || before.Scripts != next.Scripts || before.Resources != next.Resources ||
          before.Graphs != next.Graphs || before.Folders != next.Folders || before.Graph != next.Graph ||
+         before.Defaults != next.Defaults || before.Settings != next.Settings ||
          before.ScriptNamespace != next.ScriptNamespace || before.Name != next.Name);
 
     private async Task RestoreHistory(bool undo, bool forceProject = false, Guid? expectedId = null)

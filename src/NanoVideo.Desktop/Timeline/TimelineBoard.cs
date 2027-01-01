@@ -11,17 +11,17 @@ internal sealed partial class TimelineBoard : Control
 {
     internal const int HEADER = 226;
     internal double HeaderWidth { get; set; } = HEADER;
-    private static readonly IBrush canvasFill = Brush.Parse("#191B1F");
-    private static readonly IBrush trackFill = Brush.Parse("#212429");
-    private static readonly IBrush groupFill = Brush.Parse("#272B30");
-    private static readonly IBrush channelFill = Brush.Parse("#1C1E22");
-    private static readonly IBrush selectedFill = Brush.Parse("#223134");
-    private static readonly IBrush transitionFill = Brush.Parse("#604B39");
-    private static readonly IBrush effectFill = Brush.Parse("#39324E");
-    private static readonly IBrush transformFill = Brush.Parse("#2A3641");
-    private static readonly IBrush dormantFill = Brush.Parse("#303337");
-    private static readonly Pen transitionPen = new(TimelinePaint.Transition);
-    private static readonly Pen linkedPen = new(Brush.Parse("#52687D"));
+    private static IBrush CanvasFill => WorkbenchTheme.Brush("WorkbenchBackground");
+    private static IBrush TrackFill => WorkbenchTheme.Brush("WorkbenchSurface");
+    private static IBrush GroupFill => WorkbenchTheme.Brush("WorkbenchSection");
+    private static IBrush ChannelFill => WorkbenchTheme.Brush("WorkbenchField");
+    private static IBrush SelectedFill => WorkbenchTheme.Brush("WorkbenchSelection");
+    private static IBrush TransitionFill => WorkbenchTheme.Brush("WorkbenchTransition");
+    private static IBrush EffectFill => WorkbenchTheme.Brush("WorkbenchClipEffect");
+    private static IBrush TransformFill => WorkbenchTheme.Brush("WorkbenchClipVideo");
+    private static IBrush DormantFill => WorkbenchTheme.Brush("WorkbenchSection");
+    private static Pen TransitionPen => WorkbenchTheme.Stroke("WorkbenchWarning");
+    private static Pen LinkedPen => WorkbenchTheme.Stroke("WorkbenchGuide");
     private readonly TimelineEditorViewModel editor;
     private double offset;
     private double? guide;
@@ -31,6 +31,7 @@ internal sealed partial class TimelineBoard : Control
 
     public TimelineBoard(TimelineEditorViewModel editor)
     {
+        WorkbenchTheme.Watch(this);
         this.editor = editor;
         Focusable = true;
         editor.InteractionCanceled += Reset;
@@ -97,7 +98,7 @@ internal sealed partial class TimelineBoard : Control
     public override void Render(DrawingContext context)
     {
         editor.AudioView?.BeginFrame();
-        var background = canvasFill;
+        var background = CanvasFill;
         context.FillRectangle(background, new(Bounds.Size));
         var rows = editor.Rows;
         for (var i = editor.RowAt(offset); i < rows.Count && Top(rows[i]) < Bounds.Height; i++)
@@ -105,8 +106,8 @@ internal sealed partial class TimelineBoard : Control
             var row = rows[i];
             var y = Top(row);
             var selected = IsCurrent(row);
-            var fill = row.IsTrack ? row.Track.Kind == TrackKind.Group ? groupFill : trackFill : channelFill;
-            context.FillRectangle(selected ? selectedFill : fill, new(0, y, Bounds.Width, row.Height - 1));
+            var fill = row.IsTrack ? row.Track.Kind == TrackKind.Group ? GroupFill : TrackFill : ChannelFill;
+            context.FillRectangle(selected ? SelectedFill : fill, new(0, y, Bounds.Width, row.Height - 1));
             using (context.PushClip(new Rect(HeaderWidth, y, WidthInPixels, row.Height - 1)))
             {
                 DrawGrid(context, y, row.Height);
@@ -124,6 +125,8 @@ internal sealed partial class TimelineBoard : Control
                 }
             }
             DrawHeader(context, row, selected);
+            var bottomY = y + row.Height - .5;
+            context.DrawLine(TimelinePaint.Edge, new(0, bottomY), new(Bounds.Width, bottomY));
         }
         var bottom = ContentHeight - 38 - offset;
         if (bottom < Bounds.Height)
@@ -138,11 +141,11 @@ internal sealed partial class TimelineBoard : Control
         if (selectionBox is { } box)
         {
             using var clip = context.PushClip(new Rect(HeaderWidth, 0, WidthInPixels, Bounds.Height));
-            context.DrawRectangle(selectionFill, TimelinePaint.Active, box.Translate(new Vector(0, -offset)));
+            context.DrawRectangle(SelectionFill, TimelinePaint.Active, box.Translate(new Vector(0, -offset)));
         }
         if (guide is { } tick)
         {
-            var pen = invalid ? new Pen(Brushes.IndianRed, 2) : TimelinePaint.Active;
+            var pen = invalid ? WorkbenchTheme.Stroke("WorkbenchError", 2) : TimelinePaint.Active;
             var x = Pixel(tick);
             var y = hover is null ? Math.Max(0, bottom) : Top(hover);
             var h = hover?.Height ?? 36;
@@ -234,10 +237,10 @@ internal sealed partial class TimelineBoard : Control
             var endX = DrawingEdge(Pixel(row.SpanEnd));
             var center = y + row.Height * .5;
             var span = new Rect(startX, center - 4, endX - startX, 8);
-            context.FillRectangle(Brush.Parse("#534A3E"), span, 2);
-            context.DrawLine(transitionPen, span.TopLeft, span.TopRight);
-            context.DrawLine(transitionPen, span.TopLeft, new(startX, center + 6));
-            context.DrawLine(transitionPen, span.TopRight, new(endX, center + 6));
+            context.FillRectangle(WorkbenchTheme.Brush("WorkbenchSection"), span, 2);
+            context.DrawLine(TransitionPen, span.TopLeft, span.TopRight);
+            context.DrawLine(TransitionPen, span.TopLeft, new(startX, center + 6));
+            context.DrawLine(TransitionPen, span.TopRight, new(endX, center + 6));
             return;
         }
         var first = FirstEndingAtOrAfter(clips, range.Start);
@@ -261,7 +264,8 @@ internal sealed partial class TimelineBoard : Control
             var selected = editor.SelectedClips.Contains(clip.Id) && editor.Selection.EffectId is null &&
                 editor.Selection.Property is null;
             var border = clip.Id == PingedId ? TimelinePaint.Playhead : selected ? TimelinePaint.Active : null;
-            context.DrawRectangle(TimelineDrawing.Fill(clip.Kind), border, box, 3, 3);
+            var fill = selected ? WorkbenchTheme.Brush("WorkbenchClipSelected") : TimelineDrawing.Fill(clip.Kind);
+            context.DrawRectangle(fill, border, box, 3, 3);
             var captionStart = Math.Max(HeaderWidth, titleLeft);
             var captionEnd = Math.Min(Bounds.Width, titleRight);
             using (context.PushClip(box))
@@ -331,14 +335,14 @@ internal sealed partial class TimelineBoard : Control
         var selected = IsCurrent(row);
         var center = Top(row) + row.Height / 2;
         var enabled = row.Effect?.Enabled != false;
-        var fill = !enabled ? dormantFill : row.Transition is not null ? transitionFill :
-            row.Effect is null ? transformFill : effectFill;
+        var fill = !enabled ? DormantFill : row.Transition is not null ? TransitionFill :
+            row.Effect is null ? TransformFill : EffectFill;
         var tint = selected ? TimelinePaint.Accent : enabled ? DetailTint(row) : TimelinePaint.Neutral;
         if (row.Clip is { } host)
         {
             var origin = DrawingEdge(Pixel(host.Start) + 3);
-            context.DrawLine(linkedPen, new(origin, Top(row)), new(origin, center));
-            context.DrawLine(linkedPen, new(origin, center), new(Math.Max(left, origin) + 3, center));
+            context.DrawLine(LinkedPen, new(origin, Top(row)), new(origin, center));
+            context.DrawLine(LinkedPen, new(origin, center), new(Math.Max(left, origin) + 3, center));
         }
         var area = new Rect(left, center - 8, Math.Max(1, right - left), 16);
         context.DrawRectangle(fill, selected ? TimelinePaint.Active : null, area, 2, 2);
@@ -385,6 +389,9 @@ internal sealed partial class TimelineBoard : Control
         double Y(double value) => y + 45 - 36 * (value - min) / span;
         Span<Point> previous = stackalloc Point[3];
         var units = Units;
+        var horizontal = TimelinePaint.VectorX;
+        var vertical = TimelinePaint.VectorY;
+        var depth = TimelinePaint.VectorZ;
         for (var x = start; x <= finish; x += 2)
         {
             var time = (x - originX) * units;
@@ -394,7 +401,7 @@ internal sealed partial class TimelineBoard : Control
                 var next = new Point(x, Y(value[axis]));
                 if (x > start)
                 {
-                    var pen = axis switch { 1 => TimelinePaint.VectorY, 2 => TimelinePaint.VectorZ, _ => TimelinePaint.Active };
+                    var pen = axis switch { 1 => vertical, 2 => depth, _ => horizontal };
                     context.DrawLine(pen, previous[axis], next);
                 }
                 previous[axis] = next;
@@ -407,8 +414,28 @@ internal sealed partial class TimelineBoard : Control
             var x = Pixel(origin + key.Time);
             if (x >= start && x <= finish)
             {
-                TimelinePaint.Diamond(context, new(x, key.IsVector ? y + 27 : Y(key.Value)),
-                    (previewKeys ?? editor.SelectedKeys).Contains(row.Selection with { KeyTime = key.Time }));
+                var point = new Point(x, key.IsVector ? y + 27 : Y(key.Value));
+                var selected = (previewKeys ?? editor.SelectedKeys).Contains(row.Selection with { KeyTime = key.Time });
+                if (selected && !key.IsVector)
+                {
+                    void DrawTangent(double slope, int direction)
+                    {
+                        var delta = new Vector(direction, -direction * 36 * slope * units / span);
+                        var tip = point + delta * (16 / delta.Length);
+                        var pen = WorkbenchTheme.Stroke("WorkbenchTangent");
+                        context.DrawLine(pen, point, tip);
+                        context.DrawEllipse(pen.Brush, null, tip, 2, 2);
+                    }
+                    if (i > 0 && curve.Keys[i - 1].Interpolation == InterpolationKind.Cubic)
+                    {
+                        DrawTangent(key.InTangent, -1);
+                    }
+                    if (i + 1 < curve.Keys.Length && key.Interpolation == InterpolationKind.Cubic)
+                    {
+                        DrawTangent(key.OutTangent, 1);
+                    }
+                }
+                TimelinePaint.Diamond(context, point, selected);
             }
         }
     }

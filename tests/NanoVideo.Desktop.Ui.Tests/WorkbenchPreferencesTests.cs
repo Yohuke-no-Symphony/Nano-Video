@@ -169,7 +169,7 @@ public sealed class WorkbenchPreferencesTests
             dialog.Show(window);
             Render(dialog, "preferences-zh");
             var model = Assert.IsType<PreferencesViewModel>(dialog.DataContext);
-            var categories = dialog.Pages.Items.Cast<TabItem>().ToArray();
+            var categories = dialog.Categories.Items.Cast<TreeViewItem>().ToArray();
             var general = categories[0].TranslatePoint(default, dialog)!.Value;
             var tools = categories[1].TranslatePoint(default, dialog)!.Value;
             Assert.Equal(general.X, tools.X);

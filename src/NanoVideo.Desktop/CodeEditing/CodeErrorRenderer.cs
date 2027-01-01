@@ -5,12 +5,12 @@ using AvaloniaEdit;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Rendering;
 using NanoVideo.Scripting;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.CodeEditing;
 
 internal sealed class CodeErrorRenderer : IBackgroundRenderer
 {
-    private readonly Pen pen = new(CodeUi.Error, 1.3);
     public KnownLayer Layer => KnownLayer.Text;
     public ScriptDiagnostic[] Diagnostics { get; set; } = [];
 
@@ -20,6 +20,7 @@ internal sealed class CodeErrorRenderer : IBackgroundRenderer
         {
             return;
         }
+        var pen = WorkbenchTheme.Stroke("WorkbenchError", 1.3);
         var shown = new HashSet<int>();
         foreach (var issue in Diagnostics.Where(d => d.IsError && d.Line > 0 && d.Line <= view.Document.LineCount))
         {

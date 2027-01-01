@@ -2,43 +2,44 @@ using System.Runtime.CompilerServices;
 using Avalonia;
 using Avalonia.Media;
 using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Timeline;
 
 internal static class TimelineDrawing
 {
-    private static readonly IBrush visual = Brush.Parse("#85B9DD");
-    private static readonly IBrush notes = Brush.Parse("#CDB0F5");
-    private static readonly IBrush audio = Brush.Parse("#77D9BE");
-    private static readonly IBrush group = Brush.Parse("#DDC399");
-    private static readonly IBrush videoFill = Brush.Parse("#354E63");
-    private static readonly IBrush pictureFill = Brush.Parse("#3C536D");
-    private static readonly IBrush audioFill = Brush.Parse("#20413C");
-    private static readonly IBrush effectFill = Brush.Parse("#57496F");
-    private static readonly IBrush midiFill = Brush.Parse("#3C344F");
-    private static readonly Pen line = new(notes, 1.4);
+    private static IBrush VisualBrush => WorkbenchTheme.Brush("WorkbenchPortLayer");
+    private static IBrush NotesBrush => WorkbenchTheme.Brush("WorkbenchPortSeries");
+    private static IBrush AudioBrush => WorkbenchTheme.Brush("WorkbenchEnvelope");
+    private static IBrush GroupBrush => WorkbenchTheme.Brush("WorkbenchWarning");
+    private static IBrush VideoFill => WorkbenchTheme.Brush("WorkbenchClipVideo");
+    private static IBrush PictureFill => WorkbenchTheme.Brush("WorkbenchClipImage");
+    private static IBrush AudioFill => WorkbenchTheme.Brush("WorkbenchClipAudio");
+    private static IBrush EffectFill => WorkbenchTheme.Brush("WorkbenchClipEffect");
+    private static IBrush MidiFill => WorkbenchTheme.Brush("WorkbenchClipMidi");
+    private static Pen LinePen => WorkbenchTheme.Stroke("WorkbenchPortSeries", 1.4);
     // Edits replace the key array. A weak key lets undo revisions and temporary drag previews expire with their owner.
     private static readonly ConditionalWeakTable<Keyframe[], TimelineCurveMetrics> curves = new();
 
-    public static IBrush Tint(TrackKind kind) => kind == TrackKind.Group ? group : visual;
+    public static IBrush Tint(TrackKind kind) => kind == TrackKind.Group ? GroupBrush : VisualBrush;
 
     public static IBrush Tint(ClipKind kind) => kind switch
     {
         ClipKind.Effect or ClipKind.Shape => TimelinePaint.Effect,
-        ClipKind.Audio => audio,
-        ClipKind.Midi => notes,
-        ClipKind.Text or ClipKind.Composition => group,
-        _ => visual
+        ClipKind.Audio => AudioBrush,
+        ClipKind.Midi => NotesBrush,
+        ClipKind.Text or ClipKind.Composition => GroupBrush,
+        _ => VisualBrush
     };
 
     public static IBrush Fill(ClipKind kind) => kind switch
     {
-        ClipKind.Midi => midiFill,
-        ClipKind.Effect or ClipKind.Shape => effectFill,
-        ClipKind.Text or ClipKind.Composition => midiFill,
-        ClipKind.Audio => audioFill,
-        ClipKind.Video => videoFill,
-        _ => pictureFill
+        ClipKind.Midi => MidiFill,
+        ClipKind.Effect or ClipKind.Shape => EffectFill,
+        ClipKind.Text or ClipKind.Composition => MidiFill,
+        ClipKind.Audio => AudioFill,
+        ClipKind.Video => VideoFill,
+        _ => PictureFill
     };
 
     internal static TimelineCurveMetrics Metrics(AnimationCurve curve) =>
@@ -98,7 +99,7 @@ internal static class TimelineDrawing
             foreach (var note in score.Query(start, end))
             {
                 var y = 20 * (1 - note.Pitch / 127d);
-                context.DrawLine(line, new(X(note.Start), y), new(Math.Max(X(note.Start) + 1, X(note.End)), y));
+                context.DrawLine(LinePen, new(X(note.Start), y), new(Math.Max(X(note.Start) + 1, X(note.End)), y));
             }
         }
         else

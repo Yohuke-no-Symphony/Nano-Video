@@ -7,24 +7,6 @@
     <ResourceDictionary>
       <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Default">
-          <SolidColorBrush x:Key="WorkbenchBackground" Color="#1B1D20" />
-          <SolidColorBrush x:Key="WorkbenchSurface" Color="#242629" />
-          <SolidColorBrush x:Key="WorkbenchBorder" Color="#34373B" />
-          <SolidColorBrush x:Key="WorkbenchAccent" Color="#73D8C1" />
-          <SolidColorBrush x:Key="WorkbenchOnAccent" Color="#112822" />
-          <SolidColorBrush x:Key="WorkbenchText" Color="#E1E5E7" />
-          <SolidColorBrush x:Key="WorkbenchMuted" Color="#ABB4B9" />
-          <SolidColorBrush x:Key="WorkbenchSelection" Color="#233456" />
-          <SolidColorBrush x:Key="WorkbenchListSelection" Color="#263E3B" />
-          <SolidColorBrush x:Key="WorkbenchListOutline" Color="#528B81" />
-          <SolidColorBrush x:Key="WorkbenchListHover" Color="#303438" />
-          <SolidColorBrush x:Key="WorkbenchMenuPressed" Color="#304978" />
-          <SolidColorBrush x:Key="WorkbenchButton" Color="#303337" />
-          <SolidColorBrush x:Key="WorkbenchButtonBorder" Color="#404448" />
-          <SolidColorBrush x:Key="WorkbenchTool" Color="#C3CCD1" />
-          <SolidColorBrush x:Key="WorkbenchHover" Color="#393D41" />
-          <SolidColorBrush x:Key="WorkbenchField" Color="#17191B" />
-          <SolidColorBrush x:Key="WorkbenchFieldBorder" Color="#3A3E42" />
           <SolidColorBrush x:Key="WorkbenchInspectorScript" Color="#C5B7FF" />
           <SolidColorBrush x:Key="WorkbenchInspectorTransform" Color="#8DC9F3" />
           <SolidColorBrush x:Key="WorkbenchInspectorMask" Color="#EEBF89" />
@@ -34,29 +16,9 @@
           <SolidColorBrush x:Key="WorkbenchAxisY" Color="#8AD5BF" />
           <SolidColorBrush x:Key="WorkbenchAxisZ" Color="#91B8F5" />
           <SolidColorBrush x:Key="WorkbenchAxisW" Color="#C5A1FF" />
-          <SolidColorBrush x:Key="WorkbenchWarning" Color="#E5AC74" />
-          <SolidColorBrush x:Key="WorkbenchError" Color="#FF8880" />
           <SolidColorBrush x:Key="WorkbenchInfo" Color="#91C5F5" />
         </ResourceDictionary>
         <ResourceDictionary x:Key="Light">
-          <SolidColorBrush x:Key="WorkbenchBackground" Color="#F6F7F9" />
-          <SolidColorBrush x:Key="WorkbenchSurface" Color="#FFFFFF" />
-          <SolidColorBrush x:Key="WorkbenchBorder" Color="#D4DADF" />
-          <SolidColorBrush x:Key="WorkbenchAccent" Color="#087960" />
-          <SolidColorBrush x:Key="WorkbenchOnAccent" Color="#FFFFFF" />
-          <SolidColorBrush x:Key="WorkbenchText" Color="#202A30" />
-          <SolidColorBrush x:Key="WorkbenchMuted" Color="#53616F" />
-          <SolidColorBrush x:Key="WorkbenchSelection" Color="#CEE9E2" />
-          <SolidColorBrush x:Key="WorkbenchListSelection" Color="#CEE9E2" />
-          <SolidColorBrush x:Key="WorkbenchListOutline" Color="#70A99D" />
-          <SolidColorBrush x:Key="WorkbenchListHover" Color="#E7F0F0" />
-          <SolidColorBrush x:Key="WorkbenchMenuPressed" Color="#AFDBD2" />
-          <SolidColorBrush x:Key="WorkbenchButton" Color="#E8EDF0" />
-          <SolidColorBrush x:Key="WorkbenchButtonBorder" Color="#C5D0D5" />
-          <SolidColorBrush x:Key="WorkbenchTool" Color="#435662" />
-          <SolidColorBrush x:Key="WorkbenchHover" Color="#DAE4EA" />
-          <SolidColorBrush x:Key="WorkbenchField" Color="#FFFFFF" />
-          <SolidColorBrush x:Key="WorkbenchFieldBorder" Color="#C1CCD4" />
           <SolidColorBrush x:Key="WorkbenchInspectorScript" Color="#6341A6" />
           <SolidColorBrush x:Key="WorkbenchInspectorTransform" Color="#225F93" />
           <SolidColorBrush x:Key="WorkbenchInspectorMask" Color="#8F530E" />
@@ -66,8 +28,6 @@
           <SolidColorBrush x:Key="WorkbenchAxisY" Color="#14735B" />
           <SolidColorBrush x:Key="WorkbenchAxisZ" Color="#26599F" />
           <SolidColorBrush x:Key="WorkbenchAxisW" Color="#6736AA" />
-          <SolidColorBrush x:Key="WorkbenchWarning" Color="#98430F" />
-          <SolidColorBrush x:Key="WorkbenchError" Color="#BA282D" />
           <SolidColorBrush x:Key="WorkbenchInfo" Color="#1665A4" />
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
@@ -182,22 +142,22 @@
   <Style Selector="wb|WorkbenchIcon.asset">
     <Setter Property="Foreground" Value="{DynamicResource WorkbenchMuted}" />
     <Style Selector="^[Kind=Folder], ^[Kind=FolderOpen], ^[Kind=FolderAdd], ^[Kind=Presets]">
-      <Setter Property="Foreground" Value="#E8BF7D" />
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchWarning}" />
     </Style>
     <Style Selector="^[Kind=Audio]">
-      <Setter Property="Foreground" Value="#66DDA6" />
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchSuccess}" />
     </Style>
     <Style Selector="^[Kind=Midi], ^[Kind=Note]">
-      <Setter Property="Foreground" Value="#C59BFF" />
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchInspectorScript}" />
     </Style>
     <Style Selector="^[Kind=Image]">
-      <Setter Property="Foreground" Value="#69D9EC" />
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchAxisY}" />
     </Style>
     <Style Selector="^[Kind=Video], ^[Kind=Screen]">
-      <Setter Property="Foreground" Value="#FF929B" />
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchAxisX}" />
     </Style>
     <Style Selector="^[Kind=Timeline], ^[Kind=NewTimeline]">
-      <Setter Property="Foreground" Value="#80AEFF" />
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchAxisZ}" />
     </Style>
     <Style Selector="^[Kind=Rig]">
       <Setter Property="Foreground" Value="{DynamicResource WorkbenchInspectorTransform}" />
@@ -219,28 +179,28 @@
       <Setter Property="Foreground" Value="{DynamicResource WorkbenchInspectorMask}" />
     </Style>
     <Style Selector="^[Kind=Graph], ^[Kind=Generator], ^[Kind=Filter], ^[Kind=Transition], ^[Kind=Curve], ^[Kind=Layers], ^[Kind=VisualScript], ^[Kind=ShaderGraph], ^[Kind=ShaderSubgraph]">
-      <Setter Property="Foreground" Value="#91CFFF" />
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchInspectorTransform}" />
     </Style>
     <Style Selector="^[Kind=Vfx]">
-      <Setter Property="Foreground" Value="#FFA776" />
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchWarning}" />
     </Style>
     <Style Selector="^[Kind=Code], ^[Kind=Draw], ^[Kind=ScriptNode], ^[Kind=Component], ^[Kind=EditorTool], ^[Kind=PlainClass]">
-      <Setter Property="Foreground" Value="#ACD978" />
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchSuccess}" />
     </Style>
     <Style Selector="^[Kind=Shader], ^[Kind=Include], ^[Kind=ShaderFilter], ^[Kind=ShaderTransition], ^[Kind=ShaderVertex], ^[Kind=ShaderCompute]">
-      <Setter Property="Foreground" Value="#CFB2FA" />
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchInspectorScript}" />
     </Style>
     <Style Selector="^[Kind=Material]">
-      <Setter Property="Foreground" Value="#F3A6D6" />
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchInspectorMaterial}" />
     </Style>
     <Style Selector="^[Kind=TextStyle]">
-      <Setter Property="Foreground" Value="#FFB289" />
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchInspectorMask}" />
     </Style>
     <Style Selector="^[Kind=Font]">
-      <Setter Property="Foreground" Value="#F2DB9D" />
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchWarning}" />
     </Style>
     <Style Selector="^[Kind=Warning]">
-      <Setter Property="Foreground" Value="#F7AF83" />
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchWarning}" />
     </Style>
   </Style>
   <Style Selector="Window">
@@ -295,12 +255,12 @@
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
   <Style Selector="Button.primary:pointerover /template/ ContentPresenter">
-    <Setter Property="Background" Value="#91E9D4" />
-    <Setter Property="Foreground" Value="#10221E" />
+    <Setter Property="Background" Value="{DynamicResource WorkbenchAccentHover}" />
+    <Setter Property="Foreground" Value="{DynamicResource WorkbenchOnAccent}" />
   </Style>
   <Style Selector="Button.primary:pressed /template/ ContentPresenter">
-    <Setter Property="Background" Value="#61C1AA" />
-    <Setter Property="Foreground" Value="#10221E" />
+    <Setter Property="Background" Value="{DynamicResource WorkbenchAccentPressed}" />
+    <Setter Property="Foreground" Value="{DynamicResource WorkbenchOnAccent}" />
   </Style>
   <Style Selector="TextBox, ComboBox">
     <Setter Property="FontSize" Value="12" />
@@ -403,8 +363,8 @@
   </Style>
   <Style Selector="ToolTip">
     <Setter Property="FontSize" Value="12" />
-    <Setter Property="Background" Value="#303336" />
-    <Setter Property="BorderBrush" Value="#46494C" />
+    <Setter Property="Background" Value="{DynamicResource WorkbenchSurface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchBorder}" />
   </Style>
   <Style Selector="dock|ToolDockControl">
     <Setter Property="Clip" Value="{CompiledBinding $self.Bounds.Size, Converter={StaticResource DockPanelClip}}" />
@@ -490,7 +450,7 @@
   <Style Selector="dock|ToolTabStripItem:selected, TabControl.workbenchTabs TabItem:selected">
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="Padding" Value="7,0" />
-    <Setter Property="BorderBrush" Value="#34558B" />
+    <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchListOutline}" />
     <Setter Property="Foreground" Value="{DynamicResource WorkbenchText}" />
     <Setter Property="Background" Value="{DynamicResource WorkbenchSelection}" />
   </Style>

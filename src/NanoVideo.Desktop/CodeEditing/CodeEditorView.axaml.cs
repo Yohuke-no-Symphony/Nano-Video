@@ -39,9 +39,15 @@ public sealed partial class CodeEditorView : UserControl
         ScriptSource.Options.EnableHyperlinks = false;
         ScriptSource.Options.EnableEmailHyperlinks = false;
         ScriptSource.Options.LineHeightFactor = 1.3;
-        ScriptSource.TextArea.SelectionBrush = Brush.Parse("#354E55");
-        ScriptSource.TextArea.CaretBrush = Accent;
-        ScriptSource.TextArea.TextView.CurrentLineBackground = Brush.Parse("#282C30");
+        WorkbenchTheme.Watch(this, () =>
+        {
+            CodeUi.Refresh(ScriptSource);
+            SetPortVisibility(Ports.IsVisible);
+            if (analysis is not null)
+            {
+                UpdateMessage();
+            }
+        });
         ScriptSource.TextArea.TextView.CurrentLineBorder = null;
         ScriptSource.TextArea.TextView.LineTransformers.Add(colorizer);
         ScriptSource.TextArea.TextView.BackgroundRenderers.Add(errors);
@@ -217,7 +223,7 @@ public sealed partial class CodeEditorView : UserControl
     {
         Ports.IsVisible = visible;
         TogglePorts.Foreground = visible ? Accent : CodeUi.Text;
-        TogglePorts.Background = visible ? Brush.Parse("#25433F") : Brushes.Transparent;
+        TogglePorts.Background = visible ? WorkbenchTheme.Brush("WorkbenchSelection") : Brushes.Transparent;
         ScriptSource.IsReadOnly = visible && Ports.IsDirty;
     }
 
@@ -459,7 +465,7 @@ public sealed partial class CodeEditorView : UserControl
         {
             DiagnosticIcon.Kind = "Check";
             DiagnosticText.Text = UiLanguage.Get("CodePassed");
-            DiagnosticText.Foreground = Accent;
+            DiagnosticText.Foreground = CodeUi.Success;
         }
         else
         {
@@ -468,7 +474,7 @@ public sealed partial class CodeEditorView : UserControl
             var count = issues.Length > 1 ? $"{issue + 1}/{issues.Length}  " : "";
             var file = item.FilePath is { } path ? Path.GetFileName(path) + "  " : "";
             DiagnosticText.Text = $"{count}{file}{item.Id}  ({item.Line}, {item.Column})  {item.Message}";
-            DiagnosticText.Foreground = item.IsError ? CodeUi.Error : Brush.Parse("#F3BC85");
+            DiagnosticText.Foreground = item.IsError ? CodeUi.Error : CodeUi.Warning;
         }
         DiagnosticIcon.Foreground = DiagnosticText.Foreground;
         ToolTip.SetTip(CodeDiagnostics, DiagnosticText.Text);

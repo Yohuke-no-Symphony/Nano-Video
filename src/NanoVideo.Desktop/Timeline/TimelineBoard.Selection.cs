@@ -1,11 +1,12 @@
 using Avalonia;
 using Avalonia.Media;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Timeline;
 
 internal sealed partial class TimelineBoard
 {
-    private static readonly IBrush selectionFill = Brush.Parse("#3373D8C1");
+    private static IBrush SelectionFill => WorkbenchTheme.Brush("WorkbenchRange");
     private Rect? selectionBox;
     private bool extendSelection;
     private double pressOffset;

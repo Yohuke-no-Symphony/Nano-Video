@@ -1,11 +1,20 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Timeline;
 
-internal sealed class TimelineCursor(PlaybackViewModel model) : Control
+internal sealed class TimelineCursor : Control
 {
+    private readonly PlaybackViewModel model;
+
+    public TimelineCursor(PlaybackViewModel model)
+    {
+        this.model = model;
+        WorkbenchTheme.Watch(this);
+    }
+
     private static readonly StreamGeometry marker = StreamGeometry.Parse("M -5,0 L 5,0 5,6 0,11 -5,6 Z");
 
     public override void Render(DrawingContext context)

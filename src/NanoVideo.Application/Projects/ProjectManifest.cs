@@ -17,14 +17,18 @@ internal sealed record ProjectManifest(
     ImmutableDictionary<Guid, Guid> AssetFolderIds,
     ImmutableDictionary<Guid, Guid> ScriptFolderIds,
     ProjectResource[]? Resources = null,
-    NamedSubclip[]? Subclips = null)
+    NamedSubclip[]? Subclips = null,
+    ProjectDefaults? Defaults = null,
+    SettingsValues? Settings = null)
 {
     public static ProjectManifest Capture(ProjectDocument project) => new(
         project.FormatVersion, project.Name, project.ScriptNamespace, project.TimelineId, project.TimelineFiles,
         project.GraphFiles, project.Assets.Select(a => a with { OffsetSeconds = 0 }).ToArray(),
         project.Scripts.Select(s => s.Path is null ? s : s with { Source = "" }).ToArray(),
         project.Folders, project.AssetFolderIds, project.ScriptFolderIds,
-        project.Resources.Select(r => r with { Source = "" }).ToArray(), project.Subclips);
+        project.Resources.Select(r => r with { Source = "" }).ToArray(), project.Subclips,
+        project.Defaults == new ProjectDefaults() ? null : project.Defaults,
+        project.Settings.Pages.Count == 0 ? null : project.Settings);
 
     public ProjectDocument ToProject()
     {
@@ -34,9 +38,11 @@ internal sealed record ProjectManifest(
         {
             throw new InvalidDataException(LanguageCatalog.Get("ProjectManifestIncomplete"));
         }
+        Defaults?.Validate();
         return ProjectDocument.CreateDefault(Name) with
         {
             FormatVersion = FormatVersion, ScriptNamespace = ScriptNamespace,
+            Defaults = Defaults ?? new(), Settings = Settings ?? new(),
             TimelineId = TimelineId, TimelineFiles = TimelineFiles, GraphFiles = GraphFiles, Assets = Assets,
             Scripts = Scripts, Resources = Resources ?? [], Subclips = Subclips ?? [],
             Folders = Folders, AssetFolderIds = AssetFolderIds, ScriptFolderIds = ScriptFolderIds

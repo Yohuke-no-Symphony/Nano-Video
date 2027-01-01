@@ -3,6 +3,7 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
+using Avalonia.Markup.Xaml.MarkupExtensions;
 using Avalonia.Media;
 using System.Runtime.CompilerServices;
 using CommunityToolkit.Mvvm.Input;
@@ -96,13 +97,21 @@ public sealed class WorkbenchIcon : TemplatedControl
             Matrix.CreateTranslation(-bounds.Center.X, -bounds.Center.Y) *
             Matrix.CreateScale(scale, scale) *
             Matrix.CreateTranslation(size / 2, size / 2));
-        return new()
+        var path = new Path
         {
-            Data = geometry, Width = size, Height = size,
-            Fill = Brush.Parse(color ?? "#C2C9CE"), Stretch = Stretch.None,
+            Data = geometry, Width = size, Height = size, Stretch = Stretch.None,
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
             IsHitTestVisible = false
         };
+        if (color is null)
+        {
+            path.Bind(Path.FillProperty, new DynamicResourceExtension("WorkbenchTool"));
+        }
+        else
+        {
+            path.Fill = Brush.Parse(color);
+        }
+        return path;
     }
 
     public static Button Button(string name, string tipId, Action click)

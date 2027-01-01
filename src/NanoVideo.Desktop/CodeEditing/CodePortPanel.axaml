@@ -47,7 +47,7 @@
           <Button x:Name="RemovePort" Grid.Column="1" Classes="codeAction" Content="{DynamicResource NV.Remove}"/>
         </Grid>
       </StackPanel>
-      <TextBlock x:Name="ValidationError" Classes="codeLabel" IsVisible="False" Foreground="#FF948D" TextWrapping="Wrap" TextTrimming="None"/>
+      <TextBlock x:Name="ValidationError" Classes="codeLabel" IsVisible="False" Foreground="{DynamicResource WorkbenchError}" TextWrapping="Wrap" TextTrimming="None"/>
     </StackPanel>
   </ScrollViewer>
 </UserControl>

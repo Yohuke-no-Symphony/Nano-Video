@@ -21,6 +21,7 @@ internal sealed class MarkerStrip : Control
 
     public MarkerStrip(TimelineEditorViewModel editor)
     {
+        WorkbenchTheme.Watch(this);
         this.editor = editor;
         Focusable = true;
         editor.InteractionCanceled += Cancel;
@@ -32,7 +33,7 @@ internal sealed class MarkerStrip : Control
 
     public override void Render(DrawingContext context)
     {
-        context.FillRectangle(Brush.Parse("#202225"), new(Bounds.Size));
+        context.FillRectangle(WorkbenchTheme.Brush("WorkbenchBackground"), new(Bounds.Size));
         var markers = editor.Sequence.Markers;
         for (var i = 0; i < markers.Length; i++)
         {

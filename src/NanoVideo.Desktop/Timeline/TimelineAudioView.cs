@@ -1,17 +1,17 @@
 using Avalonia;
 using Avalonia.Media;
-using Avalonia.Media.Immutable;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
 using NanoVideo.Media;
 using NanoVideo.Pipeline;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Timeline;
 
 internal sealed class TimelineAudioView
 {
-    private static readonly ImmutablePen pending = new(0xFF729097, 1, new ImmutableDashStyle([2, 2], 0));
-    private static readonly ImmutablePen failed = new(0xFFF29279, 1.5, new ImmutableDashStyle([2, 2], 0));
+    private static Pen PendingPen => WorkbenchTheme.Stroke("WorkbenchMuted", dashed: true);
+    private static Pen FailedPen => WorkbenchTheme.Stroke("WorkbenchError", 1.5, dashed: true);
     private readonly TimelineAudioLibrary library;
     private readonly TimelineEditorViewModel editor;
     private readonly Dictionary<Guid, (TimelineAudioSession Session, double Offset)> sources = [];
@@ -152,7 +152,7 @@ internal sealed class TimelineAudioView
         var waveHeight = split ? Math.Max(7, height * .28) : height;
         if (session.SampleCount == 0)
         {
-            context.DrawLine(session.Failed ? failed : pending, new(0, height / 2), new(width, height / 2));
+            context.DrawLine(session.Failed ? FailedPen : PendingPen, new(0, height / 2), new(width, height / 2));
             return;
         }
 
@@ -201,7 +201,7 @@ internal sealed class TimelineAudioView
                 if (library.Find(session, key) is not { } tile)
                 {
                     Request(session, key, Math.Abs(key.Start + key.Length * .5 - focus) / samplesPerPixel);
-                    context.DrawLine(session.Failed ? failed : pending, new(Math.Max(0, x), y + h * .5),
+                    context.DrawLine(session.Failed ? FailedPen : PendingPen, new(Math.Max(0, x), y + h * .5),
                         new(Math.Min(width, X(key.Start + key.Length)), y + h * .5));
                     continue;
                 }

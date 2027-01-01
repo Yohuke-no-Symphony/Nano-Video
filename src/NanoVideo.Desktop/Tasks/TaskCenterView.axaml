@@ -45,7 +45,7 @@
                 <Setter Property="Foreground" Value="{DynamicResource WorkbenchMuted}" />
               </Style>
               <Style Selector="TextBlock.failed">
-                <Setter Property="Foreground" Value="#F4BD77" />
+                <Setter Property="Foreground" Value="{DynamicResource WorkbenchWarning}" />
               </Style>
             </TextBlock.Styles>
           </TextBlock>

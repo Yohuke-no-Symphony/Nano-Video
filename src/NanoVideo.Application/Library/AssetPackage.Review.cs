@@ -99,7 +99,7 @@ public sealed partial class AssetPackage
         {
             var source = payload[entry.Id];
             if (file.Document.Resources.FirstOrDefault(item => item.Id == entry.Id) is { } resource &&
-                (resource.ImportProfile != entry.ImportProfile || resource.Origin != entry.Origin))
+                (resource.ImportProfile != entry.ImportProfile || resource.Origin != entry.Origin || resource.Plugin != entry.Plugin))
             {
                 return false;
             }

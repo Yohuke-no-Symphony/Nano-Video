@@ -16,14 +16,14 @@ public static class ResourceReferences
         static bool Uses(string source) => source.Contains("AssetDatabase", StringComparison.Ordinal) ||
             source.Contains("@resource-folder", StringComparison.Ordinal);
 
-        return document.FrozenAssets is not null ||
+        return document.FrozenAssets is not null || document.Settings.Pages.Count != 0 ||
             document.Scripts.Any(script => !script.Missing && !script.IsEditorOnly && script.Kind != "Shader" && Uses(script.Source)) ||
             document.Graphs.SelectMany(graph => graph.Graph.Nodes).Concat(document.Graph?.Nodes ?? [])
                 .Any(node => node is { Kind: "Code" or "Draw", ScriptId: null } && Uses(node.Source));
     }
 
     public static bool IsReferenced(ProjectDocument document, Guid id) =>
-        DrawResourceReferences.Uses(document, id) ||
+        DataReferences.Enumerate(document.Settings).Contains(id) || DrawResourceReferences.Uses(document, id) ||
         ProjectReferences.Sequences(document).Any(sequence =>
             ProjectReferences.Suspended(sequence).Any(item => item.CompositionId == id) ||
             ProjectReferences.SuspendedGenerators(sequence).Any(effect => effect.GraphId == id)) ||

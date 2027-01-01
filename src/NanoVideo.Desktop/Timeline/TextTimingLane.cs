@@ -12,7 +12,7 @@ namespace NanoVideo.Desktop.Timeline;
 internal sealed class TextTimingLane : Control
 {
     private const double RULER = 23;
-    private static readonly IBrush waveformBackground = Brush.Parse("#1C1F23");
+    private static IBrush WaveformBackgroundBrush => WorkbenchTheme.Brush("WorkbenchBackground");
     private static readonly Cursor moveCursor = new(StandardCursorType.SizeAll);
     private static readonly Cursor edgeCursor = new(StandardCursorType.SizeWestEast);
     private IPointer? pointer;
@@ -25,6 +25,7 @@ internal sealed class TextTimingLane : Control
 
     public TextTimingLane()
     {
+        WorkbenchTheme.Watch(this);
         Focusable = true;
         ClipToBounds = true;
         ViewportPan.Attach(this, _ =>
@@ -118,7 +119,7 @@ internal sealed class TextTimingLane : Control
             var view = new TimelineRange(model.Playback.Editor.End, model.TimelineSeconds(range.Start), range.Span / model.Clip.Speed);
             var h = (height - RULER) * .45;
             // Waveform tiles share the timeline's fixed high-contrast signal colors.
-            context.FillRectangle(waveformBackground, new Rect(0, RULER, width, h + 3));
+            context.FillRectangle(WaveformBackgroundBrush, new Rect(0, RULER, width, h + 3));
             using var wave = context.PushTransform(Matrix.CreateTranslation(0, top));
             using var clip = context.PushClip(new Rect(0, 0, width, h));
             foreach (var source in track.Clips)

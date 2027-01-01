@@ -1,0 +1,41 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:wb="using:NanoVideo.Desktop.Workbench" xmlns:s="using:NanoVideo.Desktop.ScriptProjects"
+             x:Class="NanoVideo.Desktop.ScriptProjects.PluginInspectorView" x:DataType="s:PluginInspectorViewModel">
+  <StackPanel Spacing="5">
+    <StackPanel IsVisible="{Binding Managed}" Spacing="3">
+      <CheckBox Name="PluginAutoReference" Content="{DynamicResource NV.AssemblyAuto}" IsChecked="{Binding AutoReference,Mode=TwoWay}"/>
+      <CheckBox Name="PluginShowTypes" Content="{DynamicResource NV.Plugin.ShowTypes}" IsChecked="{Binding ShowAllTypes,Mode=TwoWay}"/>
+    </StackPanel>
+    <wb:InspectorSection Title="{DynamicResource NV.Plugin.Platform}" IsExpanded="True">
+      <StackPanel Spacing="4">
+        <wb:InspectorRow Title="{DynamicResource NV.Plugin.System}">
+          <ComboBox Name="PluginSystem" ItemsSource="{Binding Systems}" SelectedIndex="{Binding SystemIndex, Mode=TwoWay}"
+                    HorizontalAlignment="Stretch"/>
+        </wb:InspectorRow>
+        <wb:InspectorRow Title="CPU">
+          <ComboBox Name="PluginCpu" ItemsSource="{Binding Architectures}" SelectedIndex="{Binding CpuIndex, Mode=TwoWay}"
+                    HorizontalAlignment="Stretch"/>
+        </wb:InspectorRow>
+        <TextBlock Name="PluginStatus" Text="{Binding Status}" TextWrapping="Wrap"/>
+        <TextBlock IsVisible="{Binding RestartRequired}" Text="{DynamicResource NV.Plugin.Restart}" TextWrapping="Wrap"/>
+      </StackPanel>
+    </wb:InspectorSection>
+    <WrapPanel HorizontalAlignment="Right" ItemSpacing="5">
+      <Button Name="PluginRevert" Content="{DynamicResource NV.TimelineRevert}" Command="{Binding Revert}"/>
+      <Button Name="PluginApply" Content="{DynamicResource NV.Apply}" Classes="primary" Command="{Binding Apply}"/>
+    </WrapPanel>
+    <wb:InspectorSection Title="{DynamicResource NV.Plugin.Information}" IsExpanded="True">
+      <StackPanel Spacing="4">
+        <wb:InspectorRow Title="{DynamicResource NV.Plugin.Path}">
+          <SelectableTextBlock Text="{Binding Path}" TextWrapping="Wrap"/>
+        </wb:InspectorRow>
+        <wb:InspectorRow Title="{DynamicResource NV.Plugin.Assembly}" IsVisible="{Binding Managed}">
+          <SelectableTextBlock Text="{Binding Assembly}" TextWrapping="Wrap"/>
+        </wb:InspectorRow>
+        <wb:InspectorRow Title="{DynamicResource NV.Plugin.Target}">
+          <TextBlock Text="{Binding Binary}" TextWrapping="Wrap"/>
+        </wb:InspectorRow>
+      </StackPanel>
+    </wb:InspectorSection>
+  </StackPanel>
+</UserControl>

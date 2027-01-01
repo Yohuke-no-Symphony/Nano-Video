@@ -9,9 +9,6 @@
         Width="1060" Height="634" MinWidth="700" MinHeight="528"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
   <Window.Resources>
-    <SolidColorBrush x:Key="TreeViewItemBackgroundSelected" Color="#283B57"/>
-    <SolidColorBrush x:Key="TreeViewItemBackgroundSelectedPointerOver" Color="#304978"/>
-    <SolidColorBrush x:Key="TreeViewItemBackgroundSelectedPressed" Color="#344F75"/>
     <x:Double x:Key="TreeViewItemIndent">12</x:Double>
   </Window.Resources>
   <Window.Styles>
@@ -39,7 +36,7 @@
       <Setter Property="MinHeight" Value="62"/>
     </Style>
     <Style Selector="Border.picture">
-      <Setter Property="Background" Value="#101215"/>
+      <Setter Property="Background" Value="{DynamicResource WorkbenchBackground}"/>
       <Setter Property="CornerRadius" Value="5"/>
       <Setter Property="ClipToBounds" Value="True"/>
     </Style>
@@ -60,10 +57,10 @@
       <Setter Property="Foreground" Value="{DynamicResource WorkbenchAccent}"/>
     </Style>
     <Style Selector="wb|WorkbenchIcon.warning">
-      <Setter Property="Foreground" Value="#FFC579"/>
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchWarning}"/>
     </Style>
     <Style Selector="TextBlock.warning">
-      <Setter Property="Foreground" Value="#FFC579"/>
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchWarning}"/>
     </Style>
     <Style Selector="Button, ComboBox">
       <Setter Property="MinHeight" Value="28"/>
@@ -124,7 +121,7 @@
             <Image x:Name="After" Source="{Binding After}" Stretch="Uniform"
                    AutomationProperties.Name="{DynamicResource NV.VariantAfter}"/>
           </Border>
-          <Border Grid.ColumnSpan="2" Background="#B21B1D20" IsVisible="{Binding HasMessage}" CornerRadius="5" Padding="18,4">
+          <Border Grid.ColumnSpan="2" Background="{DynamicResource WorkbenchBackground}" IsVisible="{Binding HasMessage}" CornerRadius="5" Padding="18,4">
             <TextBlock HorizontalAlignment="Center" TextWrapping="Wrap" TextAlignment="Center" MaxLines="4"
                        Text="{Binding Message}" ToolTip.Tip="{Binding Message}"/>
           </Border>

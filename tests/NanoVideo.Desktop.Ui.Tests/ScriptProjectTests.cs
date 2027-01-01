@@ -212,6 +212,36 @@ public sealed class ScriptProjectTests : IDisposable
         Assert.EndsWith("# user edit", File.ReadAllText(Directory.GetFiles(folder.FullName, "*.sln.*.bak").Single()));
     }
 
+    [Fact]
+    public async Task ProjectAvaloniaGroupIncludesOnlyItsOwnControlsAndBindsAgainstDesktop()
+    {
+        var script = new ScriptAsset(Guid.NewGuid(), "Code", "Panel", """
+            using Avalonia.Controls;
+            namespace Tools;
+            public sealed partial class Panel : UserControl
+            {
+                public Panel() => InitializeComponent();
+            }
+            """, []) { Path = "Assets/Editor/Panel.axaml.cs" };
+        var view = new ProjectResource(Guid.NewGuid(), "Assets/Editor/Panel.axaml", """
+            <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                         x:Class="Tools.Panel"><Button x:Name="Action"/></UserControl>
+            """);
+        var project = Project("Tools", script);
+        project = project with { Document = project.Document with { Resources = [view] } };
+        Directory.CreateDirectory(Path.Combine(folder.FullName, "Assets", "Editor"));
+        File.WriteAllText(Path.Combine(folder.FullName, script.Path!), script.Source);
+        File.WriteAllText(Path.Combine(folder.FullName, view.Path), view.Source);
+        var path = ScriptWorkspace.UpdateProject(project);
+        var ordinary = XDocument.Load(path);
+        Assert.Empty(ordinary.Descendants("AvaloniaXaml"));
+        var desktop = XDocument.Load(Assert.Single(Directory.GetFiles(folder.FullName, "*.csproj"), file => file != path));
+        Assert.Equal(view.Path, (string?)Assert.Single(desktop.Descendants("AvaloniaXaml")).Attribute("Include"));
+        Assert.Contains(desktop.Descendants("Reference"), item => (string?)item.Attribute("Include") == "Avalonia.Controls");
+        Assert.Contains(desktop.Descendants("Reference"), item => (string?)item.Attribute("Include") == "nano-video");
+        await BuildAsync(ScriptWorkspace.SolutionPath(project));
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

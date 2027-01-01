@@ -1,4 +1,4 @@
-# 编辑器窗口与桌面扩展
+# 编辑器窗口与工程插件
 
 [English](editor-windows.md) · 简体中文
 
@@ -209,23 +209,23 @@ public sealed class Fade : IInspectorEditor
 
 ## 工程标记支持范围
 
-工程 AXAML 采用经过校验的 Avalonia 标记子集，控件由宿主构造。工程界面拒绝 `x:Class`、CLR 类型、任意绑定、事件方法、外部 URI 和可执行标记。相对路径限制在 `Assets/` 内。界面文件拥有元数据，参与依赖跟踪、移动、复制和素材包导出。
+工作进程窗口与检查器的 AXAML 采用经过校验的 Avalonia 标记子集，控件由宿主构造。工程界面拒绝 `x:Class`、CLR 类型、任意绑定、事件方法、外部 URI 和可执行标记。相对路径限制在 `Assets/` 内。界面文件拥有元数据，参与依赖跟踪、移动、复制和素材包导出。
 
 - 使用 `UserControl`、`StackPanel`、`Grid`、`DockPanel`、`ScrollViewer`、`Border`、`TextBlock`、`Button`、`TextBox`、`NumericUpDown`、`CheckBox`、`ListBox` 和 `TreeView`。`using:NanoVideo` 命名空间还提供 `ToolBar`、`Canvas`、`InspectorSection`、`InspectorRow`、`ScalarEditor`、`VectorEditor`、`ReorderList`、`WorkbenchIcon`、`PropertyField` 和 `Include`。
 - 通过 `x:Name` 或 `Text`、`Value`、`IsChecked`、`ItemsSource`、`Command` 上的简单 `{Binding key}` 关联输入键。布局支持网格行列定义、位置、对齐、尺寸、间距和内边距。
 - 用 `StyleInclude` 引入局部样式。在控件类型后追加类名、名称或状态选择器。用 `ResourceInclude` 引入局部纯色画刷，用 `DynamicResource` 引用 `WorkbenchAccent` 等工作台画刷。复用片段可写成 `<nv:Include Source="Part.axaml"/>`。宿主会报告失联引用、循环和无效字段名。成片画面中的文字样式仍使用 `.nvstyle`。
 
-## 安装完整 Avalonia 扩展
+## 在工程内编写 Avalonia 工具
 
-在仓库根目录构建[原生扩展示例](../examples/EditorWindows/Native/Guides.csproj)。
+在 `Assets/Editor/` 中加入引用 Avalonia 或 NanoVideo.Desktop 的 C# 类及对应的 `.axaml`。若目录已由程序集定义或引用管理，在对应的 `.asmdef` 中启用 Avalonia。为每个控件提供带 `x:Class` 的 AXAML 和同名 `partial` 类。可使用 `InitializeComponent()`、编译绑定、资源、局部样式和引用的第三方托管控件。完整 Avalonia 代码只在桌面端编译。现有脚本窗口和检查器的受限 AXAML 仍由工作进程处理。
+
+也可以构建[示例](../examples/EditorWindows/Native/Guides.csproj)，将生成的 `Guides.dll` 和自有依赖复制到工程的 `Assets/Editor/`。所有公开的非抽象 `IDesktopExtension` 实现均需有公共无参构造函数。工作台在获得工程授权后自动发现入口。只提供设置页的程序集也可直接导入。
 
 ```sh
 dotnet build examples/EditorWindows/Native/Guides.csproj -c Release
 ```
 
-按下面的步骤安装 `examples/EditorWindows/Native/bin/Release/net10.0/extension.json`。打开「Guides → Timeline」，切换「Selected clips only」。选择一个片段，在变换 Inspector 中单击「50 %」，查看宿主字段和撤销记录。切换为标准表单可隐藏自定义绘制器。示例无需授权工程脚本。
-
-用匹配版本的 NanoVideo Desktop 和 Avalonia 程序集编译 .NET 10 类库。通过[桌面注册接口](../src/NanoVideo.Desktop/Extensions/DesktopExtensionRegistry.cs)注册窗口、命令、Inspector、字段绘制器和局部样式。可以返回自行编译的 `UserControl`，使用模板与代码后置。窗口通过 [DesktopEditorContext](../src/NanoVideo.Desktop/Extensions/DesktopEditorContext.cs) 访问快照、选择、打开、关闭、历史和编辑服务。控件或扩展关闭时应释放订阅。
+打开「Guides → Timeline」切换「Selected clips only」。选择一个片段，在变换检查器中单击「50 %」查看撤销记录。使用[注册接口](../src/NanoVideo.Desktop/Extensions/DesktopExtensionRegistry.cs)添加窗口、命令、检查器、字段绘制器、预览和局部样式。窗口通过 [DesktopEditorContext](../src/NanoVideo.Desktop/Extensions/DesktopEditorContext.cs) 访问快照、选择和历史。关闭控件时释放订阅。
 
 ```csharp
 using Avalonia.Controls;
@@ -247,18 +247,4 @@ public sealed class Extension : IDesktopExtension
 }
 ```
 
-将 `extension.json` 放在程序集旁，Avalonia 版本填写宿主使用的版本，额外的托管 DLL 文件名列入 `Dependencies`。所有文件放在同一目录。
-
-```json
-{
-  "Id": "sample.guides",
-  "Version": "1.0",
-  "ApiVersion": 1,
-  "AvaloniaVersion": "12.1.6",
-  "Assembly": "Guides.dll",
-  "EntryType": "Guides.Extension",
-  "Dependencies": []
-}
-```
-
-通过「编辑 → 桌面扩展 → 安装清单」安装。核对标识、版本和 SHA-256 摘要，再选择「授权并启用」。原生扩展拥有桌面进程的完整权限。安装时将清单列出的文件复制到本机设置目录。工程脚本与扩展分别授权。导入工程或素材包、执行 CLI 和导出都不会激活原生插件。文件内容变化后需重新授权。禁用会移除注册并关闭窗口，重启应用后彻底释放残留原生状态。启动前设置 `NANOVIDEO_SKIP_EXTENSIONS=1` 可以在本次启动跳过全部已安装扩展。
+安全模式下可检查文件。在「代码」菜单中允许本次运行，或仅在这台电脑上记住对该工程的信任。信任覆盖后续写入的源码、AXAML、托管程序集与原生库。完整 Avalonia 工具直接运行在主进程中。审阅后再授权。保存并刷新时，编译或注册失败会保留上一版工具。切换工程或撤权会断开上下文并关闭工具。已加载的原生库如提示待重启，请重启后验证。

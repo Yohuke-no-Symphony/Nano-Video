@@ -4,13 +4,14 @@ using Avalonia.Controls;
 using Avalonia.Media;
 using NanoVideo.Desktop.Timeline;
 using NanoVideo.Media;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Source;
 
 internal sealed class SourceScopeMarkers : Control
 {
     private static readonly IBrush dimmed = Brush.Parse("#850C1016");
-    private static readonly IBrush plate = Brush.Parse("#F2242629");
+    private static IBrush PlateBrush => WorkbenchTheme.Brush("WorkbenchSurface");
     private TimelineRange range;
     private EventScore? score;
     private double time;
@@ -72,7 +73,7 @@ internal sealed class SourceScopeMarkers : Control
         if (readout > 0 && score?.PositionAt(time) is { } beat)
         {
             var text = $"{beat.Bar}.{beat.Beat}  ·  {beat.Bpm:0.#} BPM";
-            context.FillRectangle(plate, new(width - readout, 2, readout - 3, 15), 2);
+            context.FillRectangle(PlateBrush, new(width - readout, 2, readout - 3, 15), 2);
             TimelinePaint.Label(context, text, width - readout + 5, 9, readout - 8, TimelinePaint.Text, 10);
         }
     }

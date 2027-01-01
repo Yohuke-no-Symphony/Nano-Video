@@ -34,6 +34,7 @@ internal sealed partial class RigActionTimeline : TemplatedControl
 
     public RigActionTimeline()
     {
+        WorkbenchTheme.Watch(this);
         Focusable = true;
         ClipToBounds = true;
         ViewportPan.Attach(this, _ =>
@@ -191,7 +192,7 @@ internal sealed partial class RigActionTimeline : TemplatedControl
             {
                 using var turn = context.PushTransform(Matrix.CreateRotation(Math.PI / 4) * Matrix.CreateTranslation(point + offset));
                 var radius = selected ? 4.5 : 3.5;
-                context.DrawRectangle(selected ? Accent : Foreground, selected ? outline : null,
+                context.DrawRectangle(selected ? Accent : WorkbenchTheme.Brush("WorkbenchKeyframe"), selected ? outline : null,
                     new Rect(-radius, -radius, radius * 2, radius * 2));
             }
             else
@@ -206,7 +207,7 @@ internal sealed partial class RigActionTimeline : TemplatedControl
                         i++;
                     }
                     var height = (selected ? 6 : 3) + Math.Min(4, Math.Log2(i - first));
-                    context.DrawRectangle(selected ? Accent : Foreground, null,
+                    context.DrawRectangle(selected ? Accent : WorkbenchTheme.Brush("WorkbenchKeyframe"), null,
                         new(at.X + offset.X - 1.5, at.Y + offset.Y - height / 2, 3, height));
                 }
             }
@@ -254,7 +255,7 @@ internal sealed partial class RigActionTimeline : TemplatedControl
         double Y(double value) => Bounds.Height - 12 - (value - min) / unitsPerPixel;
         for (var axis = 0; axis < curve.Channels; axis++)
         {
-            var pen = axis == 0 ? new Pen(Accent, 1.6) : TimelinePaint.VectorY;
+            var pen = axis == 0 ? TimelinePaint.VectorX : TimelinePaint.VectorY;
             var sample = curve.EvaluateValue(model!.PreviewTime);
             var label = $"{(axis == 0 ? "X" : "Y")}   {sample[axis]:0.###}";
             TimelinePaint.Label(context, label, 8, RULER + RowHeight * axis + RowHeight / 2, Header - 10, pen.Brush);

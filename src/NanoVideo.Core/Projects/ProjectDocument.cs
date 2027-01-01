@@ -25,6 +25,8 @@ public sealed record ProjectDocument
     public NanoVideo.Core.Assets.AssetDirectory? FrozenAssets { get; init; }
     public int FormatVersion { get; init; } = CURRENT_VERSION;
     public string Name { get; init; }
+    public ProjectDefaults Defaults { get; init; } = new();
+    public SettingsValues Settings { get; init; } = new();
     public string ScriptNamespace { get; init; } = ScriptClassSource.DEFAULT_NAMESPACE;
     public int Width { get; init; }
     public int Height { get; init; }

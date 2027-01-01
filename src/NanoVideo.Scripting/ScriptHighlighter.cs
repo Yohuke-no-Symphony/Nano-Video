@@ -86,7 +86,7 @@ internal static class ScriptHighlighter
         }
         if (IsLiteral(item))
         {
-            return ScriptHighlightKind.Literal;
+            return item.IsKind(SyntaxKind.NumericLiteralToken) ? ScriptHighlightKind.Number : ScriptHighlightKind.Literal;
         }
         if (!item.IsKind(SyntaxKind.IdentifierToken))
         {
@@ -96,6 +96,10 @@ internal static class ScriptHighlighter
             or ConstructorDeclarationSyntax or DestructorDeclarationSyntax)
         {
             return ScriptHighlightKind.Type;
+        }
+        if (item.Parent is MethodDeclarationSyntax or LocalFunctionStatementSyntax)
+        {
+            return ScriptHighlightKind.Method;
         }
         if (item.Parent is not SimpleNameSyntax name)
         {
@@ -109,6 +113,7 @@ internal static class ScriptHighlighter
         {
             INamespaceSymbol => ScriptHighlightKind.Namespace,
             ITypeSymbol or IMethodSymbol { MethodKind: MethodKind.Constructor } => ScriptHighlightKind.Type,
+            IMethodSymbol => ScriptHighlightKind.Method,
             _ => null
         };
     }

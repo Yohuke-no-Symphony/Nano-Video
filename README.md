@@ -27,7 +27,7 @@ Animate titles, images and paths directly on the canvas. Each track can hold tex
 
 - **[2D skeletal animation](docs/rig-animation.md).** Create a character in the Project panel. Double-click it to edit meshes, weights and two-bone IK in a dockable window. Reuse poses and motions across shots.
 - **[Timed text](docs/materials-and-styles.md#give-words-their-own-timing).** Select a span of text and give it its own timing and animation. Particles emitted from the text outline follow its motion.
-- **[Editor windows](docs/editor-windows.md).** Build tools and custom inspectors in project C# and AXAML. Tools that require custom Avalonia controls can be installed and authorized as separate desktop extensions.
+- **[Editor windows](docs/editor-windows.md).** Build tools and custom inspectors in project C# and AXAML. Project tools can also compile full Avalonia controls or load managed DLLs under project trust.
 - **Motion design.** Edit text and Bézier paths, animate masks and strokes, then expose editable properties on each instance of a [nested composition](docs/motion.md). Standard paste makes an independent copy. Linked paste shares the design. Create a variant to inherit structural changes.
 - **Editing and transitions.** Mark a range in the source monitor, save it and place it on a new layer, insert it or overwrite a shot. Trim, move and retime clips. Pick from 30 transitions. Expand clips and track groups to animate position, scale, opacity or effect parameters with keyframes.
 - **Audio and MIDI.** [Mix multiple audio tracks](docs/tracks.md) and choose a separate source for each analyzer. Mark sections and chapters, or follow tempo and time signature changes in a MIDI file.
@@ -122,7 +122,9 @@ Opening or refreshing a project updates the import cache for all assets, includi
 
 Choose **Create → C# script** in any folder. Open an editable effect graph or subgraph, then right-click the script and choose **Add to graph**. Double-click a script to open the configured IDE. To edit a single file inside NanoVideo, use **Open with → Built-in editor**. The [IDE guide](docs/script-projects.md) covers preferences, regeneration and recovery.
 
-**Script permissions.** Open unfamiliar projects in safe mode and review the source first. The script worker can access your files and network. Trust saved on this device also covers later edits made outside the app. Revoke it under **Code → Stop and revoke trust**.
+See [settings pages and project defaults](docs/settings.md) for local preferences, shared defaults and custom C# pages. Authorized editor tools can run in the desktop process.
+
+**Script permissions.** Open unfamiliar projects in safe mode and review the source first. The script worker can access your files and network. Full Avalonia tools run in the desktop process. Trust saved on this device also covers later edits made outside the app. Revoke it under **Code → Stop and revoke trust**.
 
 **Compatibility.** The project format remains v1. Keep a copy before using new features. Earlier builds cannot run reusable layer definitions and may drop their fields when saving. Use the original copy if you roll back.
 

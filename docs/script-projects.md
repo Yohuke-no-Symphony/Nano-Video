@@ -11,7 +11,7 @@ The workbench and IDE share source files anywhere under `Assets/`. Organize by s
 | Add adjustable behavior to a clip, track or group | Create a live component with `[AddComponentMenu]`. Use Add Component or drop the script | [Pulse.cs](../templates/NightVoyage/Assets/Pulse.cs) connects `energy` to a music source, uses manual amplitude `gain` and supplies `light` to drivers |
 | Compute or draw in a graph | Create a compute or drawing script, declare a `[NodeMenu]` entry and ports, then add to a graph | Spectrum glow below. Runtime materials, textures and styles also follow [dependency collection rules](materials-and-styles.md#graphs-and-scripts) |
 | Batch-generate editable content from the current project | Create an editor tool with `[EditorTool]` and run it through Code → Project Editor Tools | [Chapters.cs](../templates/NightVoyage/Assets/Chapters.cs) generates titles and entrance animations for 12 chapters |
-| Keep a tool open or customize Inspector controls | Register an editor window in `Assets/Editor/` | [Editor windows and desktop extensions](editor-windows.md) |
+| Keep a tool open or customize Inspector controls | Register an editor window in `Assets/Editor/` | [Editor windows and project plug-ins](editor-windows.md) |
 
 Component `Evaluate(FrameContext frame, ComponentInputs inputs)` sets outputs from the frame and declared inputs. Compute from inputs and time independently of previous calls to reproduce results during backward scrubbing and offline export. Keep input and output IDs when renaming labels so existing instances still match.
 
@@ -167,13 +167,14 @@ Without an assembly definition, existing scripts continue to use `NanoVideo.Proj
   "references": ["Show.Common"],
   "includePlatforms": [],
   "autoReferenced": true,
+  "overrideReferences": true,
   "precompiledReferences": ["Palette.dll"]
 }
 ```
 
 This example assumes a `Show.Common` assembly and a managed `Palette.dll` under `Assets/`. Remove those entries when unused. Project dependencies accept names or `GUID:<asset-guid>`. The Inspector writes stable GUIDs. An `.asmref` can contain `{"reference":"Show.Effects"}`. A definition with `"includePlatforms":["Editor"]` is excluded from runtime and export. The default assembly references definitions with `autoReferenced` enabled. Named assemblies declare their references explicitly. Runtime-to-editor references, ambiguous DLL names and cycles produce errors. Review binaries and scripts before authorizing execution.
 
-The IDE solution uses a separate SDK project per assembly and matching project references. The internal build uses source snapshots and the same ownership rules. You can point an IDE at the bundled SDK or install a compatible .NET 10 SDK separately.
+The IDE solution uses a separate SDK project per assembly and matching project references. The internal build uses source snapshots and the same ownership rules. You can point an IDE at the bundled SDK or install a compatible .NET 10 SDK separately. See [project plugin libraries](plugin-libraries.md) for platform selection, automatic DLL references, native calls and Avalonia tools.
 
 ## Edit with Rider or another IDE
 

@@ -52,7 +52,7 @@ public sealed partial class AssetPackage
                     var asset = media.TryGetValue(item.Id, out var content) ? content with { Fingerprint = null, OffsetSeconds = 0 } : null;
                     var resource = document.Resources.FirstOrDefault(r => r.Id == item.Id);
                     files.Add(new(item.Id, item.Path, item.Kind, item.Dependencies, item.IsRoot, item.Length, digest,
-                        script, asset, resource?.Origin, resource?.ImportProfile));
+                        script, asset, resource?.Origin, resource?.ImportProfile, resource?.Plugin));
                 }
                 new ProjectVersions(source).ExportBases(archive, document.Timelines.Where(t => ids.Contains(t.Id)), token);
                 manifest = new(VERSION, [.. files], external,
@@ -128,7 +128,10 @@ public sealed partial class AssetPackage
         {
             token.ThrowIfCancellationRequested();
             var extension = Path.GetExtension(file.Path).ToLowerInvariant();
-            var resource = new ProjectResource(file.Id, file.Path) { Origin = file.Origin, ImportProfile = file.ImportProfile };
+            var resource = new ProjectResource(file.Id, file.Path)
+            {
+                Origin = file.Origin, ImportProfile = file.ImportProfile, Plugin = file.Plugin
+            };
             var type = Enum.Parse<AssetType>(file.Kind);
             if (type == AssetType.Folder)
             {

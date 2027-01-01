@@ -21,7 +21,7 @@
           <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
         </Style>
         <Style Selector="ListBoxItem:selected /template/ ContentPresenter, ListBoxItem:selected:pointerover /template/ ContentPresenter">
-          <Setter Property="Background" Value="#284945" />
+          <Setter Property="Background" Value="{DynamicResource WorkbenchListSelection}" />
         </Style>
       </ListBox.Styles>
       <ListBox.ItemTemplate>
@@ -31,7 +31,7 @@
             <StackPanel Grid.Column="1" VerticalAlignment="Center">
               <TextBlock Text="{Binding Name}" IsEnabled="{Binding Available}" TextTrimming="CharacterEllipsis"/>
               <TextBlock Text="{Binding Detail}" IsVisible="{Binding HasDetail}" FontSize="11"
-                         Foreground="#A0B2B8" TextTrimming="CharacterEllipsis"/>
+                         Foreground="{DynamicResource WorkbenchMuted}" TextTrimming="CharacterEllipsis"/>
             </StackPanel>
             <w:WorkbenchIcon Grid.Column="2" Kind="ChevronRight" IsVisible="{Binding Folder}" Width="14" Height="14"/>
           </Grid>
@@ -39,6 +39,6 @@
       </ListBox.ItemTemplate>
     </ListBox>
     <TextBlock Grid.Row="2" Name="Empty" Margin="6,14" IsVisible="False"
-               Text="{DynamicResource NV.InspectorNoResults}" Foreground="#A0B2B8"/>
+               Text="{DynamicResource NV.InspectorNoResults}" Foreground="{DynamicResource WorkbenchMuted}"/>
   </Grid>
 </UserControl>

@@ -12,7 +12,7 @@
       <Setter Property="MinHeight" Value="42"/>
     </Style>
     <Style Selector="ListBoxItem:selected /template/ ContentPresenter, ListBoxItem:selected:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="#263E3B"/>
+      <Setter Property="Background" Value="{DynamicResource WorkbenchListSelection}"/>
     </Style>
     <Style Selector="Button.tool">
       <Setter Property="Width" Value="28"/>
@@ -49,7 +49,7 @@
             <TextBlock Grid.Row="1" Grid.Column="2" HorizontalAlignment="Right" Text="{Binding Status}"
                        FontSize="11" MaxWidth="142" Foreground="{DynamicResource WorkbenchMuted}" IsVisible="{Binding Available}"/>
             <TextBlock Grid.Row="1" Grid.Column="2" HorizontalAlignment="Right" Text="{Binding Status}"
-                       FontSize="11" MaxWidth="142" Foreground="#F7BC88" IsVisible="{Binding !Available}"/>
+                       FontSize="11" MaxWidth="142" Foreground="{DynamicResource WorkbenchWarning}" IsVisible="{Binding !Available}"/>
           </Grid>
         </DataTemplate>
       </ListBox.ItemTemplate>

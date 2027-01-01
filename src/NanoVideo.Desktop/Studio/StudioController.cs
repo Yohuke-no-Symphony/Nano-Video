@@ -59,7 +59,6 @@ internal sealed partial class StudioController
         Menu("File", "AssetPackageExport", () => ExportAssetPackageAsync());
         InitializeHistory();
         Menu("Edit", "ProjectSettings", ProjectSettingsAsync);
-        Menu("Edit", "DesktopExtensions", () => new Extensions.ExtensionsWindow().Show(Window, host.Extensions));
         Menu("Edit", "Settings", SettingsAsync);
         Menu("Assets", "Import", ImportAsync, Key.I);
         Menu("Assets", "Refresh", RefreshAssetsAsync);
@@ -97,9 +96,29 @@ internal sealed partial class StudioController
     private event Action? Persisted;
 
     private HardwareMode previewDecodeMode;
+    private string? editingMode;
+    private bool? snapDefault;
+    private ExternalToolsSettings? ideSettings;
 
     private void ApplySettings()
     {
+        if (editingMode != host.Settings.TimelineEditMode)
+        {
+            editingMode = host.Settings.TimelineEditMode;
+            SequenceEditor.Ripple = editingMode == "Ripple";
+            SequenceEditor.Overwrite = editingMode == "Overwrite";
+        }
+        if (snapDefault != host.Settings.TimelineSnap)
+        {
+            snapDefault = host.Settings.TimelineSnap;
+            SequenceEditor.Snap = host.Settings.TimelineSnap;
+        }
+        if (ideSettings != host.Settings.ExternalTools)
+        {
+            ideSettings = host.Settings.ExternalTools;
+            projectNamespace = null;
+            MaintainScriptProject();
+        }
         preview.GpuCacheMiB = host.Settings.PreviewGpuCacheMiB;
         transport.Quality = PreviewQualitySettings.Parse(host.Settings.PreviewQuality);
         transport.PreviewFrameRate = host.Settings.PreviewFrameRate;

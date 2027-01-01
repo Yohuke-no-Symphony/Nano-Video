@@ -188,7 +188,7 @@ internal sealed partial class TimelineEditorViewModel
                 track.Clips.Any(c => c.Id == right && c.HasPicture):
                 var existing = track.Transitions.FirstOrDefault(t => t.LeftId == left && t.RightId == right);
                 var shortest = track.Clips.Where(c => c.Id == left || c.Id == right).Min(c => c.Duration);
-                var length = existing?.Duration ?? Math.Min(1, shortest / 2);
+                var length = existing?.Duration ?? Math.Min(document.Defaults.TransitionSeconds, shortest / 2);
                 Commit(s => TimelineEdit.SetTransition(s, left, right, length, instance, Ripple));
                 if (Sequence.Tracks.FirstOrDefault(t => t.Id == track.Id)?.Transitions
                     .FirstOrDefault(t => t.Effect.Id == instance.Id) is { } placed)

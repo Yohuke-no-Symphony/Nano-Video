@@ -40,7 +40,7 @@
     <Style Selector="Border.previewBadge">
       <Setter Property="HorizontalAlignment" Value="Left" />
       <Setter Property="VerticalAlignment" Value="Bottom" />
-      <Setter Property="Background" Value="#DB191C1F" />
+      <Setter Property="Background" Value="{DynamicResource WorkbenchBackground}" />
       <Setter Property="CornerRadius" Value="3" />
       <Setter Property="Width" Value="16" />
       <Setter Property="Height" Value="16" />
@@ -53,7 +53,7 @@
       <Setter Property="Background" Value="{DynamicResource WorkbenchListSelection}" />
     </Style>
     <Style Selector="ListBoxItem.drop /template/ ContentPresenter">
-      <Setter Property="Background" Value="#28514C" />
+      <Setter Property="Background" Value="{DynamicResource WorkbenchListSelection}" />
     </Style>
     <Style Selector="Grid.asset">
       <Setter Property="Background" Value="Transparent" />
@@ -61,7 +61,7 @@
     <Style Selector="Border.assetPing">
       <Setter Property="IsVisible" Value="False" />
       <Setter Property="IsHitTestVisible" Value="False" />
-      <Setter Property="BorderBrush" Value="#FFCC68" />
+      <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchWarning}" />
       <Setter Property="BorderThickness" Value="2" />
       <Setter Property="Background" Value="#36FFBE44" />
       <Setter Property="CornerRadius" Value="4" />
@@ -88,7 +88,7 @@
       <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
     <Style Selector="TextBlock.missing">
-      <Setter Property="Foreground" Value="#F7AF83" />
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchWarning}" />
     </Style>
     <Style Selector="wb|WorkbenchIcon">
       <Setter Property="VerticalAlignment" Value="Center" />
@@ -206,7 +206,7 @@
           <Grid RowDefinitions="*,20" Classes="asset" Classes.pinged="{Binding IsPinged}" ToolTip.Tip="{Binding Tooltip}"
                 AutomationProperties.Name="{Binding DisplayName}" AutomationProperties.HelpText="{Binding Summary}">
             <Panel MaxWidth="{Binding IconSize, RelativeSource={RelativeSource FindAncestor, AncestorType=local:AssetGridPanel}}">
-              <Border CornerRadius="4" Background="#121517" ClipToBounds="True"
+              <Border CornerRadius="4" Background="{DynamicResource WorkbenchBackground}" ClipToBounds="True"
                       IsVisible="{Binding Preview, Converter={x:Static ObjectConverters.IsNotNull}}">
                 <local:AssetThumbnail x:Name="Thumbnail" DecodeWidth="256" Stretch="Uniform"
                                       RenderOptions.BitmapInterpolationMode="HighQuality" />
@@ -221,9 +221,9 @@
                   <wb:WorkbenchIcon Kind="ChevronDown" IsVisible="{Binding Expanded}" />
                 </Panel>
               </Button>
-              <Border HorizontalAlignment="Right" VerticalAlignment="Top" Background="#ED1B1D20" CornerRadius="3"
+              <Border HorizontalAlignment="Right" VerticalAlignment="Top" Background="{DynamicResource WorkbenchBackground}" CornerRadius="3"
                       IsVisible="{Binding HasWarning}" ToolTip.Tip="{Binding Warning}">
-                <wb:WorkbenchIcon Kind="Warning" Width="14" Height="14" Margin="1" Foreground="#F7AF83"
+                <wb:WorkbenchIcon Kind="Warning" Width="14" Height="14" Margin="1" Foreground="{DynamicResource WorkbenchWarning}"
                                   AutomationProperties.Name="{Binding Warning}" />
               </Border>
             </Panel>
@@ -246,7 +246,7 @@
             <TextBlock Grid.Column="3" Text="{Binding DisplayName}" Classes.folder="{Binding IsFolder}"
                        Classes.missing="{Binding HasWarning}" Margin="4,0,3,0" />
             <wb:WorkbenchIcon Grid.Column="4" Kind="Warning" Width="14" Height="14" IsVisible="{Binding HasWarning}"
-                              Foreground="#F7AF83" ToolTip.Tip="{Binding Warning}" AutomationProperties.Name="{Binding Warning}" />
+                              Foreground="{DynamicResource WorkbenchWarning}" ToolTip.Tip="{Binding Warning}" AutomationProperties.Name="{Binding Warning}" />
             <Border Grid.ColumnSpan="5" Classes="assetPing" Margin="-3,0,-6,0" />
           </Grid>
         </DataTemplate>
@@ -264,7 +264,7 @@
       </ListBox.Styles>
     </ListBox>
     <Canvas Grid.Column="2" IsHitTestVisible="False" ClipToBounds="True">
-      <Border x:Name="SelectionBox" BorderThickness="1" BorderBrush="{DynamicResource WorkbenchAccent}" Background="#334FC6A8" IsVisible="False" />
+      <Border x:Name="SelectionBox" BorderThickness="1" BorderBrush="{DynamicResource WorkbenchAccent}" Background="{DynamicResource WorkbenchMarquee}" IsVisible="False" />
     </Canvas>
     <TextBlock Grid.Column="2" IsHitTestVisible="False" Text="{DynamicResource NV.NoMatches}" IsVisible="{Binding Empty}" VerticalAlignment="Top"
                HorizontalAlignment="Center" Foreground="{DynamicResource WorkbenchMuted}" Margin="0,12" />

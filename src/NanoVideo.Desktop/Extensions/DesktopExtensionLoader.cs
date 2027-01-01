@@ -1,23 +1,34 @@
 using System.Reflection;
 using System.Runtime.Loader;
+using NanoVideo.Scripting;
 
 namespace NanoVideo.Desktop.Extensions;
 
-internal sealed class DesktopExtensionLoader(DesktopExtensionPackage package) : AssemblyLoadContext(isCollectible: true)
+internal sealed class DesktopExtensionLoader(IReadOnlyDictionary<string, ReadOnlyMemory<byte>> images,
+    IReadOnlyDictionary<string, ProjectNativeLibrary> native) : AssemblyLoadContext(isCollectible: true)
 {
-    internal Assembly LoadMain() => LoadFromStream(new MemoryStream(package.Files[package.Manifest.Assembly], writable: false));
-
-    protected override Assembly? Load(AssemblyName assemblyName)
+    // Identity is shared only for host contracts. Project code and its private dependencies belong to this revision.
+    protected override Assembly? Load(AssemblyName name)
     {
-        if (assemblyName.Name?.StartsWith("Avalonia", StringComparison.Ordinal) == true ||
-            assemblyName.Name == "nano-video" ||
-            (assemblyName.Name?.StartsWith("nv-", StringComparison.Ordinal) == true &&
-             Default.Assemblies.Any(assembly => assembly.GetName().Name == assemblyName.Name)) ||
-            assemblyName.Name?.StartsWith("NanoVideo.", StringComparison.Ordinal) == true)
+        if (name.Name is not { } id || id is "nano-video" or "nv-core" or "nv-scripting" or "nv-builtins" ||
+            id.StartsWith("System.", StringComparison.Ordinal) || id.StartsWith("Avalonia.", StringComparison.Ordinal) ||
+            id is "Avalonia" or "CommunityToolkit.Mvvm")
         {
             return null;
         }
-        return package.Files.TryGetValue(assemblyName.Name + ".dll", out var bytes)
-            ? LoadFromStream(new MemoryStream(bytes, writable: false)) : null;
+        return images.TryGetValue(id, out var image)
+            ? LoadFromStream(new MemoryStream(image.ToArray(), writable: false)) : null;
+    }
+
+    protected override nint LoadUnmanagedDll(string unmanagedDllName)
+    {
+        if (NativePluginResolver.Resolve(unmanagedDllName, native.Keys) is not { } name)
+        {
+            return 0;
+        }
+        var library = native[name];
+        var handle = LoadUnmanagedDllFromPath(library.Path);
+        library.MarkLoaded();
+        return handle;
     }
 }

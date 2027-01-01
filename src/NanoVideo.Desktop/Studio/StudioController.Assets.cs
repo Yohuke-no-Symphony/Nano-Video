@@ -27,14 +27,26 @@ internal sealed partial class StudioController
         assets.ExportAssetPackageRequested += id => _ = RunAsync(() => ExportAssetPackageAsync(id));
         assets.NewLayerEffectRequested += () => _ = RunAsync(() => ShowLayerEffectAsync());
         assets.Model.TypeIcon = type => InspectorVersion?.AvailableEditors.DataAssets.GetValueOrDefault(type)?.Icon;
-        assets.CanOpen = row => !row.Missing && (!row.IsRigMask || MaskControllers(row).Any());
+        assets.Model.PluginTypeRequested += row => _ = RunAsync(() => OpenPluginTypeAsync(row));
+        assets.CanOpen = row => !row.Missing && (!row.IsRigMask || MaskControllers(row).Any()) &&
+            (row.PluginType is null || CanOpenPluginType(row)) && (row.Resource is null || !PluginLibraries.IsPlugin(row.Resource) || row.HasOutputs);
+        var restoringView = false;
         void RestoreAssetView()
         {
-            assets.Model.TwoColumns = host.WindowState.ProjectTwoColumns;
-            if (host.WindowState.ProjectThumbnailSize > 0)
+            // Column and size changes arrive together. Never publish the intermediate pair to other windows.
+            restoringView = true;
+            try
             {
-                assets.Model.ThumbnailSize = Math.Clamp(host.WindowState.ProjectThumbnailSize,
-                    AssetTreeViewModel.LIST_SIZE, AssetTreeViewModel.MAX_THUMBNAIL_SIZE);
+                assets.Model.TwoColumns = host.WindowState.ProjectTwoColumns;
+                if (host.WindowState.ProjectThumbnailSize > 0)
+                {
+                    assets.Model.ThumbnailSize = Math.Clamp(host.WindowState.ProjectThumbnailSize,
+                        AssetTreeViewModel.LIST_SIZE, AssetTreeViewModel.MAX_THUMBNAIL_SIZE);
+                }
+            }
+            finally
+            {
+                restoringView = false;
             }
         }
         RestoreAssetView();
@@ -42,7 +54,7 @@ internal sealed partial class StudioController
         Window.Closed += (_, _) => host.WindowState.AssetViewChanged -= RestoreAssetView;
         assets.Model.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName is nameof(assets.Model.TwoColumns) or nameof(assets.Model.ThumbnailSize))
+            if (!restoringView && e.PropertyName is nameof(assets.Model.TwoColumns) or nameof(assets.Model.ThumbnailSize))
             {
                 host.WindowState.SetAssetView(assets.Model.TwoColumns, assets.Model.ThumbnailSize);
             }
@@ -288,9 +300,7 @@ internal sealed partial class StudioController
         {
             await CreateAsync(true);
         }
-        if (File is not { } file || !await CanDiscardCode() ||
-            paths.Any(path => Directory.Exists(path) || Path.GetExtension(path).ToLowerInvariant() is ".cs" or ".nvgraph" or ".dll" or ".asmdef" or ".asmref")
-                && !await ConfirmExternalCodeAsync() || !ReferenceEquals(File, file))
+        if (File is not { } file || !await CanDiscardCode() || !ReferenceEquals(File, file))
         {
             return;
         }

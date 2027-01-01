@@ -16,6 +16,7 @@ internal sealed class RigAnimatorPreview : Decorator
 
     public RigAnimatorPreview()
     {
+        WorkbenchTheme.Watch(this);
         ClipToBounds = Focusable = true;
         ViewportPan.Attach(this, _ =>
         {

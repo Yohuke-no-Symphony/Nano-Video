@@ -174,7 +174,7 @@ public static class AssetCatalog
                 ?? throw AssetMetadata.Invalid(relative);
             return registered;
         }
-        var asset = new ProjectAsset(Guid.NewGuid(), kind, source);
+        var asset = new ProjectAsset(Guid.NewGuid(), kind, source) { ImportSettings = file.Document.Defaults.For(kind) };
         var document = file.Document;
         var root = AssetFolders.Root;
         var folderId = preferredFolder is { } id && AssetFolders.RootOf(document, id) == root ? id : root;
@@ -203,7 +203,8 @@ public static class AssetCatalog
         try
         {
             var fingerprint = AssetDisk.Stamp(destination);
-            AssetMetadata.Ensure(directory, destination, asset.Id, "Media");
+            AssetMetadata.Ensure(directory, destination, asset.Id, "Media",
+                settings: new(asset.Id, "Media") { ImportSettings = asset.ImportSettings, ImportProfile = asset.ImportProfile });
             return asset with
             {
                 Path = relative, Fingerprint = fingerprint,

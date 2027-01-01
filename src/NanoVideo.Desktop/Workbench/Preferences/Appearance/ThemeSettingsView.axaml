@@ -1,0 +1,44 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:wb="using:NanoVideo.Desktop.Workbench"
+             x:Class="NanoVideo.Desktop.Workbench.ThemeSettingsView">
+  <UserControl.Styles>
+    <Style Selector="TextBox.invalidColor">
+      <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchError}"/>
+    </Style>
+  </UserControl.Styles>
+  <ScrollViewer x:Name="ContentScroll" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel x:Name="Sections" Spacing="16" Margin="18,16,22,18">
+      <Grid ColumnDefinitions="*,185" RowDefinitions="Auto,Auto" ColumnSpacing="14" RowSpacing="8">
+        <TextBlock Classes="field" Text="{DynamicResource NV.Theme.Mode}"/>
+        <ComboBox x:Name="ModeSelector" Grid.Column="1" AutomationProperties.Name="{DynamicResource NV.Theme.Mode}">
+          <ComboBoxItem Content="{DynamicResource NV.Theme.Dark}"/>
+          <ComboBoxItem Content="{DynamicResource NV.Theme.Light}"/>
+          <ComboBoxItem Content="{DynamicResource NV.Theme.System}"/>
+        </ComboBox>
+        <TextBlock Grid.Row="1" Classes="field" Text="{DynamicResource NV.Theme.Editing}"/>
+        <ComboBox Grid.Row="1" Grid.Column="1" x:Name="PaletteSelector" AutomationProperties.Name="{DynamicResource NV.Theme.Editing}">
+          <ComboBoxItem Content="{DynamicResource NV.Theme.Dark}"/>
+          <ComboBoxItem Content="{DynamicResource NV.Theme.Light}"/>
+        </ComboBox>
+      </Grid>
+      <ThemeVariantScope x:Name="PalettePreview" IsVisible="False">
+        <Border BorderBrush="{DynamicResource WorkbenchBorder}" BorderThickness="1" CornerRadius="5"
+                Background="{DynamicResource WorkbenchSurface}" Padding="12,8">
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+            <wb:WorkbenchIcon Kind="Settings" Foreground="{DynamicResource WorkbenchAccent}" Width="22" Height="22"/>
+            <StackPanel Grid.Column="1" Spacing="2">
+              <TextBlock Text="{DynamicResource NV.Theme.Appearance}" Foreground="{DynamicResource WorkbenchText}"/>
+              <TextBlock x:Name="PreviewDark" Text="{DynamicResource NV.Theme.Dark}" FontSize="11" Foreground="{DynamicResource WorkbenchMuted}"/>
+              <TextBlock x:Name="PreviewLight" Text="{DynamicResource NV.Theme.Light}" FontSize="11" Foreground="{DynamicResource WorkbenchMuted}"/>
+            </StackPanel>
+            <Border Grid.Column="2" CornerRadius="4" Background="{DynamicResource WorkbenchAccent}"
+                    Padding="10,5" VerticalAlignment="Center">
+              <TextBlock Text="{DynamicResource NV.Theme.Color.Accent}" Foreground="{DynamicResource WorkbenchOnAccent}"/>
+            </Border>
+          </Grid>
+        </Border>
+      </ThemeVariantScope>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

@@ -170,7 +170,12 @@ public sealed partial class AssetPackage
             {
                 var groups = assemblies.Value;
                 var owner = groups.Single(g => g.Scripts.Any(source => source.Id == script.Id));
-                foreach (var id in owner.DefinitionIds.Concat(owner.Libraries.Select(library => library.Id)))
+                // Packages may be imported on another OS. Include sibling variants and libraries reached via P/Invoke.
+                var names = owner.Libraries.Select(library => library.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+                var plugins = document.Resources.Where(resource => !resource.Missing &&
+                    (PluginLibraries.IsNative(resource) || PluginLibraries.IsManaged(resource) && names.Contains(resource.Name)) &&
+                    (owner.EditorOnly || !resource.Path.StartsWith(ScriptAsset.EDITOR_DIRECTORY + "/", StringComparison.OrdinalIgnoreCase)));
+                foreach (var id in owner.DefinitionIds.Concat(plugins.Concat(owner.AvaloniaResources).Select(resource => resource.Id)))
                 {
                     yield return id;
                 }

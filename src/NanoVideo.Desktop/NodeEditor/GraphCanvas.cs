@@ -24,6 +24,7 @@ internal sealed partial class GraphCanvas : Control
 
     public GraphCanvas(GraphEditorViewModel editor)
     {
+        WorkbenchTheme.Watch(this);
         this.editor = editor;
         Focusable = true;
         ClipToBounds = true;

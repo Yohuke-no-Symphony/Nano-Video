@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Interactivity;
@@ -427,57 +426,60 @@ public sealed partial class EditorWindowTests
     }
 
     [AvaloniaFact]
-    public void NativeManifestIsInactiveUntilAuthorizedAndAnyAssemblyChangeInvalidatesTheGrant()
+    public async Task ProjectDesktopToolsCompileCompiledBindingsAndRetainTheirLastSuccessfulBuild()
     {
-        var root = Directory.CreateTempSubdirectory("nano-extension-");
-        try
-        {
-            var settings = root.CreateSubdirectory("Settings");
-            using var extensions = new DesktopExtensions(settings.FullName);
-            var assembly = typeof(ExampleDesktopExtension).Assembly.Location;
-            var manifest = new DesktopExtensionManifest("test.tool", "1.0", 1, DesktopExtensionPackage.AvaloniaVersion,
-                Path.GetFileName(assembly), typeof(ExampleDesktopExtension).FullName!);
-            var file = Path.Combine(root.FullName, "extension.json");
-            File.WriteAllText(file, JsonSerializer.Serialize(manifest));
-            File.Copy(assembly, Path.Combine(root.FullName, manifest.Assembly));
-            var package = DesktopExtensionPackage.Read(file);
-            extensions.Install(package);
-            Assert.Empty(extensions.Active);
-            Assert.Throws<InvalidDataException>(() => extensions.Authorize(manifest.Id, "untrusted"));
-            extensions.Authorize(manifest.Id, package.Digest);
-            var registry = Assert.Single(extensions.Active);
-            Assert.Single(registry.Inspectors);
-            Assert.Single(registry.Commands);
-            var window = Assert.Single(registry.Windows).Value;
-            var context = new DesktopEditorContext(Guid.NewGuid(), null, () => throw new InvalidOperationException(),
-                () => new(), (_, _) => Task.CompletedTask, (_, _, _) => { }, () => { }, _ => Task.CompletedTask);
-            var view = Assert.IsAssignableFrom<UserControl>(window.Create(context));
-            var button = Assert.IsType<Button>(view.Content);
-            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            Assert.Equal("Clicked", button.Content);
-            var target = Path.Combine(settings.FullName, "DesktopExtensions", manifest.Id, manifest.Assembly);
-            File.AppendAllText(target, "modified");
-            using var reopened = new DesktopExtensions(settings.FullName);
-            Assert.Empty(reopened.Active);
-            Assert.False(reopened.Authorized(manifest.Id));
-            Assert.True(reopened.Errors.ContainsKey(manifest.Id));
-            var updated = extensions.Read(manifest.Id);
-            var dialog = new ExtensionsViewModel(extensions, () => Task.FromResult<string?>(null), _ => Task.FromResult(false));
-            Assert.Contains(updated.Digest, dialog.Description);
-            Assert.Contains(package.Digest, dialog.Description);
-            Assert.True(dialog.Enable.CanExecute(null));
-            Assert.Same(registry, Assert.Single(extensions.Active));
-            Assert.False(extensions.Authorized(manifest.Id));
-            Assert.True(dialog.Disable.CanExecute(null));
-            Assert.Throws<InvalidDataException>(() => extensions.Authorize(manifest.Id, package.Digest));
-            extensions.Disable(manifest.Id);
-            Assert.Empty(extensions.Active);
-            File.WriteAllText(file, JsonSerializer.Serialize(manifest with { Assembly = "../other.dll" }));
-            Assert.Throws<InvalidDataException>(() => DesktopExtensionPackage.Read(file));
-        }
-        finally
-        {
-            root.Delete(true);
-        }
+        var script = new ScriptAsset(Guid.NewGuid(), "Code", "Palette", """
+            using NanoVideo.Desktop.Extensions;
+            using Avalonia.Controls;
+            namespace Tools;
+            public sealed class Tool : IDesktopExtension
+            {
+                public void Register(DesktopExtensionRegistry registry)
+                {
+                    registry.RegisterWindow("palette", "Tools/Palette", context => new View { DataContext = new Options() });
+                }
+                public void Dispose() { }
+            }
+            public partial class View : UserControl
+            {
+                public View() => InitializeComponent();
+            }
+            public sealed class Options
+            {
+                public string Title => "Verified";
+            }
+            """, []) { Path = "Assets/Editor/View.axaml.cs" };
+        var view = new ProjectResource(Guid.NewGuid(), "Assets/Editor/View.axaml", """
+            <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                         xmlns:local="using:Tools" x:Class="Tools.View" x:DataType="local:Options">
+                <Button Name="Command" Content="{CompiledBinding Title}" />
+            </UserControl>
+            """);
+        var initial = Project() with { Scripts = [script], Resources = [view] };
+        await using var fixture = new McpStudioFixture(initial, trustFixture: true);
+        var studio = fixture.Studio;
+        await studio.ProjectEditorLoading.WaitAsync(TestContext.Current.CancellationToken);
+        Assert.True(studio.ProjectEditorError is null, studio.ProjectEditorError);
+        Assert.NotEmpty(studio.ProjectEditorAssemblies);
+        var menu = studio.Window.FindControl<MenuItem>("PanelMenu")!;
+        static IEnumerable<MenuItem> Menus(MenuItem parent) =>
+            parent.Items.OfType<MenuItem>().SelectMany(child => Menus(child).Prepend(child));
+        Menus(menu).Single(item => Equals(item.Header, "Palette")).Command!.Execute(null);
+        var original = Assert.Single(studio.Window.Workbench.Editors);
+        var control = Assert.IsAssignableFrom<UserControl>(original.Value.Body.Content);
+        Assert.Equal("Verified", Assert.IsType<Button>(control.Content).Content);
+        var old = studio.ProjectEditorAssemblies;
+        studio.Edit(studio.Document with { Resources = [view with { Source = "<broken>" }] });
+        await studio.ProjectEditorLoading.WaitAsync(TestContext.Current.CancellationToken);
+        Assert.Same(old, studio.ProjectEditorAssemblies);
+        Assert.Same(control, Assert.Single(studio.Window.Workbench.Editors).Value.Body.Content);
+        studio.Edit(studio.Document with { Resources = [view with { Source = view.Source.Replace("Command", "Restored") }] });
+        await studio.ProjectEditorLoading.WaitAsync(TestContext.Current.CancellationToken);
+        Assert.True(studio.ProjectEditorError is null, studio.ProjectEditorError);
+        Assert.NotSame(old, studio.ProjectEditorAssemblies);
+        Assert.NotSame(control, Assert.Single(studio.Window.Workbench.Editors).Value.Body.Content);
+        studio.Window.Commands.Single(command => command.Id == "Revoke").Command.Execute(null);
+        Assert.Empty(studio.ProjectEditorAssemblies);
+        Assert.Empty(studio.Window.Workbench.Editors);
     }
 }

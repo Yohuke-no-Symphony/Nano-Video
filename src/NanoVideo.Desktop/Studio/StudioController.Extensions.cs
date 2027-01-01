@@ -15,10 +15,11 @@ internal sealed partial class StudioController
 
     private void InitializeExtensions()
     {
-        host.Extensions.Changed += ExtensionsChanged;
-        Window.Closed += (_, _) => host.Extensions.Changed -= ExtensionsChanged;
+        Window.Closed += (_, _) => ClearProjectExtensions();
+        Changed += RefreshProjectExtensions;
         Opened += () =>
         {
+            ClearProjectExtensions();
             foreach (var key in nativeWindows.Keys.ToArray())
             {
                 Window.Workbench.CloseEditor(key, force: true);
@@ -30,6 +31,8 @@ internal sealed partial class StudioController
             RestoreNativeWindows();
         };
         Changed += NotifyNativeWindows;
+        host.SettingsChanged += NotifyNativeWindows;
+        Window.Closed += (_, _) => host.SettingsChanged -= NotifyNativeWindows;
         SequenceEditor.SelectionChanged += NotifyNativeWindows;
         RefreshEditorMenu();
     }
@@ -50,8 +53,10 @@ internal sealed partial class StudioController
     {
         foreach (var (key, item) in nativeWindows.ToArray())
         {
-            if (!host.Extensions.Active.Contains(item.Registry))
+            if (!extensions.Active.Contains(item.Registry))
             {
+                waitingEditors.Add(key);
+                workspace.Remember(key, item.Context.LocalState);
                 Window.Workbench.CloseEditor(key, force: true);
             }
         }
@@ -72,7 +77,7 @@ internal sealed partial class StudioController
             var parts = key.Split(':');
             if (parts.Length < 5 || !Guid.TryParseExact(parts[^1], "N", out var instance) ||
                 parts[^2] != "" && !Guid.TryParseExact(parts[^2], "N", out _) ||
-                host.Extensions.Active.FirstOrDefault(entry => entry.Id == parts[1]) is not { } registry)
+                extensions.Active.FirstOrDefault(entry => entry.Id == parts[1]) is not { } registry)
             {
                 continue;
             }
@@ -95,7 +100,7 @@ internal sealed partial class StudioController
 
     private void AddNativeMenus(List<(string Path, Action Focus, Action? Create)> commands)
     {
-        foreach (var registry in host.Extensions.Active)
+        foreach (var registry in extensions.Active)
         {
             foreach (var (id, item) in registry.Windows)
             {
@@ -106,6 +111,10 @@ internal sealed partial class StudioController
             {
                 commands.Add((path, () => _ = RunAsync(() =>
                 {
+                    if (!extensions.Active.Contains(registry))
+                    {
+                        return Task.CompletedTask;
+                    }
                     var context = NativeContext(registry, "", null, Guid.NewGuid());
                     command(context);
                     return Task.CompletedTask;
@@ -118,7 +127,7 @@ internal sealed partial class StudioController
     {
         _ = RunAsync(() =>
         {
-            if (!host.Extensions.Active.Contains(registry) || !registry.Windows.TryGetValue(id, out var item))
+            if (!extensions.Active.Contains(registry) || !registry.Windows.TryGetValue(id, out var item))
             {
                 throw new InvalidDataException(id);
             }
@@ -164,7 +173,7 @@ internal sealed partial class StudioController
     {
         var project = ProjectId;
         DesktopEditorContext? context = null;
-        bool Active() => !Closing && ProjectId == project && host.Extensions.Active.Contains(registry) &&
+        bool Active() => !Closing && ProjectId == project && extensions.Active.Contains(registry) &&
             (key.Length == 0 || nativeWindows.TryGetValue(key, out var item) && ReferenceEquals(item.Context, context));
         void Check()
         {
@@ -200,13 +209,20 @@ internal sealed partial class StudioController
             {
                 Check();
                 return RestoreHistory(undo);
-            });
+            })
+        {
+            Preferences = () =>
+            {
+                Check();
+                return host.Settings.PluginPreferences;
+            }
+        };
     }
 
     private bool TryNativeInspector(Panel panel, InspectorBinding binding, ScriptComponent? component,
         Action<Panel, ScriptPort, InspectorFieldLayout?> draw, Action<InspectorRequest, InspectorPresentation> commit)
     {
-        var registry = host.Extensions.Active.FirstOrDefault(entry => entry.Handles(binding));
+        var registry = extensions.Active.FirstOrDefault(entry => entry.Handles(binding));
         if (registry is null)
         {
             return false;
@@ -242,7 +258,7 @@ internal sealed partial class StudioController
 
         void ToggleForm()
         {
-            if (!host.Extensions.Active.Contains(registry) || project != ProjectId || projectRevision != revision ||
+            if (!extensions.Active.Contains(registry) || project != ProjectId || projectRevision != revision ||
                 Closing || !view.IsAttachedToVisualTree())
             {
                 return;
@@ -278,7 +294,7 @@ internal sealed partial class StudioController
             var request = binding.Request(null, field, "native");
             var context = new DesktopInspectorContext(request, Property, (key, value) =>
             {
-                if (!host.Extensions.Active.Contains(registry) || project != ProjectId || projectRevision != revision ||
+                if (!extensions.Active.Contains(registry) || project != ProjectId || projectRevision != revision ||
                     Closing || !view.IsAttachedToVisualTree() || !view.IsEffectivelyEnabled || ToolBusy)
                 {
                     throw new InvalidOperationException(UiLanguage.Get("ScriptEditorToolStale"));

@@ -90,7 +90,7 @@
     <Border Grid.Row="1" Grid.ColumnSpan="2" Height="1" Background="{DynamicResource WorkbenchBorder}" />
     <Grid Grid.Row="2" Grid.ColumnSpan="2" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
       <Button x:Name="RestoreButton" Content="{DynamicResource NV.ColorRestore}" Click="Restore" />
-      <TextBlock Grid.Column="1" Text="{Binding Error}" Foreground="#FF9D87" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" />
+      <TextBlock Grid.Column="1" Text="{Binding Error}" Foreground="{DynamicResource WorkbenchError}" FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap" />
       <Button x:Name="CancelButton" Grid.Column="2" MinWidth="68" Content="{DynamicResource NV.Cancel}" IsCancel="True" Click="Cancel" />
       <Button x:Name="AcceptButton" Grid.Column="3" MinWidth="68" Classes="primary" Content="{DynamicResource NV.Ok}"
               IsDefault="True" IsEnabled="{Binding IsValid}" Click="Accept" />

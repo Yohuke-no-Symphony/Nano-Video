@@ -11,14 +11,18 @@
       <wb:InspectorRow Title="{DynamicResource NV.SequenceName}">
         <TextBox Name="AssemblyName" Text="{Binding Name, Mode=TwoWay}"/>
       </wb:InspectorRow>
-      <CheckBox Content="{DynamicResource NV.AssemblyEditor}" IsEnabled="{Binding !InEditor}"
+      <CheckBox Content="{DynamicResource NV.AssemblyEditor}" IsEnabled="{Binding CanToggleEditor}"
                 IsChecked="{Binding Editor, Mode=TwoWay}"/>
+      <CheckBox Name="EnableAvalonia" Content="{DynamicResource NV.Plugin.Avalonia}" IsChecked="{Binding EnableAvalonia, Mode=TwoWay}"/>
       <CheckBox Content="{DynamicResource NV.AssemblyAuto}" IsChecked="{Binding AutoReferenced, Mode=TwoWay}"/>
       <wb:InspectorSection Title="{DynamicResource NV.AssemblyReferences}" IsExpanded="True">
         <ItemsControl ItemsSource="{Binding References}" ItemTemplate="{StaticResource AssemblyEntry}"/>
       </wb:InspectorSection>
       <wb:InspectorSection Title="{DynamicResource NV.AssemblyLibraries}" IsExpanded="True">
-        <ItemsControl ItemsSource="{Binding Libraries}" ItemTemplate="{StaticResource AssemblyEntry}"/>
+        <StackPanel Spacing="4">
+          <CheckBox Name="OverrideReferences" Content="{DynamicResource NV.Plugin.Override}" IsChecked="{Binding OverrideReferences, Mode=TwoWay}"/>
+          <ItemsControl ItemsSource="{Binding Libraries}" ItemTemplate="{StaticResource AssemblyEntry}" IsEnabled="{Binding OverrideReferences}"/>
+        </StackPanel>
       </wb:InspectorSection>
     </StackPanel>
     <wb:InspectorRow Title="{DynamicResource NV.AssemblyDefinition}" IsVisible="{Binding !Definition}">

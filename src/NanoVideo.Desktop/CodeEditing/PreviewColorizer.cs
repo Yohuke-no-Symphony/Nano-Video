@@ -1,5 +1,6 @@
 using AvaloniaEdit.Highlighting;
 using AvaloniaEdit.Rendering;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.CodeEditing;
 
@@ -11,9 +12,11 @@ internal sealed class PreviewColorizer(IHighlightingDefinition language) : Highl
         var brush = color.Name switch
         {
             "Comment" or "DocComment" or "BlockQuote" => CodeColorizer.Comment,
-            "String" or "Char" or "Number" or "NumberLiteral" or "AttributeValue" or "Code" => CodeColorizer.Value,
-            "AttributeName" or "FieldName" or "MethodCall" or "Link" => CodeColorizer.NamespaceName,
-            "XmlTag" or "Heading" or "ReferenceTypeKeywords" or "ValueTypeKeywords" => CodeUi.Accent,
+            "String" or "Char" or "AttributeValue" or "Code" => CodeColorizer.Value,
+            "Number" or "NumberLiteral" => CodeColorizer.Number,
+            "MethodCall" => CodeColorizer.Method,
+            "AttributeName" or "FieldName" or "Link" => CodeColorizer.NamespaceName,
+            "XmlTag" or "Heading" or "ReferenceTypeKeywords" or "ValueTypeKeywords" => CodeColorizer.TypeName,
             "Punctuation" or "StringInterpolation" or null => null,
             _ => CodeColorizer.Keyword
         };

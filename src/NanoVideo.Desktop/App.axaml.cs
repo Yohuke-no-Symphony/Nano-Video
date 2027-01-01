@@ -13,9 +13,12 @@ namespace NanoVideo.Desktop;
 
 public sealed partial class App : Avalonia.Application
 {
+    internal WorkbenchTheme Theme { get; private set; } = null!;
+
     public override void Initialize()
     {
         AvaloniaXamlLoader.Load(this);
+        Theme = new(this);
         UiLanguage.InstallResources();
         DataTemplates.Add(new FuncDataTemplate<UiLabel>((label, _) =>
         {

@@ -145,6 +145,11 @@ public sealed class ScriptAssemblyTests
         ];
         var compiled = ProjectScripts.CompileProject([node], inputs, _ => bytes, true);
         Assert.True(compiled.Success, compiled.Message);
+        var automatic = ProjectScripts.CompileProject([node], [inputs[0]], _ => bytes, true);
+        Assert.True(automatic.Success, automatic.Message);
+        var missing = ProjectScripts.CompileProject([node], [inputs[0] with { Plugin = new() { AutoReference = false } }],
+            _ => throw new InvalidOperationException("An excluded library was read"), true);
+        Assert.False(missing.Success);
         var reimport = ProjectScripts.CompileProject([node], inputs, _ => bytes, true, force: new HashSet<Guid> { inputs[0].Id });
         Assert.Equal(["Use"], reimport.RebuiltAssemblies);
         Assert.Equal(compiled.CacheKey, reimport.CacheKey);
@@ -154,5 +159,8 @@ public sealed class ScriptAssemblyTests
         worker.SetProject(compiled);
         var result = await worker.ExecuteAsync("", new(0, new(30)), TimeSpan.FromSeconds(15), scriptId: node.Id);
         Assert.Equal(41, result.Value);
+        worker.SetProject(automatic);
+        var second = await worker.ExecuteAsync("", new(0, new(30)), TimeSpan.FromSeconds(15), scriptId: node.Id);
+        Assert.Equal(41, second.Value);
     }
 }

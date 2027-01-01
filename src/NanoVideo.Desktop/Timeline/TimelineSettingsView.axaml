@@ -53,7 +53,7 @@
     <CheckBox x:Name="Restart" Content="{DynamicResource NV.TimelineRestart}" IsChecked="{Binding RestartAnimation, Mode=TwoWay}"
               ToolTip.Tip="{DynamicResource NV.RestartProgress}"/>
     <TextBlock Text="{Binding Error}" IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-               TextWrapping="Wrap" Foreground="#F4A687" FontSize="12"/>
+               TextWrapping="Wrap" Foreground="{DynamicResource WorkbenchError}" FontSize="12"/>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6">
       <Button x:Name="RevertButton" Content="{DynamicResource NV.TimelineRevert}" Command="{Binding RevertCommand}"/>
       <Button x:Name="ApplyButton" Content="{DynamicResource NV.Apply}" Classes="primary" Command="{Binding ApplyCommand}"/>

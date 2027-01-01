@@ -142,7 +142,7 @@ internal sealed partial class McpEditBatch
             var left = clips[index];
             var right = clips[index + 1];
             var prior = track.Transitions.FirstOrDefault(t => t.LeftId == left.Id && t.RightId == right.Id);
-            var length = duration ?? prior?.Duration ?? Math.Min(1, Math.Min(left.Duration, right.Duration) / 2);
+            var length = duration ?? prior?.Duration ?? Math.Min(document.Defaults.TransitionSeconds, Math.Min(left.Duration, right.Duration) / 2);
             var effect = prior?.Effect.GraphId == graph.Id ? prior.Effect : new EffectInstance(Guid.NewGuid(), graph.Id);
             var sequence = TimelineEdit.SetTransition(document.Sequence, left.Id, right.Id, length, effect, input.Flag("ripple"));
             var cut = sequence.Tracks.Single(t => t.Id == track.Id).Transitions

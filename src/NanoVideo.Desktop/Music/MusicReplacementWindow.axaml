@@ -83,7 +83,7 @@
     </Border>
     <StackPanel Grid.Row="2" Spacing="8">
       <ScrollViewer HorizontalScrollBarVisibility="Disabled" MaxHeight="72">
-        <TextBlock Text="{Binding Status}" Foreground="#F0B861"/>
+        <TextBlock Text="{Binding Status}" Foreground="{DynamicResource WorkbenchWarning}"/>
       </ScrollViewer>
       <WrapPanel Orientation="Horizontal" HorizontalAlignment="Right" ItemSpacing="10" LineSpacing="5">
         <Button IsCancel="True" Click="Cancel" Content="{DynamicResource NV.Cancel}"/>

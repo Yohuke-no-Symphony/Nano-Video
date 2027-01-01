@@ -86,13 +86,13 @@ public sealed class WorkbenchMenuTests
                 Assert.True(first.IsSelected);
                 var row = first.GetTemplateDescendants().OfType<Border>().Single(b => b.Name == "PART_LayoutRoot");
                 Assert.Equal(new CornerRadius(4), row.CornerRadius);
-                Assert.Equal(first.FindResource("WorkbenchSelection"), row.Background);
+                Assert.Equal(first.FindResource(first.ActualThemeVariant, "WorkbenchSelection"), row.Background);
                 var next = menu.Items.OfType<MenuItem>().ElementAt(1);
                 var popup = TopLevel.GetTopLevel(next)!;
                 var center = next.TranslatePoint(new Rect(next.Bounds.Size).Center, popup)!.Value;
                 popup.MouseMove(center);
                 var hover = next.GetTemplateDescendants().OfType<Border>().Single(b => b.Name == "PART_LayoutRoot");
-                Assert.Equal(next.FindResource("WorkbenchSelection"), hover.Background);
+                Assert.Equal(next.FindResource(next.ActualThemeVariant, "WorkbenchSelection"), hover.Background);
                 menu.Hide();
             }
         }
@@ -190,8 +190,8 @@ public sealed class WorkbenchMenuTests
 
     private static void AssertSurface(Border border)
     {
-        Assert.Equal(border.FindResource("WorkbenchSurface"), border.Background);
-        Assert.Equal(border.FindResource("WorkbenchBorder"), border.BorderBrush);
+        Assert.Equal(border.FindResource(border.ActualThemeVariant, "WorkbenchSurface"), border.Background);
+        Assert.Equal(border.FindResource(border.ActualThemeVariant, "WorkbenchBorder"), border.BorderBrush);
         Assert.Equal(new CornerRadius(10), border.CornerRadius);
         Assert.Equal(new Thickness(4), border.Padding);
         Assert.Equal(new Thickness(1), border.BorderThickness);

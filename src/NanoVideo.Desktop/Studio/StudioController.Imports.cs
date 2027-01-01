@@ -90,7 +90,7 @@ internal sealed partial class StudioController
         Same(previous.TimelineFiles, next.TimelineFiles) && Same(previous.GraphFiles, next.GraphFiles) &&
         SameSource(previous.Scripts, next.Scripts, item => (item.Id, item.Path, item.SourceHash, item.Missing)) &&
         SameSource(previous.Resources, next.Resources, item =>
-            (item.Id, item.Path, item.Revision, item.Missing, item.ImportProfile, item.Origin));
+            (item.Id, item.Path, item.Revision, item.Missing, item.ImportProfile, item.Origin, item.Plugin));
 
     private static bool Same<T>(T[] previous, T[] next) => previous == next || previous.SequenceEqual(next);
 

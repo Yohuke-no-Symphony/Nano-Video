@@ -28,7 +28,10 @@ internal sealed partial class StudioController
         return JsonSerializer.Serialize(new TextStyleAsset(id, style), resourceJson);
     }
 
-    private void SaveInspectorResource(ProjectResource item, string source)
+    private void SaveInspectorResource(ProjectResource item, string source) =>
+        SaveInspectorResource(item, item with { Source = source });
+
+    private void SaveInspectorResource(ProjectResource item, ProjectResource updated)
     {
         _ = RunAsync(() =>
         {
@@ -36,7 +39,7 @@ internal sealed partial class StudioController
             {
                 throw new IOException(UiLanguage.Get("ScriptSaveAgain"));
             }
-            SaveResource(item with { Source = source });
+            SaveResource(updated);
             return Task.CompletedTask;
         });
     }

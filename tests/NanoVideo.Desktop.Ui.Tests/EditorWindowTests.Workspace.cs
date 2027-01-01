@@ -198,6 +198,7 @@ public sealed partial class EditorWindowTests
         {
             reopened.Attach(ProjectStore.Open(file.Path));
             reopened.Window.Show();
+            await reopened.ProjectEditorLoading;
             Assert.Equal(2, reopened.ScriptWindows.Count);
             await Wait(reopened.Window, () => Label(reopened.ScriptWindows[saved.Key]) == "Sample 2 draft 0" &&
                 Label(reopened.ScriptWindows[another.Key]) == "Sample 0 draft 0");
@@ -305,32 +306,43 @@ public sealed partial class EditorWindowTests
         var studio = fixture.Studio;
         var settings = fixture.Host.DirectoryPath;
         var assembly = typeof(ExampleDesktopExtension).Assembly.Location;
-        var manifest = new DesktopExtensionManifest("test.tool", "1.0", 1, DesktopExtensionPackage.AvaloniaVersion,
-            Path.GetFileName(assembly), typeof(ExampleDesktopExtension).FullName!);
-        var file = Path.Combine(fixture.Root, "extension.json");
-        File.WriteAllText(file, JsonSerializer.Serialize(manifest));
-        File.Copy(assembly, Path.Combine(fixture.Root, manifest.Assembly));
-        var package = DesktopExtensionPackage.Read(file);
-        fixture.Host.Extensions.Install(package);
-        fixture.Host.Extensions.Authorize(manifest.Id, package.Digest);
-        Assert.False(studio.OutputTrusted);
+        var project = studio.File!;
+        var installed = Path.Combine(project.DirectoryPath, "Assets", "Editor", Path.GetFileName(assembly));
+        Directory.CreateDirectory(Path.GetDirectoryName(installed)!);
+        File.Copy(assembly, installed);
+        project = AssetDatabase.Refresh(project);
+        studio.Attach(project);
+        Assert.Empty(studio.ProjectEditorAssemblies);
+        Assert.Contains(project.Document.Resources, resource => resource.Extension == ".dll");
+        var grant = new NanoVideo.Desktop.Playback.ScriptTrust();
+        grant.Open(settings, project.Path);
+        grant.Grant(true);
+        studio.Attach(project);
+        await studio.ProjectEditorLoading;
+        Assert.True(studio.ProjectEditorAssemblies.Count == 1,
+            studio.ProjectEditorError ?? string.Join(", ", studio.Document.Resources.Select(r => $"{r.Path} {r.Plugin}")));
+
         var menu = studio.Window.FindControl<MenuItem>("PanelMenu")!;
         static IEnumerable<MenuItem> Menus(MenuItem parent) =>
             parent.Items.OfType<MenuItem>().SelectMany(child => Menus(child).Prepend(child));
-        Menus(menu).Single(item => Equals(item.Header, "Show")).Command!.Execute(null);
+        var panel = Assert.IsType<NanoVideo.Desktop.Assets.AssetTreeView>(studio.Window.Workbench.Tools
+            .Single(item => item.Panel == WorkbenchPanel.Assets).Body.Content);
+        var library = Assert.Single(studio.Document.Resources, item => item.Extension == ".dll");
+        var type = panel.Model.Find(library.Id)!.Children
+            .Single(item => item.PluginType?.FullName == typeof(ExampleDesktopExtension).FullName);
+        panel.Model.Activate(type);
         var original = Assert.Single(studio.Window.Workbench.Editors);
+        Menus(menu).Single(item => Equals(item.Header, "Show")).Command!.Execute(null);
+        Assert.Equal(original.Key, Assert.Single(studio.Window.Workbench.Editors).Key);
         studio.Window.Workbench.FloatEditor(original.Key);
         var context = Assert.IsType<DesktopEditorContext>(Assert.IsAssignableFrom<UserControl>(original.Value.Body.Content).DataContext);
         context.LocalState = "bounds";
-        var project = studio.File!;
         Assert.True(await studio.RequestCloseAsync(UnsavedPolicy.Discard));
-        fixture.Host.Extensions.Dispose();
         Assert.Throws<InvalidOperationException>(() => context.Snapshot());
-        var installed = Path.Combine(settings, "DesktopExtensions", manifest.Id, manifest.Assembly);
         File.Move(installed, installed + ".bak");
         var missingHost = new StudioHost(settings);
         var missing = new StudioController(App.CreateMainWindow(), missingHost);
-        missing.Attach(project);
+        missing.Attach(AssetDatabase.Refresh(project));
         missing.Window.Show();
         Assert.True(missing.Window.Workbench.IsVisible(WorkbenchPanel.Preview));
         Assert.Empty(missing.Window.Workbench.Editors);
@@ -342,6 +354,7 @@ public sealed partial class EditorWindowTests
         {
             reopened.Attach(project);
             reopened.Window.Show();
+            await reopened.ProjectEditorLoading;
             var workbench = reopened.Window.Workbench;
             var restored = Assert.Single(workbench.Editors);
             Assert.Equal(original.Key, restored.Key);
@@ -371,19 +384,16 @@ public sealed partial class EditorWindowTests
             await Wait(reopened.Window, () => !Drawer() && Toggle() is not null);
             Toggle()!.Command!.Execute(null);
             await Wait(reopened.Window, Drawer);
-            host.Extensions.Disable(manifest.Id);
+            reopened.Window.Commands.Single(command => command.Id == "Revoke").Command.Execute(null);
             await Wait(reopened.Window, () => !Drawer());
             Assert.Empty(workbench.Editors);
+            Assert.Empty(reopened.ProjectEditorAssemblies);
             Assert.Throws<InvalidOperationException>(() => fresh.Snapshot());
-            Assert.False(host.Extensions.Authorized(manifest.Id));
             Assert.DoesNotContain(Menus(reopened.Window.FindControl<MenuItem>("PanelMenu")!), item => Equals(item.Header, "Show"));
-            using var disabled = new DesktopExtensions(settings);
-            Assert.Empty(disabled.Active);
         }
         finally
         {
             await reopened.RequestCloseAsync(UnsavedPolicy.Discard);
-            host.Extensions.Dispose();
         }
     }
 

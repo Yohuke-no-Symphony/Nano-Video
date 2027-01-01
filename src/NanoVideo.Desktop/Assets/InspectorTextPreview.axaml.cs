@@ -20,6 +20,7 @@ internal sealed partial class InspectorTextPreview : UserControl
     internal InspectorTextPreview(string source, string extension)
     {
         InitializeComponent();
+        WorkbenchTheme.Watch(this, () => CodeUi.Refresh(Source));
         Source.ShowLineNumbers = extension is not (".txt" or ".md");
         Source.WordWrap = !Source.ShowLineNumbers;
         Source.Options.EnableHyperlinks = false;

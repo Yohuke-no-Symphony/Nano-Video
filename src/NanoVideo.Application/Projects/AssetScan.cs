@@ -130,7 +130,10 @@ internal sealed class AssetScan
                 var id = Identify(relative, "Media");
                 if (!opening || kinds.ContainsKey(id))
                 {
-                    var asset = assets.GetValueOrDefault(id) ?? new(id, kind, relative);
+                    var asset = assets.GetValueOrDefault(id) ?? new(id, kind, relative)
+                    {
+                        ImportSettings = document.Defaults.For(kind)
+                    };
                     if (asset.Kind != kind)
                     {
                         throw AssetMetadata.Invalid(relative);
@@ -372,9 +375,16 @@ internal sealed class AssetScan
                 throw new IOException(LanguageCatalog.Format("ProjectFileExternalChanges", relative));
             }
         }
-        var profile = (opening || reloadDocuments || !resources.ContainsKey(id)) && metadata.TryGetValue(relative, out var settings)
-            ? settings.ImportProfile : resources.GetValueOrDefault(id)?.ImportProfile;
-        resources[id] = resource with { Id = id, Source = source, Revision = revision, ImportProfile = profile };
+        var previousResource = resources.GetValueOrDefault(id);
+        var settings = opening || reloadDocuments || previousResource is null ? metadata.GetValueOrDefault(relative) : null;
+        var plugin = PluginLibraries.IsPlugin(resource)
+            ? PluginBinary.Inspect(path, resource.Extension, settings?.Plugin ?? previousResource?.Plugin) : null;
+        resources[id] = resource with
+        {
+            Id = id, Source = source, Revision = revision,
+            ImportProfile = settings is null ? previousResource?.ImportProfile : settings.ImportProfile,
+            Plugin = plugin
+        };
     }
 
     private string ReadSource(string path)

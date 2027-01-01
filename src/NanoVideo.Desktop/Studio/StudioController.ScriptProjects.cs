@@ -13,12 +13,27 @@ internal sealed partial class StudioController
     private string? projectNamespace;
     private string[] projectIncludes = [];
 
-    private static string[] Includes(ProjectDocument project) =>
-        project.Resources.Where(r => (r.Extension is ".hlsli" or ".axaml" || ScriptAssemblyPlan.IsInput(r)) && !r.Missing)
-            .Select(r => ScriptAssemblyPlan.IsInput(r) ? $"{r.Id}/{r.Path}/{r.Source}" : r.Path).Order().ToArray();
+    private string[] Includes(ProjectDocument project) =>
+        project.Resources.Where(r => (host.Settings.ExternalTools.Include(r) || ScriptAssemblyPlan.IsInput(r)) && !r.Missing)
+            .Select(r => ScriptAssemblyPlan.IsInput(r) ? $"{r.Id}/{r.Path}/{r.Source}/{r.Revision}/{r.Plugin}" : r.Path).Order().ToArray();
 
     private void InitializeScriptProjects()
     {
+        assets.EditMediaRequested += row => _ = RunAsync(() =>
+        {
+            var application = host.Settings.ExternalTools.ApplicationFor(row.Asset!.Kind);
+            using var process = System.Diagnostics.Process.Start(ExternalEditorLauncher.Media(application, row.FilePath!));
+            return Task.CompletedTask;
+        });
+        assets.OpenInScriptEditor = resource =>
+        {
+            if (!host.Settings.ExternalTools.Handles(resource.Extension))
+            {
+                return false;
+            }
+            _ = RunAsync(() => LaunchEditorAsync(resource.Id));
+            return true;
+        };
         assets.IsComponent = id => CurrentComponents.Any(schema => schema.ScriptId == id);
         assets.CanAttachComponent = CanAttachComponent;
         assets.IsEditorTool = id => currentVersion?.AvailableEditors.EditorTools.ContainsKey(id) == true;
@@ -31,15 +46,7 @@ internal sealed partial class StudioController
         Menu("Code", "OpenIde", () => LaunchEditorAsync());
         Menu("Code", "EditorToolChoose", ChooseEditorToolAsync);
         assets.ResourceCommandRequested += (command, id) => _ = RunAsync(() => ResourceCommandAsync(command, id));
-        Menu("Code", "RegenerateIde", async () =>
-        {
-            if (File is { } current && await Choose(Window, UiLanguage.Get("RegenerateIde"), UiLanguage.Get("IdeBackup"),
-                UiLanguage.Get("Cancel"), UiLanguage.Get("RegenerateIde")) == 2)
-            {
-                await Operations.RunAsync("Tasks.SyncScripts", _ => Task.Run(() => ScriptWorkspace.Regenerate(current)));
-                model.ScriptProjectError = null;
-            }
-        });
+        Menu("Code", "RegenerateIde", () => RegenerateIdeAsync(Window, host.Settings.ExternalTools));
         Menu("Code", "ImportScript", ImportScriptAsync);
         Menu("Code", "ExportScript", () => ExportScriptAsync(editing));
         Menu("Code", "Trust", AllowCodeAsync);
@@ -52,6 +59,7 @@ internal sealed partial class StudioController
             // Compilation failure exits before pipeline creation. Clear the old frame and the previous inspector first.
             tracks.Clear();
             trust.Revoke();
+            ClearProjectExtensions();
             previewCheckpoints.Clear();
             ScheduleImports();
             StopEditorWindows();
@@ -85,7 +93,7 @@ internal sealed partial class StudioController
             context.CancellationToken.ThrowIfCancellationRequested();
             return imported;
         }, context.CancellationToken), canCancel: true, resource: path);
-        if (original == Document && await ConfirmExternalCodeAsync())
+        if (original == Document)
         {
             await AddScriptAsync(asset, folder);
         }
@@ -115,6 +123,16 @@ internal sealed partial class StudioController
         }
     }
 
+    internal async Task RegenerateIdeAsync(Avalonia.Controls.Window owner, ExternalToolsSettings tools)
+    {
+        if (File is { } current && await Choose(owner, UiLanguage.Get("RegenerateIde"), UiLanguage.Get("IdeBackup"),
+            UiLanguage.Get("Cancel"), UiLanguage.Get("RegenerateIde")) == 2)
+        {
+            await Operations.RunAsync("Tasks.SyncScripts", _ => Task.Run(() => ScriptWorkspace.Regenerate(current, tools)));
+            model.ScriptProjectError = null;
+        }
+    }
+
     private async Task LaunchEditorAsync(Guid? id = null, int line = 1, int column = 1)
     {
         await FlushScriptAsync();
@@ -126,10 +144,10 @@ internal sealed partial class StudioController
         {
             return;
         }
-        await Operations.RunAsync("Tasks.SyncScripts", _ => Task.Run(() => ScriptWorkspace.UpdateProject(current)));
+        await Operations.RunAsync("Tasks.SyncScripts", _ => Task.Run(() => ScriptWorkspace.UpdateProject(current, host.Settings.ExternalTools)));
         model.ScriptProjectError = null;
         var source = id.HasValue ? ScriptWorkspace.SourceFile(current, id.Value) : null;
-        ExternalEditorLauncher.Open(host.Settings.ExternalEditor, ScriptWorkspace.SolutionPath(current), source, line, column);
+        ExternalEditorLauncher.Open(host.Settings.ExternalEditor, ScriptWorkspace.SolutionPath(current), source, line, column, host.Settings.ExternalTools.Arguments);
     }
 
     private ProjectDocument SaveNewScripts(ProjectDocument document)
@@ -158,7 +176,7 @@ internal sealed partial class StudioController
         var project = ProjectId;
         try
         {
-            await Task.Run(() => ScriptWorkspace.UpdateProject(file));
+            await Task.Run(() => ScriptWorkspace.UpdateProject(file, host.Settings.ExternalTools));
             if (project != ProjectId)
             {
                 return;
@@ -214,7 +232,7 @@ internal sealed partial class StudioController
         }
         try
         {
-            ScriptWorkspace.UpdateProject(file);
+            ScriptWorkspace.UpdateProject(file, host.Settings.ExternalTools);
             model.ScriptProjectError = null;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)

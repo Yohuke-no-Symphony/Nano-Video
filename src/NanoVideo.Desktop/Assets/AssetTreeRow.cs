@@ -30,6 +30,7 @@ internal sealed partial class AssetTreeRow(Guid id, string name, Guid? parentId)
     public AssetFolder? Folder { get; init; }
     public ProjectAsset? Asset { get; init; }
     public ProjectResource? Resource { get; init; }
+    public PluginTypeInfo? PluginType { get; init; }
     public string? FilePath { get; init; }
     public string Extension => Timeline ? ".nvtimeline" : Graph ? ".nvgraph" :
         Script ? ScriptKind == "Shader" ? ".hlsl" : ".cs" : Resource?.Extension ?? Path.GetExtension(FilePath ?? Name).ToLowerInvariant();
@@ -66,16 +67,22 @@ internal sealed partial class AssetTreeRow(Guid id, string name, Guid? parentId)
     private bool columns;
 
     public AssetOrigin? Origin => Asset?.Origin ?? Resource?.Origin;
-    public Guid? ParentAssetId => Origin?.ParentId;
+    public Guid? ParentAssetId => PluginType is null ? Origin?.ParentId : ParentId;
     public bool HasOutputs => !IsFolder && Children.Count != 0;
     public double TreeIndent => Columns ? ParentAssetId.HasValue ? 36 : 0 : Indent + (ShowExpander ? 0 : 18);
     public bool ShowExpander => HasOutputs || !Columns && IsFolder;
+    internal void NotifyOutputsChanged()
+    {
+        OnPropertyChanged(nameof(HasOutputs));
+        OnPropertyChanged(nameof(ShowExpander));
+        OnPropertyChanged(nameof(TreeIndent));
+    }
     public Func<int, CancellationToken, Task<byte[]>>? Preview { get; init; }
 
     public bool IsFolder => Folder is not null;
     public bool IsRoot => IsFixed && ParentId is null;
     public bool Script => ScriptKind is not null;
-    public string Type => IsFolder ? "Folder" : Timeline ? "Timeline" : Graph ? "Graph" :
+    public string Type => PluginType is not null ? "PluginType" : IsFolder ? "Folder" : Timeline ? "Timeline" : Graph ? "Graph" :
         ScriptKind == "Shader" ? "Shader" : Script ? "Script" : Asset?.Kind.ToString() ?? ResourceType(Extension);
 
     internal static string ResourceType(string extension) => extension switch
@@ -116,10 +123,11 @@ internal sealed partial class AssetTreeRow(Guid id, string name, Guid? parentId)
         return fileName.Contains(term, StringComparison.OrdinalIgnoreCase);
     }
 
-    public IEnumerable<AssetTreeRow> DescendantsAndSelf()
+    public IEnumerable<AssetTreeRow> DescendantsAndSelf(bool includeTypes = false)
     {
         yield return this;
-        foreach (var row in Children.SelectMany(child => child.DescendantsAndSelf()))
+        foreach (var row in Children.Where(child => includeTypes || child.PluginType is null)
+            .SelectMany(child => child.DescendantsAndSelf(includeTypes)))
         {
             yield return row;
         }

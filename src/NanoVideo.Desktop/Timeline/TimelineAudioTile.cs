@@ -2,24 +2,25 @@ using System.Buffers;
 using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Media;
-using Avalonia.Media.Immutable;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using NanoVideo.Media;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Timeline;
 
 internal sealed class TimelineAudioTile : IDisposable
 {
     private const int BINS = TimelineAudioBlock.BINS;
-    private static readonly uint[] palette = MakePalette();
-    private static readonly ImmutablePen left = new(0xFF85F5D6, 1.1);
-    private static readonly ImmutablePen right = new(0xFFB2CCFF, 1.1);
-    private static readonly ImmutablePen envelope = new(0xFF77D9BE);
-    private static readonly ImmutablePen overlay = new(0xC6E9FFFD);
+    private static Pen LeftPen => WorkbenchTheme.Stroke("WorkbenchWaveLeft", 1.1);
+    private static Pen RightPen => WorkbenchTheme.Stroke("WorkbenchWaveRight", 1.1);
+    private static Pen EnvelopePen => WorkbenchTheme.Stroke("WorkbenchEnvelope");
+    private static Pen OverlayPen => WorkbenchTheme.Stroke("WorkbenchWaveOverlay");
     private readonly float[] samples;
     private readonly bool endsAtSource;
-    private uint[] pixels;
+    private readonly byte[] intensities;
+    private SpectrumGradient? gradient;
+    private uint[] pixels = [];
     private Bitmap? bitmap;
 
     public TimelineAudioTile(TimelineTileKey key, long count)
@@ -28,7 +29,7 @@ internal sealed class TimelineAudioTile : IDisposable
         Width = (int)Math.Min(key.Width, (count - key.Start + key.Step - 1) / key.Step);
         endsAtSource = key.Start + key.Length >= count;
         samples = key.Spectrum ? [] : new float[2 * (Width + 1)];
-        pixels = key.Spectrum ? new uint[BINS * Width] : [];
+        intensities = key.Spectrum ? new byte[BINS * Width] : [];
         if (!key.Spectrum && key.Step > 1)
         {
             // Preserve both actual bounds of the envelope even for unipolar signals.
@@ -42,7 +43,7 @@ internal sealed class TimelineAudioTile : IDisposable
 
     public TimelineTileKey Key { get; }
     public int Width { get; }
-    public long Bytes => 128 + samples.Length * sizeof(float) + (Key.Spectrum ? BINS * Width * sizeof(uint) : 0);
+    public long Bytes => 128 + samples.Length * sizeof(float) + intensities.Length * (sizeof(byte) + sizeof(uint));
 
     public void ReadFine(TimelineAudioSource source)
     {
@@ -92,43 +93,31 @@ internal sealed class TimelineAudioTile : IDisposable
             for (var y = 0; y < BINS; y++)
             {
                 var index = (BINS - y - 1) * Width + x;
-                pixels[index] = Math.Max(pixels[index], bins[y]);
+                intensities[index] = Math.Max(intensities[index], bins[y]);
             }
         }
     }
 
-    public void Colorize()
+    // Retain intensity data so a palette preview never reopens the media or reruns the FFT.
+    public void Colorize(SpectrumGradient next)
     {
+        gradient = next;
+        pixels = new uint[intensities.Length];
         for (var i = 0; i < pixels.Length; i++)
         {
-            pixels[i] = palette[pixels[i]];
+            pixels[i] = next[intensities[i]];
         }
-    }
-
-    internal static uint SpectrumColor(byte value) => palette[value];
-
-    private static uint[] MakePalette()
-    {
-        ReadOnlySpan<uint> stops = [0x101526, 0x202249, 0x3B3382, 0x355EAF, 0x138FB5, 0x46CDBD, 0xF5E18B, 0xFF965B, 0xFFF3D5];
-        var colors = new uint[256];
-        for (var i = 0; i < colors.Length; i++)
-        {
-            var t = i * (stops.Length - 1d) / 255;
-            var a = (int)t;
-            var b = Math.Min(stops.Length - 1, a + 1);
-            colors[i] = 0xff000000;
-            for (var shift = 0; shift <= 16; shift += 8)
-            {
-                var from = (stops[a] >> shift) & 255;
-                var to = (stops[b] >> shift) & 255;
-                colors[i] |= (uint)double.Lerp(from, to, t - a) << shift;
-            }
-        }
-        return colors;
     }
 
     public void DrawSpectrum(DrawingContext context, Rect rect, double from, double until)
     {
+        var current = WorkbenchTheme.Spectrum;
+        if (gradient != current)
+        {
+            bitmap?.Dispose();
+            bitmap = null;
+            Colorize(current);
+        }
         if (bitmap is null)
         {
             var data = GCHandle.Alloc(pixels, GCHandleType.Pinned);
@@ -157,7 +146,7 @@ internal sealed class TimelineAudioTile : IDisposable
         var center = rect.Center.Y;
         var scale = rect.Height * .46;
         double Y(float sample) => center - Math.Clamp(sample, -1, 1) * scale;
-        var pen = over ? overlay : envelope;
+        var pen = over ? OverlayPen : EnvelopePen;
         if (Key.Step > 1)
         {
             for (var i = 0; i < Width; i++)
@@ -171,7 +160,7 @@ internal sealed class TimelineAudioTile : IDisposable
         var end = Math.Min(Width, (int)Math.Ceiling((until - rect.X) / step));
         for (var channel = 0; channel < 2; channel++)
         {
-            var stroke = channel == 0 ? left : right;
+            var stroke = channel == 0 ? LeftPen : RightPen;
             for (var i = first; i < end; i++)
             {
                 var x = rect.X + i * step;

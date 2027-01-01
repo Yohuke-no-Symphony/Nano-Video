@@ -2,6 +2,7 @@ using Avalonia.Threading;
 using NanoVideo.Application.Tasks;
 using NanoVideo.Media;
 using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Timeline;
 
@@ -96,6 +97,7 @@ internal sealed class TimelineAudioSession(TimelineAudioLibrary library, IStudio
         var opening = sampleCount == 0;
         try
         {
+            var gradient = WorkbenchTheme.Spectrum;
             var name = spectrum ? "TimelineAudioSpectrumTask" : "TimelineAudioWaveformTask";
             running = tasks.Submit(new StudioTask(name, context => Task.Run(async () =>
             {
@@ -112,7 +114,7 @@ internal sealed class TimelineAudioSession(TimelineAudioLibrary library, IStudio
                     foreach (var key in wanted)
                     {
                         token.ThrowIfCancellationRequested();
-                        ready.Add(await PrepareAsync(audio, key, token).ConfigureAwait(false));
+                        ready.Add(await PrepareAsync(audio, key, gradient, token).ConfigureAwait(false));
                         if (timer.ElapsedMilliseconds >= 32)
                         {
                             break;
@@ -191,7 +193,7 @@ internal sealed class TimelineAudioSession(TimelineAudioLibrary library, IStudio
     }
 
     private async Task<TimelineAudioTile> PrepareAsync(TimelineAudioSource audio, TimelineTileKey key,
-        CancellationToken token)
+        SpectrumGradient gradient, CancellationToken token)
     {
         var tile = new TimelineAudioTile(key, audio.SampleCount);
         if (key.Step < TimelineAudioBlock.HOP)
@@ -207,7 +209,10 @@ internal sealed class TimelineAudioSession(TimelineAudioLibrary library, IStudio
             var block = await library.ReadAsync(this, audio, i, key.Spectrum, token).ConfigureAwait(false);
             tile.Merge(block);
         }
-        tile.Colorize();
+        if (key.Spectrum)
+        {
+            tile.Colorize(gradient);
+        }
         return tile;
     }
 }

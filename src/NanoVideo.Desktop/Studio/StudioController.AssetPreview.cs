@@ -15,7 +15,7 @@ internal sealed partial class StudioController
         try
         {
             var target = InspectorTargetName(row);
-            foreach (var registry in host.Extensions.Active)
+            foreach (var registry in extensions.Active)
             {
                 if (registry.Previews.TryGetValue(target, out var create) && assets.Model.Describe(row.Id) is { } info &&
                     InspectorAssets() is { } catalog)

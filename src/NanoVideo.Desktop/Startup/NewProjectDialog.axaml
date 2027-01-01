@@ -44,7 +44,7 @@
       <Setter Property="CornerRadius" Value="5" />
     </Style>
     <Style Selector="ListBoxItem:selected /template/ ContentPresenter, ListBoxItem:selected:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="#2C4A45" />
+      <Setter Property="Background" Value="{DynamicResource WorkbenchListSelection}" />
       <Setter Property="Foreground" Value="{DynamicResource WorkbenchAccent}" />
     </Style>
     <Style Selector="TextBox">
@@ -122,7 +122,7 @@
       <Border Grid.Row="1" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource WorkbenchBorder}" Padding="24,14">
         <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
           <ProgressBar IsVisible="{Binding Busy}" IsIndeterminate="True" Height="3" VerticalAlignment="Center" />
-          <TextBlock Text="{Binding Error}" IsVisible="{Binding HasError}" Foreground="#F7AF83" TextWrapping="Wrap" FontSize="12" />
+          <TextBlock Text="{Binding Error}" IsVisible="{Binding HasError}" Foreground="{DynamicResource WorkbenchWarning}" TextWrapping="Wrap" FontSize="12" />
           <Button Grid.Column="1" Content="{DynamicResource NV.Cancel}" IsCancel="True" MinWidth="70" Click="OnCancel" />
           <Button x:Name="Submit" Grid.Column="2" Classes="primary" Content="{Binding SubmitText}" IsDefault="True"
                   IsEnabled="{Binding CanCreate}" MinWidth="95" Click="OnSubmit" />

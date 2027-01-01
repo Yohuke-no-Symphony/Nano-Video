@@ -3,18 +3,20 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Media;
 using NanoVideo.Desktop.Timeline;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Source;
 
 internal sealed class SourceStrip : Control
 {
-    private static readonly IBrush rail = Brush.Parse("#393F46");
-    private static readonly IBrush highlight = Brush.Parse("#397667");
+    private static IBrush RailBrush => WorkbenchTheme.Brush("WorkbenchBorder");
+    private static IBrush HighlightBrush => WorkbenchTheme.Brush("WorkbenchListOutline");
     private int? handle;
     private SourcePreviewViewModel Model => (SourcePreviewViewModel)DataContext!;
 
     public SourceStrip()
     {
+        WorkbenchTheme.Watch(this);
         Cursor = new(StandardCursorType.SizeWestEast);
     }
 
@@ -31,8 +33,8 @@ internal sealed class SourceStrip : Control
         var y = Bounds.Height / 2;
         var start = X(selection.In);
         var end = X(selection.Out);
-        context.FillRectangle(rail, new(0, y - 3, WidthOfRange, 6), 2);
-        context.FillRectangle(highlight, new(start, y - 3, end - start, 6));
+        context.FillRectangle(RailBrush, new(0, y - 3, WidthOfRange, 6), 2);
+        context.FillRectangle(HighlightBrush, new(start, y - 3, end - start, 6));
         if (model.VisibleEnd - model.VisibleStart < model.Duration)
         {
             context.DrawLine(TimelinePaint.Edge, new(X(model.VisibleStart), y + 7), new(X(model.VisibleEnd), y + 7));

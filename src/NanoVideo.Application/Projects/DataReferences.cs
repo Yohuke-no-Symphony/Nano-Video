@@ -16,6 +16,20 @@ internal static class DataReferences
         return ids;
     }
 
+    public static IEnumerable<Guid> Enumerate(SettingsValues settings)
+    {
+        var ids = new HashSet<Guid>();
+        foreach (var page in settings.Pages.Values)
+        {
+            RewriteSettings(page.GetRawText(), id =>
+            {
+                ids.Add(id);
+                return id;
+            });
+        }
+        return ids;
+    }
+
     public static IEnumerable<Guid> Enumerate(ImportProfile profile)
     {
         var ids = new HashSet<Guid>();

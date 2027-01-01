@@ -229,7 +229,8 @@ internal sealed partial class StudioController
 
     internal async Task RequestProjectTrustAsync()
     {
-        if (!trust.Allows(Document))
+        if (!trust.IsTrusted && (!trust.Allows(Document) || Document.Scripts.Any(script => script.IsEditorOnly) ||
+            Document.Resources.Any(PluginLibraries.Matches)))
         {
             await AllowCodeAsync();
         }
@@ -255,6 +256,7 @@ internal sealed partial class StudioController
         trust.Grant(result == 3);
         previewCheckpoints.Clear();
         RefreshCode();
+        RefreshProjectExtensions();
         InspectSelection();
         RefreshPinnedInspectors();
         RefreshEditorWindows();

@@ -32,7 +32,32 @@ internal sealed class AssemblyInspectorViewModel : ObservableObject
     public AssemblyOption[] Libraries { get; private set; } = [];
     public string[] Targets => References.Select(r => r.Label).ToArray();
     public string Name { get; set; } = "";
-    public bool Editor { get; set; }
+    public bool Editor
+    {
+        get;
+        set => SetProperty(ref field, value);
+    }
+    public bool EnableAvalonia
+    {
+        get;
+        set
+        {
+            if (SetProperty(ref field, value))
+            {
+                if (value)
+                {
+                    Editor = true;
+                }
+                OnPropertyChanged(nameof(CanToggleEditor));
+            }
+        }
+    }
+    public bool CanToggleEditor => !InEditor && !EnableAvalonia;
+    public bool OverrideReferences
+    {
+        get;
+        set => SetProperty(ref field, value);
+    }
     public bool AutoReferenced { get; set; }
     public int Target { get; set; } = -1;
     public string? Error
@@ -53,7 +78,9 @@ internal sealed class AssemblyInspectorViewModel : ObservableObject
                 throw new JsonException(resource.Path);
             }
             Name = data.Name;
-            Editor = InEditor || data.IncludePlatforms.Contains("Editor");
+            EnableAvalonia = data.EnableAvalonia;
+            Editor = InEditor || EnableAvalonia || data.IncludePlatforms.Contains("Editor");
+            OverrideReferences = data.UsesExplicitLibraries;
             AutoReferenced = data.AutoReferenced;
             var references = new List<AssemblyOption>();
             var selected = new HashSet<string>(data.References, StringComparer.OrdinalIgnoreCase);
@@ -72,7 +99,7 @@ internal sealed class AssemblyInspectorViewModel : ObservableObject
             }
             References = [.. references, .. selected.Select(value => new AssemblyOption(value, value, true))];
             Target = Array.FindIndex(References, option => option.Selected);
-            Libraries = document.Resources.Where(r => r.Extension == ".dll" && !r.Missing).Select(r => r.Name)
+            Libraries = document.Resources.Where(r => PluginLibraries.IsManaged(r) && !r.Missing).Select(r => r.Name)
                 .Union(data.PrecompiledReferences, StringComparer.OrdinalIgnoreCase)
                 .Select(name => new AssemblyOption(name, name, data.PrecompiledReferences.Contains(name, StringComparer.OrdinalIgnoreCase))).ToArray();
             Error = null;
@@ -97,6 +124,8 @@ internal sealed class AssemblyInspectorViewModel : ObservableObject
             draft["name"] = Name.Trim();
             draft["references"] = JsonSerializer.SerializeToNode(References.Where(r => r.Selected).Select(r => r.Value));
             draft["autoReferenced"] = AutoReferenced;
+            draft["enableAvalonia"] = EnableAvalonia;
+            draft["overrideReferences"] = OverrideReferences;
             draft["includePlatforms"] = JsonSerializer.SerializeToNode<string[]>(Editor ? ["Editor"] : []);
             draft["precompiledReferences"] = JsonSerializer.SerializeToNode(Libraries.Where(r => r.Selected).Select(r => r.Value));
         }

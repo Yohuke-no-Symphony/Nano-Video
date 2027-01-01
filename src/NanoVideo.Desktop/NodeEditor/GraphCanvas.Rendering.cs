@@ -1,6 +1,5 @@
 using Avalonia;
 using Avalonia.Media;
-using Avalonia.Media.Immutable;
 using Avalonia.Media.TextFormatting;
 using NanoVideo.Core.Graph;
 using NanoVideo.Desktop.Workbench;
@@ -10,28 +9,28 @@ namespace NanoVideo.Desktop.NodeEditor;
 internal sealed partial class GraphCanvas
 {
     private const double DIMMED_OPACITY = .35;
-    private static readonly ImmutableSolidColorBrush background = new(0xFF191B1E);
-    private static readonly ImmutableSolidColorBrush grid = new(0xFF363A3D);
-    private static readonly ImmutableSolidColorBrush surface = new(0xFF24272B);
-    private static readonly ImmutableSolidColorBrush header = new(0xFF303337);
-    private static readonly ImmutableSolidColorBrush edge = new(0xFF50555B);
-    private static readonly ImmutableSolidColorBrush text = new(0xFFE6E9EB);
-    private static readonly ImmutableSolidColorBrush muted = new(0xFFBAC2C6);
-    private static readonly ImmutableSolidColorBrush highlight = new(0xFF73D8C1);
-    private static readonly ImmutableSolidColorBrush warning = new(0xFFFF827E);
-    private static readonly ImmutableSolidColorBrush boxSelection = new(0x2273D8C1);
-    private static readonly ImmutableSolidColorBrush groupShade = new(0x15258B85);
-    private static readonly ImmutableSolidColorBrush vectors = new(0xFF9DDF8A);
-    private static readonly ImmutableSolidColorBrush numbers = new(0xFFF3BA76);
-    private static readonly ImmutableSolidColorBrush series = new(0xFFA79BF6);
-    private static readonly ImmutableSolidColorBrush notes = new(0xFFF3A2BB);
-    private static readonly ImmutableSolidColorBrush layers = new(0xFF80BEF8);
-    private static readonly ImmutableSolidColorBrush materials = new(0xFFDBA4EC);
+    private static IBrush BackgroundBrush => WorkbenchTheme.Brush("WorkbenchGraphCanvas");
+    private static IBrush GridBrush => WorkbenchTheme.Brush("WorkbenchGraphGrid");
+    private static IBrush SurfaceBrush => WorkbenchTheme.Brush("WorkbenchSurface");
+    private static IBrush Header => WorkbenchTheme.Brush("WorkbenchNodeTitle");
+    private static IBrush EdgeBrush => WorkbenchTheme.Brush("WorkbenchNodeBorder");
+    private static IBrush TextBrush => WorkbenchTheme.Brush("WorkbenchText");
+    private static IBrush MutedBrush => WorkbenchTheme.Brush("WorkbenchMuted");
+    private static IBrush HighlightBrush => WorkbenchTheme.Brush("WorkbenchAccent");
+    private static IBrush WarningBrush => WorkbenchTheme.Brush("WorkbenchError");
+    private static IBrush BoxSelectionBrush => WorkbenchTheme.Brush("WorkbenchMarquee");
+    private static IBrush GroupShadeBrush => WorkbenchTheme.Brush("WorkbenchGroupShade");
+    private static IBrush VectorsBrush => WorkbenchTheme.Brush("WorkbenchPortVector");
+    private static IBrush NumbersBrush => WorkbenchTheme.Brush("WorkbenchPortNumber");
+    private static IBrush SeriesBrush => WorkbenchTheme.Brush("WorkbenchPortSeries");
+    private static IBrush NotesBrush => WorkbenchTheme.Brush("WorkbenchPortNotes");
+    private static IBrush LayersBrush => WorkbenchTheme.Brush("WorkbenchPortLayer");
+    private static IBrush MaterialsBrush => WorkbenchTheme.Brush("WorkbenchPortMaterial");
 
     public override void Render(DrawingContext context)
     {
         var visible = new Rect(Bounds.Size);
-        context.DrawRectangle(background, null, visible);
+        context.DrawRectangle(BackgroundBrush, null, visible);
         using var clipping = context.PushClip(visible);
         var pitch = 24 * Zoom;
         while (pitch < 13)
@@ -39,11 +38,12 @@ internal sealed partial class GraphCanvas
             pitch *= 2;
         }
 
+        var dots = GridBrush;
         for (var x = pan.X % pitch; x < visible.Width; x += pitch)
         {
             for (var y = pan.Y % pitch; y < visible.Height; y += pitch)
             {
-                context.DrawEllipse(grid, null, new Point(x, y), .85, .85);
+                context.DrawEllipse(dots, null, new Point(x, y), .85, .85);
             }
         }
 
@@ -53,9 +53,9 @@ internal sealed partial class GraphCanvas
         foreach (var group in Scene.Expanded)
         {
             var area = GraphScene.GroupBounds(group.Select(card => card.Bounds.Translate(Offset(card.Members[0].Id))));
-            context.DrawRectangle(groupShade, new Pen(highlight, 1), area, 9, 9);
+            context.DrawRectangle(GroupShadeBrush, new Pen(HighlightBrush, 1), area, 9, 9);
             Label(context, group[0].Members[0].GroupName ?? UiLanguage.Get("NodeGroup"), area.Left + 14, area.Top + 16,
-                area.Width - 28, highlight, 13);
+                area.Width - 28, HighlightBrush, 13);
         }
 
         foreach (var wire in editor.Graph.Connections)
@@ -68,7 +68,7 @@ internal sealed partial class GraphCanvas
             }
             var selected = editor.SelectedWire == wire;
             var invalid = editor.Inspection.InvalidConnections.Contains(wire);
-            var color = invalid ? warning : selected ? text : Tint(from.Port.Type);
+            var color = invalid ? WarningBrush : selected ? TextBrush : Tint(from.Port.Type);
             var path = Curve(from.Position + Offset(wire.From), to.Position + Offset(wire.To));
             context.DrawGeometry(null, new Pen(color, selected ? 4 : 2.3), path);
         }
@@ -89,12 +89,12 @@ internal sealed partial class GraphCanvas
             var end = hovered?.Position ?? ToWorld(cursor);
             var path = source.Port.IsOutput ? Curve(source.Position, end) : Curve(end, source.Position);
             var valid = hovered is null || connection.IsActive(hovered.Key);
-            context.DrawGeometry(null, new Pen(valid ? Tint(source.Port.Type) : warning, 3), path);
+            context.DrawGeometry(null, new Pen(valid ? Tint(source.Port.Type) : WarningBrush, 3), path);
         }
 
         if (gesture == GraphGesture.Marquee)
         {
-            context.DrawRectangle(boxSelection, new Pen(highlight, 1 / Zoom), Marquee);
+            context.DrawRectangle(BoxSelectionBrush, new Pen(HighlightBrush, 1 / Zoom), Marquee);
         }
     }
 
@@ -104,7 +104,7 @@ internal sealed partial class GraphCanvas
         var dimCard = connection is not null && !card.Sockets.Any(socket => connection.IsActive(socket.Key));
         if (dimCard)
         {
-            context.DrawRectangle(background, null, bounds, 7, 7);
+            context.DrawRectangle(BackgroundBrush, null, bounds, 7, 7);
         }
         using (dimCard ? context.PushOpacity(DIMMED_OPACITY) : default)
         {
@@ -118,11 +118,11 @@ internal sealed partial class GraphCanvas
             var radius = hoveredPort ? 7.5 : 5.5;
             if (dimPort)
             {
-                context.DrawEllipse(background, null, socket.Position, radius, radius);
+                context.DrawEllipse(BackgroundBrush, null, socket.Position, radius, radius);
             }
             using var portOpacity = dimPort ? context.PushOpacity(DIMMED_OPACITY) : default;
             var color = Tint(socket.Port.Type);
-            context.DrawEllipse(color, new Pen(hoveredPort ? text : background, 1.5), socket.Position, radius, radius);
+            context.DrawEllipse(color, new Pen(hoveredPort ? TextBrush : BackgroundBrush, 1.5), socket.Position, radius, radius);
             var direction = socket.Port.IsOutput ? -1 : 1;
             var x = socket.Position.X + direction * (socket.Component ? 28 : 13);
             if (socket.Port.Type == "Vector2")
@@ -143,7 +143,7 @@ internal sealed partial class GraphCanvas
                 width = field.LabelBounds.Left - x - 2;
             }
             Label(context, socket.Label, x, socket.Position.Y, width,
-                hoveredPort ? color : muted, 13, false, socket.Port.IsOutput);
+                hoveredPort ? color : MutedBrush, 13, false, socket.Port.IsOutput);
         }
     }
 
@@ -151,35 +151,35 @@ internal sealed partial class GraphCanvas
     {
         var selected = card.Ids.Any(editor.Selected.Contains);
         var invalid = card.Ids.Any(editor.Inspection.InvalidNodes.Contains);
-        var outline = invalid ? warning : selected ? highlight : edge;
-        var accent = card.Grouped ? highlight : Tint(card.Sockets.LastOrDefault()?.Port.Type);
+        var outline = invalid ? WarningBrush : selected ? HighlightBrush : EdgeBrush;
+        var accent = card.Grouped ? HighlightBrush : Tint(card.Sockets.LastOrDefault()?.Port.Type);
         var bounds = card.Bounds;
-        context.DrawRectangle(surface, null, bounds, 7, 7);
+        context.DrawRectangle(SurfaceBrush, null, bounds, 7, 7);
         var grip = new Rect(bounds.Left, bounds.Top, bounds.Width, NodeCard.HEADER);
-        context.DrawRectangle(header, null, new RoundedRect(grip, 7, 7, 0, 0));
-        context.DrawRectangle(outline == edge ? accent : outline, null,
+        context.DrawRectangle(Header, null, new RoundedRect(grip, 7, 7, 0, 0));
+        context.DrawRectangle(outline == EdgeBrush ? accent : outline, null,
             new Rect(bounds.Left + 10, bounds.Top + 8, 4, NodeCard.HEADER - 16), 2, 2);
         context.DrawRectangle(null, new Pen(outline, selected || invalid ? 2 : 1), bounds, 7, 7);
-        Label(context, card.Title, bounds.Left + 22, grip.Center.Y, bounds.Width - 32, text, 14, true);
+        Label(context, card.Title, bounds.Left + 22, grip.Center.Y, bounds.Width - 32, TextBrush, 14, true);
         foreach (var field in card.Fields)
         {
             var dimField = !dimCard && field.IsPort && connection?.IsActive((card.Members[0].Id, field.Key, false)) == false;
             using var fieldOpacity = dimField ? context.PushOpacity(DIMMED_OPACITY) : default;
             var area = field.Bounds;
-            context.DrawRectangle(background, new Pen(edge, .8), area, 4, 4);
+            context.DrawRectangle(BackgroundBrush, new Pen(EdgeBrush, .8), area, 4, 4);
             if (field.CompactPort is not null)
             {
-                Label(context, field.Label, field.LabelBounds.X + 2, area.Center.Y, 14, muted, 12);
+                Label(context, field.Label, field.LabelBounds.X + 2, area.Center.Y, 14, MutedBrush, 12);
             }
             var display = ReferenceEquals(field, numberField) && numberText is not null ? field.Format(numberText) : field.Display;
             var padding = field.CompactPort is not null ? 4 : 6;
             Label(context, display, area.X + padding, area.Center.Y, area.Width - (field.IsOperation ? 26 : 2 * padding - 1),
-                field.IsPort ? numbers : text, 12);
+                field.IsPort ? NumbersBrush : TextBrush, 12);
             if (field.IsOperation)
             {
                 var center = new Point(area.Right - 12, area.Center.Y);
-                context.DrawLine(new Pen(muted, 1.5), center + new Vector(-4, -2), center + new Vector(0, 2));
-                context.DrawLine(new Pen(muted, 1.5), center + new Vector(4, -2), center + new Vector(0, 2));
+                context.DrawLine(new Pen(MutedBrush, 1.5), center + new Vector(-4, -2), center + new Vector(0, 2));
+                context.DrawLine(new Pen(MutedBrush, 1.5), center + new Vector(4, -2), center + new Vector(0, 2));
             }
         }
     }
@@ -197,15 +197,15 @@ internal sealed partial class GraphCanvas
     {
         return type switch
         {
-            "Audio" => highlight,
-            "Series" => series,
-            "Notes" => notes,
-            "Layer" => layers,
-            "Material" => materials,
-            "Number" => numbers,
-            "Vector2" => vectors,
-            "Missing" => warning,
-            _ => muted
+            "Audio" => WorkbenchTheme.Brush("WorkbenchPortAudio"),
+            "Series" => SeriesBrush,
+            "Notes" => NotesBrush,
+            "Layer" => LayersBrush,
+            "Material" => MaterialsBrush,
+            "Number" => NumbersBrush,
+            "Vector2" or "Vector3" or "Vector4" => VectorsBrush,
+            "Missing" => WarningBrush,
+            _ => MutedBrush
         };
     }
 
@@ -222,7 +222,7 @@ internal sealed partial class GraphCanvas
 
     private Connection? WireAt(Point position)
     {
-        var target = new Pen(text, 10 / Zoom);
+        var target = new Pen(TextBrush, 10 / Zoom);
         foreach (var wire in editor.Graph.Connections.Reverse())
         {
             var from = Scene.Socket(wire.From, wire.Output, true);

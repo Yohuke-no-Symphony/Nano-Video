@@ -42,6 +42,7 @@ internal static class NativeWorkbenchProbe
     private static int Main(string[] args)
     {
         var importsOnly = args is [_, "--native-imports" or "--headless-imports"];
+        var pluginOnly = args is [_, "--native-plugin" or "--headless-plugin"];
         var rigOnly = args is [_, "--native-rig" or "--headless-rig"];
         var textOnly = args is [_, "--native-text-timing" or "--headless-text-timing"];
         var nestingOnly = args is [_, "--native-nesting" or "--headless-nesting"];
@@ -55,10 +56,10 @@ internal static class NativeWorkbenchProbe
         var projectOnly = args is [_, "--headless-project" or "--native-project"];
         var sourceOnly = args is [_, "--native-source" or "--headless-source"];
         var inspectorOnly = args is [_, "--native-inspector" or "--headless-inspector"];
-        headless |= args is [_, "--headless-text-timing"];
-        if (args.Length != 1 && !textOnly && !importsOnly && !rigOnly && !blackboardOnly && !nestingOnly && !outputOnly && !projectOnly && !sourceOnly && !inspectorOnly && !componentOnly && !exampleOnly && !stackOnly && !cardsOnly)
+        headless |= args is [_, "--headless-text-timing" or "--headless-plugin"];
+        if (args.Length != 1 && !pluginOnly && !textOnly && !importsOnly && !rigOnly && !blackboardOnly && !nestingOnly && !outputOnly && !projectOnly && !sourceOnly && !inspectorOnly && !componentOnly && !exampleOnly && !stackOnly && !cardsOnly)
         {
-            Console.Error.WriteLine("请指定空的截图目录，可指定 --native-imports、--native-rig、--native-nesting、--native-blackboard、--native-output、--native-project、--native-source、--native-inspector、--native-components、--native-stack、--native-cards、--native-example 或相应的 --headless-… 模式。");
+            Console.Error.WriteLine("请指定空的截图目录，可指定 --native-plugin、--native-imports、--native-rig、--native-nesting、--native-blackboard、--native-output、--native-project、--native-source、--native-inspector、--native-components、--native-stack、--native-cards、--native-example 或相应的 --headless-… 模式。");
             return 2;
         }
         var output = Path.GetFullPath(args[0]);
@@ -70,7 +71,8 @@ internal static class NativeWorkbenchProbe
         using var timeout = new CancellationTokenSource(budget);
         try
         {
-            var project = textOnly ? PrepareTextTiming(folder.FullName) : rigOnly ? RigEditorFixture.Create(folder.FullName) :
+            var project = pluginOnly ? PreparePlugin(folder.FullName) :
+                textOnly ? PrepareTextTiming(folder.FullName) : rigOnly ? RigEditorFixture.Create(folder.FullName) :
                 blackboardOnly ? PrepareBlackboard(folder.FullName) :
                 nestingOnly ? PrepareNesting(folder.FullName) : cardsOnly ? PrepareCards(folder.FullName) :
                 outputOnly ? PrepareOutput(folder.FullName) : stackOnly ? PrepareStack(folder.FullName) :
@@ -97,6 +99,14 @@ internal static class NativeWorkbenchProbe
             {
                 try
                 {
+                    if (pluginOnly)
+                    {
+                        studio.Attach(project);
+                        await host.Tasks.DrainAsync(timeout.Token);
+                        await CapturePlugin(studio, output, timeout.Token);
+                        result = 0;
+                        return;
+                    }
                     if (importsOnly)
                     {
                         var source = Path.Combine(project.DirectoryPath, "Assets", "Pulse.mid");
@@ -240,6 +250,49 @@ internal static class NativeWorkbenchProbe
         {
             folder.Delete(true);
         }
+    }
+
+    private static ProjectFile PreparePlugin(string folder)
+    {
+        var file = ProjectCreationService.Create(folder, ProjectDocument.CreateDefault("Plugin"));
+        var source = new ScriptAsset(Guid.NewGuid(), "Code", "Palette", """
+            using NanoVideo.Scripting;
+            [ProjectSettings("Color/Palette")]
+            public sealed class PaletteSettings { }
+            public sealed class Swatch { }
+            """, []) { Path = "Assets/Palette.cs" };
+        var build = ProjectScripts.CompileProject([source],
+            [new(Guid.NewGuid(), "Assets/Palette.asmdef", """{"name":"Palette"}""")], null, true, projectDirectory: folder);
+        File.WriteAllBytes(Path.Combine(file.DirectoryPath, "Assets", "Palette.dll"), build.AssemblyImages.Single().Image.ToArray());
+        return AssetDatabase.Refresh(file);
+    }
+
+    private static async Task CapturePlugin(StudioController studio, string output, CancellationToken token)
+    {
+        var window = studio.Window;
+        window.ShowPanel(WorkbenchPanel.Assets);
+        var assets = (AssetTreeView)window.Workbench.Tools.Single(tool => tool.Panel == WorkbenchPanel.Assets).Body.Content!;
+        assets.Model.TwoColumns = false;
+        var id = studio.Document.Resources.Single(r => r.Name == "Palette.dll").Id;
+        UiLanguage.Use("zh-CN");
+        assets.SelectResource(id);
+        await Task.Delay(350, token);
+        var binary = assets.Model.Find(id)!;
+        if (binary.Children.Single().Name != "PaletteSettings")
+        {
+            throw new InvalidOperationException("Unexpected plug-in type.");
+        }
+        assets.Model.Toggle(binary);
+        await Task.Delay(180, token);
+        var inspector = window.GetVisualDescendants().OfType<PluginInspectorView>().Single(item => item.IsEffectivelyVisible);
+        Save(window, output, "plugin.png");
+        inspector.FindControl<CheckBox>("PluginShowTypes")!.IsChecked = true;
+        await Task.Delay(180, token);
+        if (assets.Model.Find(id)!.Children.Count != 2)
+        {
+            throw new InvalidOperationException("Missing public plug-in type.");
+        }
+        Save(inspector, output, "plugin-inspector.png");
     }
 
     private static async Task CaptureImports(StudioController studio, string output, CancellationToken token)
@@ -501,7 +554,7 @@ internal static class NativeWorkbenchProbe
         window.ShowPanel(WorkbenchPanel.Properties);
         var tool = window.Workbench.Tools.Single(t => t.Panel == WorkbenchPanel.Properties);
         var viewer = (ScrollViewer)tool.Body.Content!;
-        tool.DockHost.Background = window.FindResource("WorkbenchBackground") as Avalonia.Media.IBrush;
+        tool.DockHost.Background = window.FindResource(window.ActualThemeVariant, "WorkbenchBackground") as Avalonia.Media.IBrush;
         InspectorCard[] Cards() => viewer.GetVisualDescendants().OfType<InspectorCard>().ToArray();
         MaterialInstanceCard Material() => viewer.GetVisualDescendants().OfType<MaterialInstanceCard>().Single();
         async Task ShowStack()
@@ -775,7 +828,7 @@ internal static class NativeWorkbenchProbe
     {
         var window = studio.Window;
         var tool = window.Workbench.Tools.Single(t => t.Panel == WorkbenchPanel.Properties);
-        tool.DockHost.Background = window.FindResource("WorkbenchBackground") as Avalonia.Media.IBrush;
+        tool.DockHost.Background = window.FindResource(window.ActualThemeVariant, "WorkbenchBackground") as Avalonia.Media.IBrush;
         var inspector = (ScrollViewer)tool.Body.Content!;
         var timeline = (TimelinePanel)window.Workbench.Tools.Single(t => t.Panel == WorkbenchPanel.Timeline).Body.Content!;
         var editor = ((PlaybackViewModel)timeline.DataContext!).Editor;
@@ -892,7 +945,7 @@ internal static class NativeWorkbenchProbe
 
         var inspector = (ScrollViewer)tools[WorkbenchPanel.Properties]!;
         var inspectorTool = window.Workbench.Tools.Single(tool => tool.Panel == WorkbenchPanel.Properties);
-        inspectorTool.DockHost.Background = window.FindResource("WorkbenchBackground") as Avalonia.Media.IBrush;
+        inspectorTool.DockHost.Background = window.FindResource(window.ActualThemeVariant, "WorkbenchBackground") as Avalonia.Media.IBrush;
         InspectorCard Card(string slot) => inspector.GetVisualDescendants().OfType<InspectorCard>().Single(card => card.Slot == slot);
         foreach (var locale in new[] { "ja-JP", "en-US", "zh-CN" })
         {
@@ -1406,7 +1459,7 @@ internal static class NativeWorkbenchProbe
         }
         var button = window.GetVisualDescendants().OfType<CheckBox>().Single(b => b.Name == "ComponentEnabled" && b.IsEffectivelyVisible);
         var inspector = button.GetVisualAncestors().OfType<ScrollViewer>().First();
-        inspector.Background = window.FindResource("WorkbenchBackground") as Avalonia.Media.IBrush;
+        inspector.Background = window.FindResource(window.ActualThemeVariant, "WorkbenchBackground") as Avalonia.Media.IBrush;
         var direction = inspector.GetVisualDescendants().OfType<VectorEditor>().Single(vector => vector.Labels.Count == 3);
         inspector.ScrollToEnd();
         await Task.Delay(180, token);
@@ -1542,7 +1595,7 @@ internal static class NativeWorkbenchProbe
         text.SelectionStart = 0;
         text.SelectionEnd = 1;
         await Task.Delay(120, token);
-        pin.Body.Background = window.FindResource("WorkbenchBackground") as Avalonia.Media.IBrush;
+        pin.Body.Background = window.FindResource(window.ActualThemeVariant, "WorkbenchBackground") as Avalonia.Media.IBrush;
         var floating = (Window)TopLevel.GetTopLevel(pin.Body)!;
         WindowHeaderAssertions.Check(floating);
         Assert.Equal(pin.Title, floating.Title);
@@ -1810,7 +1863,7 @@ internal static class NativeWorkbenchProbe
         var width = panel.Width;
         try
         {
-            panel.Background = (Avalonia.Media.IBrush)panel.FindResource("WorkbenchBackground")!;
+            panel.Background = (Avalonia.Media.IBrush)panel.FindResource(panel.ActualThemeVariant, "WorkbenchBackground")!;
             Save(panel, output, "vector-inspector.png");
             panel.Width = 210;
             panel.UpdateLayout();
@@ -2529,7 +2582,7 @@ internal static class NativeWorkbenchProbe
                 var background = fields.Background;
                 try
                 {
-                    fields.Background ??= window.FindResource("WorkbenchBackground") as Avalonia.Media.IBrush;
+                    fields.Background ??= window.FindResource(window.ActualThemeVariant, "WorkbenchBackground") as Avalonia.Media.IBrush;
                     Save(fields, output, $"project-typography-{pack.LanguageID}.png");
                 }
                 finally
@@ -2562,7 +2615,7 @@ internal static class NativeWorkbenchProbe
                 }
                 try
                 {
-                    fields.Background ??= window.FindResource("WorkbenchBackground") as Avalonia.Media.IBrush;
+                    fields.Background ??= window.FindResource(window.ActualThemeVariant, "WorkbenchBackground") as Avalonia.Media.IBrush;
                     selected.Focus();
                     selected.SelectionStart = 0;
                     selected.SelectionEnd = 1;

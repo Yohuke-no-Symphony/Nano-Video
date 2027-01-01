@@ -22,6 +22,7 @@ internal sealed partial class RigCanvas : Control
 
     public RigCanvas()
     {
+        WorkbenchTheme.Watch(this);
         Focusable = true;
         ResourcesChanged += (_, _) => InvalidateVisual();
         ActualThemeVariantChanged += (_, _) => InvalidateVisual();

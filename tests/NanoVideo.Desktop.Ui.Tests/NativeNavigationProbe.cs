@@ -114,6 +114,7 @@ internal static class NativeNavigationProbe
             settings.Mcp.Discover = () => TestMcpSettingsService.Discover(host.DirectoryPath);
             settings.Show(home);
             await SaveAsync(settings, output, $"preferences-{language.LanguageID}", token);
+            await CaptureThemeAsync(settings, home, output, language.LanguageID, token);
             await CapturePreferenceSearchAsync(settings, output, language.LanguageID, token);
             settings.Height = 720;
             await settings.Mcp.EnsureReadyAsync();
@@ -122,6 +123,17 @@ internal static class NativeNavigationProbe
             Assert.Equal(3, settings.Mcp.VisibleClients.Count());
             await SaveAsync(settings, output, $"mcp-{language.LanguageID}", token);
             settings.Close();
+            var projectSettings = new ProjectSettingsWindow(() => source.Document);
+            projectSettings.Show(home);
+            await SaveAsync(projectSettings, output, $"project-settings-{language.LanguageID}", token);
+            projectSettings.Pages.SelectedItem = projectSettings.ClipTab;
+            await SaveAsync(projectSettings, output, $"project-clips-{language.LanguageID}", token);
+            projectSettings.Pages.SelectedItem = projectSettings.PluginsTab;
+            await SaveAsync(projectSettings, output, $"project-plugins-{language.LanguageID}", token);
+            projectSettings.Pages.SelectedItem = projectSettings.Pages.Items.Cast<TabItem>()
+                .Single(item => Equals(item.Header, "AssetImages"));
+            await SaveAsync(projectSettings, output, $"project-images-{language.LanguageID}", token);
+            projectSettings.Close();
             var preview = new AssetPackageWindow(new(review, true));
             preview.Show(home);
             await SaveAsync(preview, output, $"asset-package-{language.LanguageID}", token);
@@ -162,6 +174,42 @@ internal static class NativeNavigationProbe
         await SaveAsync(startup.Welcome!, output, "return", token);
         Assert.True(await startup.RequestExitAsync());
         Assert.Null(startup.Welcome);
+    }
+
+    private static async Task CaptureThemeAsync(PreferencesWindow settings, Window home, string output, string language,
+        CancellationToken token)
+    {
+        var view = settings.ThemeView;
+        settings.Pages.SelectedItem = settings.ThemeTab;
+        var appearance = settings.Categories.Items.OfType<TreeViewItem>()
+            .Single(item => Equals(item.Header, UiLanguage.Get("Theme.Appearance")));
+        var colors = Assert.Single(appearance.Items.OfType<TreeViewItem>());
+        colors.IsExpanded = true;
+        Assert.Equal(7, colors.Items.Count);
+        await SaveAsync(settings, output, $"theme-dark-{language}", token);
+        Assert.True(view.ModeSelector.IsEffectivelyVisible && view.ModeSelector.Bounds.Width > 0);
+        view.ModeSelector.SelectedIndex = 1;
+        await SaveAsync(settings, output, $"theme-light-{language}", token);
+        Assert.Equal(Avalonia.Styling.ThemeVariant.Light, home.ActualThemeVariant);
+        var accent = Assert.IsType<TextBox>(view.SearchFields.Single(row => row.Key == "Theme.Color.Accent").Target);
+        Assert.Equal("#006F62", accent.Text);
+        accent.Text = "#7943A5";
+        await SaveAsync(home, output, $"theme-preview-{language}", token);
+        view.PaletteSelector.SelectedIndex = 0;
+        await SaveAsync(settings, output, $"theme-edit-dark-{language}", token);
+        Assert.True(view.PalettePreview.IsEffectivelyVisible);
+        Assert.Equal(Avalonia.Styling.ThemeVariant.Dark, view.PalettePreview.ActualThemeVariant);
+        Assert.Equal(Avalonia.Styling.ThemeVariant.Light, home.ActualThemeVariant);
+        view.PaletteSelector.SelectedIndex = 1;
+        settings.Categories.SelectedItem = colors.Items.OfType<TreeViewItem>()
+            .Single(item => Equals(item.Header, UiLanguage.Get("Theme.Group.Audio")));
+        await SaveAsync(settings, output, $"theme-audio-{language}", token);
+        view.ModeSelector.SelectedIndex = 0;
+        Assert.Equal("#73D8C1", accent.Text);
+        settings.Pages.SelectedItem = settings.ToolsTab;
+        await SaveAsync(settings, output, $"preferences-tools-{language}", token);
+        settings.Pages.SelectedItem = settings.WorkbenchTab;
+        await SaveAsync(settings, output, $"preferences-workbench-{language}", token);
     }
 
     private static async Task CapturePreferenceSearchAsync(PreferencesWindow settings, string output, string language,

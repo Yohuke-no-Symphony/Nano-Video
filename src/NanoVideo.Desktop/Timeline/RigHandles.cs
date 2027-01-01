@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Media;
 using NanoVideo.Core.Projects;
 using NanoVideo.Pipeline;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Timeline;
 
@@ -46,7 +47,7 @@ internal sealed record RigHandles(RigPlayback Playback, RigFrame Frame, Matrix M
         foreach (var ik in Asset.Constraints)
         {
             var target = Screen(Frame.Values[RigChannels.Target(ik.Id)].Vector);
-            context.DrawEllipse(Frame.Unreachable.Contains(ik.Id) ? Brushes.Orange : TimelinePaint.Accent,
+            context.DrawEllipse(Frame.Unreachable.Contains(ik.Id) ? WorkbenchTheme.Brush("WorkbenchWarning") : TimelinePaint.Accent,
                 TimelinePaint.Edge, target, 7, 7);
         }
     }

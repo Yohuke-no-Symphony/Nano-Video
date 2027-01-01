@@ -50,11 +50,16 @@ internal static class VersionScope
         var groups = ScriptAssemblyPlan.Create(document.Scripts, assemblyInputs, runtimeOnly: true);
         var runtimeScripts = groups.SelectMany(group => group.Scripts).Select(script => script.Id).ToHashSet();
         var runtimeInputs = groups.SelectMany(group => group.DefinitionIds.Concat(group.Libraries.Select(r => r.Id))).ToHashSet();
+        if (runtimeScripts.Count > 0)
+        {
+            runtimeInputs.UnionWith(ScriptAssemblyPlan.NativeLibraries(assemblyInputs, true).Select(r => r.Id));
+        }
         var excluded = assemblyInputs.Where(r => !runtimeInputs.Contains(r.Id)).Select(r => r.Id).ToHashSet();
         var usage = roots.Length > 0 || components.Count > 0
             ? VersionDrawResources.Collect(document, roots, components, token, runtimeScripts) : new ScriptAssetUsage();
-        var fromScripts = usage.Resolve(document, strict: true);
-        if (usage.UsesDirectory)
+        var fromScripts = usage.Resolve(document, strict: true).ToHashSet();
+        fromScripts.UnionWith(DataReferences.Enumerate(document.Settings));
+        if (usage.UsesDirectory || document.Settings.Pages.Count > 0)
         {
             var directory = file.Document.FrozenAssets ?? AssetDatabase.CreateDirectory(file with { Document = document }, token);
             document = document with { FrozenAssets = directory };

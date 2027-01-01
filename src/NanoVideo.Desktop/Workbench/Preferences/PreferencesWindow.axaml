@@ -3,25 +3,12 @@
         xmlns:wb="using:NanoVideo.Desktop.Workbench"
         x:Class="NanoVideo.Desktop.Workbench.PreferencesWindow"
         x:DataType="wb:PreferencesViewModel" Title="{DynamicResource NV.SettingsTitle}"
-        Width="780" Height="520" MinWidth="668" MinHeight="412" WindowStartupLocation="CenterOwner">
+        Width="880" Height="620" MinWidth="724" MinHeight="412" WindowStartupLocation="CenterOwner">
   <Window.Styles>
     <StyleInclude Source="avares://nano-video/Workbench/Preferences/SettingsStyles.axaml"/>
-    <Style Selector="TabControl#Pages /template/ ItemsPresenter">
-      <Setter Property="Margin" Value="0,43,0,0"/>
-    </Style>
-    <Style Selector="TabControl#Pages.searching /template/ ItemsPresenter">
-      <Setter Property="IsVisible" Value="False"/>
-    </Style>
-    <Style Selector=":is(Control).preference-match">
-      <Setter Property="AdornerLayer.Adorner">
-        <Template>
-          <Border IsHitTestVisible="False" CornerRadius="5" BorderThickness="2" BorderBrush="{DynamicResource WorkbenchAccent}"/>
-        </Template>
-      </Setter>
-    </Style>
   </Window.Styles>
   <Grid RowDefinitions="*,Auto">
-    <TabControl x:Name="Pages" Classes.searching="{Binding Searching}" TabStripPlacement="Left">
+    <TabControl x:Name="Pages" Classes="settings-pages" TabStripPlacement="Left">
       <TabItem x:Name="GeneralTab" Header="{DynamicResource NV.General}">
         <TabItem.Icon>
           <wb:WorkbenchIcon Kind="Settings"/>
@@ -70,7 +57,7 @@
           <wb:WorkbenchIcon Kind="Code"/>
         </TabItem.Icon>
         <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-          <Grid Margin="22,18" RowDefinitions="Auto,Auto,Auto,Auto" ColumnDefinitions="2*,3*" RowSpacing="8" ColumnSpacing="14">
+          <Grid Margin="22,18" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="2*,3*" RowSpacing="8" ColumnSpacing="14">
             <ContentControl Grid.ColumnSpan="2" Classes="section" Content="{DynamicResource NV.ScriptEditor}"/>
             <TextBlock Grid.Row="1" Grid.Column="0" Classes="field" Text="{DynamicResource NV.OpenScripts}"/>
             <ComboBox x:Name="ScriptsSelector" Grid.Row="1" Grid.Column="1" ItemsSource="{Binding ScriptModes}" SelectedIndex="{Binding ScriptMode,Mode=TwoWay}"
@@ -86,6 +73,21 @@
                 <wb:WorkbenchIcon Kind="FolderOpen"/>
               </Button>
             </Grid>
+            <TextBlock Grid.Row="4" Classes="field" Text="{DynamicResource NV.Settings.Arguments}"/>
+            <TextBox Grid.Row="4" Grid.Column="1" Name="ArgumentsInput" Text="{Binding Arguments,Mode=TwoWay}"
+                     PlaceholderText="{DynamicResource NV.Settings.Auto}" ToolTip.Tip="{}{project} {directory} {file} {line} {column}"/>
+            <StackPanel Grid.Row="5" Grid.Column="1" Spacing="3">
+              <TextBlock Classes="settings-note" Text="{}{project} {directory} {file} {line} {column}"/>
+              <TextBlock Classes="settings-note" Text="{Binding PreviewCommand}"/>
+            </StackPanel>
+            <TextBlock Grid.Row="6" Classes="field" Text="{DynamicResource NV.Settings.Extensions}"/>
+            <TextBox Grid.Row="6" Grid.Column="1" Name="ExtensionsInput" Text="{Binding Extensions,Mode=TwoWay}" PlaceholderText=".json, .csv, .xml"/>
+            <ContentControl Grid.Row="7" Grid.ColumnSpan="2" Name="IdeFilesTitle" Classes="section" Margin="0,10,0,0"
+                            Content="{DynamicResource NV.Settings.IdeFiles}"/>
+            <CheckBox Grid.Row="8" Grid.Column="1" Name="ShaderFiles" IsChecked="{Binding IncludeShaders,Mode=TwoWay}" Content="{DynamicResource NV.Settings.ShaderFiles}"/>
+            <CheckBox Grid.Row="9" Grid.Column="1" Name="AssemblyFiles" IsChecked="{Binding IncludeDefinitions,Mode=TwoWay}" Content="{DynamicResource NV.Settings.AssemblyFiles}"/>
+            <CheckBox Grid.Row="10" Grid.Column="1" Name="ExtraFiles" IsChecked="{Binding IncludeExtra,Mode=TwoWay}" Content="{DynamicResource NV.Settings.ExtraFiles}"/>
+            <Button Grid.Row="11" Grid.Column="1" Name="RegenerateButton" Content="{DynamicResource NV.RegenerateIde}" IsEnabled="{Binding HasProject}" Click="Regenerate"/>
           </Grid>
         </ScrollViewer>
       </TabItem>
@@ -121,7 +123,7 @@
                 <Setter Property="Background" Value="{DynamicResource WorkbenchSurface}"/>
               </Style>
               <Style Selector="ListBoxItem:selected /template/ ContentPresenter, ListBoxItem:selected:pointerover /template/ ContentPresenter">
-                <Setter Property="Background" Value="#2C4A45"/>
+                <Setter Property="Background" Value="{DynamicResource WorkbenchListSelection}"/>
               </Style>
             </ListBox.Styles>
             <ListBox.ItemTemplate>
@@ -208,6 +210,47 @@
           </Grid>
         </ScrollViewer>
       </TabItem>
+      <TabItem x:Name="ThemeTab" Header="{DynamicResource NV.Theme.Appearance}">
+        <wb:ThemeSettingsView x:Name="ThemeView"/>
+      </TabItem>
+      <TabItem x:Name="MediaTab" Header="{DynamicResource NV.Settings.Media}">
+        <Grid Margin="22,18" RowDefinitions="Auto,Auto,Auto,Auto" ColumnDefinitions="2*,3*" RowSpacing="10" ColumnSpacing="14">
+          <ContentControl Classes="section" Grid.ColumnSpan="2" Content="{DynamicResource NV.Settings.Media}"/>
+          <TextBlock Grid.Row="1" Classes="field" Text="{DynamicResource NV.AssetImages}"/>
+          <Grid Grid.Row="1" Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="6">
+            <TextBox Name="ImageEditor" PlaceholderText="{DynamicResource NV.DefaultApp}" Text="{Binding ImageApplication,Mode=TwoWay}" ToolTip.Tip="{Binding #ImageEditor.Text}"/>
+            <Button Grid.Column="1" Classes="browse" Click="BrowseApplication" Tag="{Binding #ImageEditor}">
+              <wb:WorkbenchIcon Kind="FolderOpen"/>
+            </Button>
+          </Grid>
+          <TextBlock Grid.Row="2" Classes="field" Text="{DynamicResource NV.AssetAudio}"/>
+          <Grid Grid.Row="2" Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="6">
+            <TextBox Name="AudioEditor" PlaceholderText="{DynamicResource NV.DefaultApp}" Text="{Binding AudioApplication,Mode=TwoWay}" ToolTip.Tip="{Binding #AudioEditor.Text}"/>
+            <Button Grid.Column="1" Classes="browse" Click="BrowseApplication" Tag="{Binding #AudioEditor}">
+              <wb:WorkbenchIcon Kind="FolderOpen"/>
+            </Button>
+          </Grid>
+          <TextBlock Grid.Row="3" Classes="field" Text="{DynamicResource NV.AssetVideos}"/>
+          <Grid Grid.Row="3" Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="6">
+            <TextBox Name="VideoEditor" PlaceholderText="{DynamicResource NV.DefaultApp}" Text="{Binding VideoApplication,Mode=TwoWay}" ToolTip.Tip="{Binding #VideoEditor.Text}"/>
+            <Button Grid.Column="1" Classes="browse" Click="BrowseApplication" Tag="{Binding #VideoEditor}">
+              <wb:WorkbenchIcon Kind="FolderOpen"/>
+            </Button>
+          </Grid>
+        </Grid>
+      </TabItem>
+      <TabItem x:Name="WorkbenchTab" Header="{DynamicResource NV.Settings.Workbench}">
+        <Grid Margin="22,18" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="2*,3*" RowSpacing="10" ColumnSpacing="14">
+          <ContentControl Classes="section" Grid.ColumnSpan="2" Content="{DynamicResource NV.Assets}"/>
+          <CheckBox Grid.Row="1" Grid.Column="1" Name="TwoColumns" IsChecked="{Binding TwoColumns,Mode=TwoWay}" Content="{DynamicResource NV.Settings.TwoColumns}"/>
+          <TextBlock Grid.Row="2" Classes="field" Text="{DynamicResource NV.ProjectScale}"/>
+          <Slider Grid.Row="2" Grid.Column="1" Name="ThumbnailSize" Minimum="16" Maximum="128" Value="{Binding ThumbnailSize,Mode=TwoWay}"/>
+          <ContentControl Classes="section" Grid.Row="3" Grid.ColumnSpan="2" Content="{DynamicResource NV.Timeline}"/>
+          <CheckBox Grid.Row="4" Grid.Column="1" Name="Snap" IsChecked="{Binding Snap,Mode=TwoWay}" Content="{DynamicResource NV.SequenceSnap}"/>
+          <TextBlock Grid.Row="5" Classes="field" Text="{DynamicResource NV.Settings.Mode}"/>
+          <ComboBox Grid.Row="5" Grid.Column="1" Name="EditMode" ItemsSource="{Binding EditModes}" SelectedIndex="{Binding EditMode,Mode=TwoWay}"/>
+        </Grid>
+      </TabItem>
     </TabControl>
     <Grid Width="{StaticResource SettingsSidebarWidth}" HorizontalAlignment="Left" RowDefinitions="Auto,*,Auto"
           Margin="0,12,0,10" RowSpacing="10">
@@ -223,6 +266,7 @@
           </Button>
         </TextBox.InnerRightContent>
       </TextBox>
+      <TreeView Grid.Row="1" x:Name="Categories" Classes="settings-tree" Margin="6,0,7,0" IsVisible="{Binding !Searching}"/>
       <ListBox Grid.Row="1" x:Name="SearchResults" ItemsSource="{Binding Results}" IsVisible="{Binding Searching}"
                Background="Transparent" Padding="0" Margin="6,0,7,0" BorderThickness="0"
                ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="{DynamicResource NV.Settings.Search}"
@@ -234,7 +278,7 @@
             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
           </Style>
           <Style Selector="ListBoxItem:selected /template/ ContentPresenter, ListBoxItem:selected:pointerover /template/ ContentPresenter">
-            <Setter Property="Background" Value="#2C4A45"/>
+            <Setter Property="Background" Value="{DynamicResource WorkbenchListSelection}"/>
           </Style>
           <Style Selector="ListBoxItem:selected TextBlock.result-title">
             <Setter Property="Foreground" Value="{DynamicResource WorkbenchAccent}"/>
@@ -257,7 +301,7 @@
     <Border Grid.Row="1" Padding="18,11" Background="{DynamicResource WorkbenchSurface}"
             BorderBrush="{DynamicResource WorkbenchBorder}" BorderThickness="0,1,0,0">
       <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="9">
-        <TextBlock Text="{Binding Error}" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="#F4A687"/>
+        <TextBlock Text="{Binding Error}" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource WorkbenchWarning}"/>
         <Button Grid.Column="1" Classes="action" Content="{DynamicResource NV.Cancel}" IsCancel="True" Click="Cancel"/>
         <Button Grid.Column="2" x:Name="ApplyButton" Classes="action primary" Content="{DynamicResource NV.Apply}" Click="Apply"
                 IsEnabled="{Binding !Recording}"/>

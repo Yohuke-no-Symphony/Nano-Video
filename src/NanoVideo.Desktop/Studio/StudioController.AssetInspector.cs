@@ -34,6 +34,9 @@ internal sealed partial class StudioController
     private static string AssetType(AssetTreeRow row) => row switch
     {
         { IsFolder: true } => UiLanguage.Get("InspectorFolder"),
+        { PluginType: { } type } => type.Role ?? UiLanguage.Get("Plugin.Type"),
+        { Resource: { } binary } when PluginLibraries.IsPlugin(binary) =>
+            UiLanguage.Get(PluginLibraries.IsManaged(binary) ? "Plugin.Managed" : "Plugin.Native"),
         { IsRigMask: true } => UiLanguage.Get("Animator.Mask"),
         { Type: "Rig" } => UiLanguage.Get("LayerRig"),
         { Type: "RigAnimation" } => UiLanguage.Get("Rig.Motion"),
@@ -176,6 +179,22 @@ internal sealed partial class StudioController
         if (row.Missing)
         {
             properties.Children.Add(new InspectorNotice(row.FilePath ?? row.Details, heading: UiLanguage.Resource("Missing")));
+            return;
+        }
+        if (row.PluginType is { } type && row.ParentId is { } id)
+        {
+            Field("Plugin.Type", type.FullName);
+            Field("Plugin.Assembly", assets.Model.Find(id)?.Name ?? "");
+            if (type.IsSettings || type.Role == "IDesktopExtension")
+            {
+                var state = HasPluginType(row) ? "Plugin.Loaded" : "Plugin.NotLoaded";
+                Field("Plugin.State", UiLanguage.Get(state));
+            }
+            return;
+        }
+        if (row.Resource is { } binary && PluginLibraries.IsPlugin(binary))
+        {
+            properties.Children.Add(PluginInspector(binary));
             return;
         }
         if (InspectDataAsset(row))

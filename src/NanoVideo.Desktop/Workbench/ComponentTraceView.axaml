@@ -8,12 +8,12 @@
             Click="CopySymbolPath" Classes="flat" HorizontalAlignment="Left" ToolTip.Tip="{Binding Symbols}">
       <StackPanel Orientation="Horizontal" Spacing="5">
         <local:WorkbenchIcon Kind="Copy" Width="12" Height="12"/>
-        <TextBlock FontSize="11" Foreground="#AEB6BC" Text="Project.pdb" VerticalAlignment="Center"/>
+        <TextBlock FontSize="11" Foreground="{DynamicResource WorkbenchMuted}" Text="Project.pdb" VerticalAlignment="Center"/>
       </StackPanel>
     </Button>
     <Button IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
             Command="{Binding OpenSourceCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left">
-      <TextBlock Text="{Binding Error}" TextWrapping="Wrap" Foreground="#F39D86"/>
+      <TextBlock Text="{Binding Error}" TextWrapping="Wrap" Foreground="{DynamicResource WorkbenchError}"/>
     </Button>
   </StackPanel>
 </UserControl>

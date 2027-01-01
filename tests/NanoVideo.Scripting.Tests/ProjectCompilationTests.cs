@@ -163,6 +163,8 @@ public sealed class ProjectCompilationTests
         Assert.Single(Tokens(ScriptHighlightKind.Keyword), text => text == "class");
         Assert.Contains("Common", Tokens(ScriptHighlightKind.Namespace));
         Assert.Contains("@Glow", Tokens(ScriptHighlightKind.Type));
+        Assert.Contains("1", Tokens(ScriptHighlightKind.Number));
+        Assert.Contains("Read", Tokens(ScriptHighlightKind.Method));
         Assert.Equal(2, Tokens(ScriptHighlightKind.Type).Count(text => text == "Signal"));
         Assert.Equal(["using System.Text;"], Tokens(ScriptHighlightKind.UnusedImport));
         Assert.Contains("\"class Glow\"", Tokens(ScriptHighlightKind.Literal));

@@ -11,7 +11,7 @@
       <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchBorder}" />
     </Style>
     <Style Selector="ListBoxItem.drop /template/ ContentPresenter">
-      <Setter Property="Background" Value="#28514C" />
+      <Setter Property="Background" Value="{DynamicResource WorkbenchListSelection}" />
     </Style>
     <Style Selector="Button.tool">
       <Setter Property="Width" Value="24" />
@@ -25,7 +25,7 @@
       <Setter Property="HorizontalAlignment" Value="Stretch" />
     </Style>
     <Style Selector="TextBox.invalid">
-      <Setter Property="BorderBrush" Value="#FF827E" />
+      <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchError}" />
       <Setter Property="ToolTip.Tip" Value="{DynamicResource NV.NodeNameRequired}" />
     </Style>
     <Style Selector="TextBox#BlackboardNumber">
@@ -76,24 +76,24 @@
                   <wb:NumericDragLabel Text="{DynamicResource NV.SequenceValue}" Input="{Binding #BlackboardNumber}" Loaded="OnLabelLoaded"
                                        ToolTip.Tip="{DynamicResource NV.GraphDefaultNumber}" />
                   <TextBox Grid.Column="1" x:Name="BlackboardNumber" Text="{Binding Literal, Mode=OneWay}"
-                           Foreground="#FFB565" PlaceholderText="{DynamicResource NV.GraphDefaultNumber}"
+                           Foreground="{DynamicResource WorkbenchNumber}" PlaceholderText="{DynamicResource NV.GraphDefaultNumber}"
                            AutomationProperties.Name="{DynamicResource NV.GraphDefaultNumber}"
                            KeyDown="OnFieldKeyDown" LostFocus="OnFieldLostFocus" />
                 </Grid>
               </Grid>
               <UniformGrid Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3" Rows="1" IsVisible="{Binding IsVector}">
                 <Grid ColumnDefinitions="Auto,*" ColumnSpacing="3" Margin="0,0,3,0">
-                  <wb:NumericDragLabel Text="{DynamicResource NV.VectorAxisX}" Input="{Binding #BlackboardX}" Loaded="OnLabelLoaded" Foreground="#F19B91" />
+                  <wb:NumericDragLabel Text="{DynamicResource NV.VectorAxisX}" Input="{Binding #BlackboardX}" Loaded="OnLabelLoaded" Foreground="{DynamicResource WorkbenchAxisX}" />
                   <TextBox Grid.Column="1" x:Name="BlackboardX" Text="{Binding X, Mode=OneWay}" AutomationProperties.Name="{DynamicResource NV.VectorAxisX}"
                            KeyDown="OnFieldKeyDown" LostFocus="OnFieldLostFocus" />
                 </Grid>
                 <Grid ColumnDefinitions="Auto,*" ColumnSpacing="3" Margin="0,0,3,0">
-                  <wb:NumericDragLabel Text="{DynamicResource NV.VectorAxisY}" Input="{Binding #BlackboardY}" Loaded="OnLabelLoaded" Foreground="#8AD5BF" />
+                  <wb:NumericDragLabel Text="{DynamicResource NV.VectorAxisY}" Input="{Binding #BlackboardY}" Loaded="OnLabelLoaded" Foreground="{DynamicResource WorkbenchAxisY}" />
                   <TextBox Grid.Column="1" x:Name="BlackboardY" Text="{Binding Y, Mode=OneWay}" AutomationProperties.Name="{DynamicResource NV.VectorAxisY}"
                            KeyDown="OnFieldKeyDown" LostFocus="OnFieldLostFocus" />
                 </Grid>
                 <Grid ColumnDefinitions="Auto,*" ColumnSpacing="3" Margin="0,0,3,0" IsVisible="{Binding IsTriple}">
-                  <wb:NumericDragLabel Text="{DynamicResource NV.VectorAxisZ}" Input="{Binding #BlackboardZ}" Loaded="OnLabelLoaded" Foreground="#91B8F5" />
+                  <wb:NumericDragLabel Text="{DynamicResource NV.VectorAxisZ}" Input="{Binding #BlackboardZ}" Loaded="OnLabelLoaded" Foreground="{DynamicResource WorkbenchAxisZ}" />
                   <TextBox Grid.Column="1" x:Name="BlackboardZ" Text="{Binding Z, Mode=OneWay}" AutomationProperties.Name="{DynamicResource NV.VectorAxisZ}"
                            KeyDown="OnFieldKeyDown" LostFocus="OnFieldLostFocus" />
                 </Grid>

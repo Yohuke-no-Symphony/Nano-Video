@@ -63,8 +63,14 @@ public sealed class ProjectSettingsTests
             Assert.NotEmpty(Assert.IsType<ProjectSettingsViewModel>(dialog.DataContext).Error);
             Assert.Same(original, studio.Document);
             dialog.NamespaceField.Text = "Show.Scripts";
-            Assert.Empty(dialog.GetVisualDescendants().OfType<TabControl>());
-            Assert.Equal(2, dialog.GetVisualDescendants().OfType<TextBox>().Count());
+            Assert.True(dialog.Categories.IsEffectivelyVisible);
+            var branch = dialog.Categories.Items.Cast<TreeViewItem>()
+                .Single(item => Equals(item.Header, UiLanguage.Get("Timeline")));
+            dialog.Categories.SelectedItem = Assert.Single(branch.Items);
+            Render(dialog);
+            Assert.Same(dialog.ClipTab, dialog.Pages.SelectedItem);
+            dialog.ImageLength.Value = 3.5m;
+            dialog.TransitionLength.Value = 0.75m;
             dialog.ApplyButton.RaiseEvent(new(Button.ClickEvent));
             await request;
             Assert.Empty(window.OwnedWindows);
@@ -75,6 +81,7 @@ public sealed class ProjectSettingsTests
 
             await Execute("Undo");
             Assert.Equal(original.Name, studio.Document.Name);
+            Assert.Equal(original.Defaults, studio.Document.Defaults);
             Assert.Equal(original.ScriptNamespace, studio.Document.ScriptNamespace);
             await Execute("Redo");
             var project = XDocument.Load(ScriptWorkspace.Export(studio.File!));
@@ -82,6 +89,8 @@ public sealed class ProjectSettingsTests
             await Execute("Save");
             var reopened = ProjectStore.Open(file.Path).Document;
             Assert.Equal("Renamed", reopened.Name);
+            Assert.Equal(3.5, reopened.Defaults.ImageSeconds);
+            Assert.Equal(0.75, reopened.Defaults.TransitionSeconds);
             Assert.Equal("Show.Scripts", reopened.ScriptNamespace);
             Assert.Equal(original.FrameRate, reopened.FrameRate);
             Assert.Equal(original.ScriptNamespace, ProjectDocument.CreateDefault("Other").ScriptNamespace);

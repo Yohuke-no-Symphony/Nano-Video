@@ -1,16 +1,25 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Timeline;
 
-internal sealed class TimelineMinimapThumb(PlaybackViewModel model) : Control
+internal sealed class TimelineMinimapThumb : Control
 {
+    private readonly PlaybackViewModel model;
+
+    public TimelineMinimapThumb(PlaybackViewModel model)
+    {
+        this.model = model;
+        WorkbenchTheme.Watch(this);
+    }
+
     private const double MINIMUM_WIDTH = 18;
     private static readonly IBrush shade = Brush.Parse("#660A0C10");
-    private static readonly IBrush highlight = Brush.Parse("#2073D8C1");
-    private static readonly Pen border = new(TimelinePaint.Accent);
-    private static readonly Pen grip = new(Brush.Parse("#28514C"));
+    private static IBrush HighlightBrush => WorkbenchTheme.Brush("WorkbenchMarquee");
+    private static Pen BorderPen => WorkbenchTheme.Stroke("WorkbenchAccent");
+    private static Pen GripPen => WorkbenchTheme.Stroke("WorkbenchListOutline");
 
     public Rect Viewport
     {
@@ -36,7 +45,7 @@ internal sealed class TimelineMinimapThumb(PlaybackViewModel model) : Control
         }
         context.FillRectangle(shade, new(0, 0, box.Left, box.Height));
         context.FillRectangle(shade, new(box.Right, 0, Math.Max(0, Bounds.Width - box.Right), box.Height));
-        context.DrawRectangle(highlight, border, box.Deflate(.5), 2, 2);
+        context.DrawRectangle(HighlightBrush, BorderPen, box.Deflate(.5), 2, 2);
         Handle(box.Left);
         Handle(box.Right - 5);
         if (model.Range.Duration > 0)
@@ -48,7 +57,7 @@ internal sealed class TimelineMinimapThumb(PlaybackViewModel model) : Control
         void Handle(double left)
         {
             context.FillRectangle(TimelinePaint.Accent, new(left, 0, 5, box.Height), 2);
-            context.DrawLine(grip, new(left + 2.5, 4), new(left + 2.5, box.Height - 4));
+            context.DrawLine(GripPen, new(left + 2.5, 4), new(left + 2.5, box.Height - 4));
         }
     }
 }

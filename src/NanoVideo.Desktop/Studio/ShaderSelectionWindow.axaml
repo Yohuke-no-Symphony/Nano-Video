@@ -17,7 +17,7 @@
           <TextBlock Grid.Column="1" Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
         </Grid>
         <Border Grid.Row="1" CornerRadius="7" ClipToBounds="True" Background="#111417"
-                BorderThickness="1" BorderBrush="#35393D">
+                BorderThickness="1" BorderBrush="{DynamicResource WorkbenchBorder}">
           <Panel>
             <w:WorkbenchIcon Classes="asset" Kind="{Binding Icon}" Width="40" Height="40"
                              IsVisible="{Binding #Thumbnail.Source, Converter={x:Static ObjectConverters.IsNull}}" />
@@ -40,7 +40,7 @@
       <Setter Property="Margin" Value="0,1"/>
     </Style>
     <Style Selector="ListBoxItem:selected /template/ ContentPresenter, ListBoxItem:selected:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="#284945"/>
+      <Setter Property="Background" Value="{DynamicResource WorkbenchListSelection}"/>
     </Style>
     <Style Selector="ListBox.tabs ListBoxItem">
       <Setter Property="HorizontalContentAlignment" Value="Center"/>
@@ -54,11 +54,11 @@
       <Setter Property="Foreground" Value="{DynamicResource WorkbenchAccent}"/>
     </Style>
     <Style Selector="Border.icon">
-      <Setter Property="Background" Value="#39334D"/>
+      <Setter Property="Background" Value="{DynamicResource WorkbenchClipEffect}"/>
       <Setter Property="CornerRadius" Value="7"/>
     </Style>
     <Style Selector="Border.icon.graph">
-      <Setter Property="Background" Value="#273E53"/>
+      <Setter Property="Background" Value="{DynamicResource WorkbenchClipVideo}"/>
     </Style>
     <Style Selector="ContentControl.sample">
       <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
@@ -79,7 +79,7 @@
       <Setter Property="Text" Value="{DynamicResource NV.ShaderKept}"/>
     </Style>
     <Style Selector="TextBlock.state.unmatched">
-      <Setter Property="Foreground" Value="#F2BC89"/>
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchWarning}"/>
       <Setter Property="Text" Value="{DynamicResource NV.ShaderUnmatched}"/>
     </Style>
   </Window.Styles>
@@ -87,7 +87,7 @@
     <w:WindowHeader x:Name="Header"/>
     <Grid Grid.Row="1" ColumnDefinitions="0.41*,0.59*">
       <Border BorderThickness="0,0,1,0" BorderBrush="{DynamicResource WorkbenchBorder}"
-              Padding="14" Background="#202225">
+              Padding="14" Background="{DynamicResource WorkbenchBackground}">
         <Grid RowDefinitions="Auto,Auto,*" RowSpacing="10">
           <TextBox x:Name="Search" Text="{Binding Query, Mode=TwoWay}" PlaceholderText="{DynamicResource NV.InspectorFindAsset}">
             <TextBox.InnerLeftContent>
@@ -95,7 +95,7 @@
             </TextBox.InnerLeftContent>
           </TextBox>
           <ListBox Grid.Row="1" Classes="tabs" IsVisible="{Binding HasGraphs}" SelectedIndex="{Binding Category, Mode=TwoWay}"
-                   Background="#16191B" CornerRadius="6" Padding="3" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                   Background="{DynamicResource WorkbenchField}" CornerRadius="6" Padding="3" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
             <ListBox.ItemsPanel>
               <ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate>
             </ListBox.ItemsPanel>
@@ -143,7 +143,7 @@
           <ProgressBar IsVisible="{Binding Busy}" IsIndeterminate="True" Height="2" VerticalAlignment="Top"/>
           <TextBlock IsVisible="{Binding ShowEmpty}" Text="{DynamicResource NV.ShaderNoParameters}" Classes="muted" HorizontalAlignment="Center"/>
           <TextBlock Text="{Binding Candidate.Status}" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Top"/>
-          <TextBlock Text="{Binding Error}" Foreground="#F2BC89" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Error}"/>
+          <TextBlock Text="{Binding Error}" Foreground="{DynamicResource WorkbenchWarning}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Error}"/>
           <ScrollViewer HorizontalScrollBarVisibility="Disabled">
             <ItemsControl ItemsSource="{Binding Parameters}" Margin="0,0,8,0">
               <ItemsControl.ItemTemplate>

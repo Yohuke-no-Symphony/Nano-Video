@@ -8,7 +8,7 @@ internal static class WorkbenchCommandCatalog
     [
         .. Group("File", "Welcome", "New", "Open", "OpenWindow", "CloseProject", "Save", "SaveAs", "Restore", "VersionManage",
             "AssetPackageImport", "AssetPackageExport"),
-        .. Group("Edit", "Undo", "Redo", "UndoProject", "RedoProject", "ProjectSettings", "DesktopExtensions", "Settings"),
+        .. Group("Edit", "Undo", "Redo", "UndoProject", "RedoProject", "ProjectSettings", "Settings"),
         .. Group("Assets", "Import", "Refresh"),
         .. Group("Code", "EditNode", "OpenIde", "EditorToolChoose", "RegenerateIde", "ImportScript", "ExportScript", "Trust", "Revoke"),
         .. Group("File", "Export"),

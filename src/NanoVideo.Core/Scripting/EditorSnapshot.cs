@@ -8,6 +8,7 @@ namespace NanoVideo.Core.Scripting;
 /// <summary>A read-only view of the current timeline and project resources. Reads content on demand from this session.</summary>
 public sealed record EditorSnapshot(long Revision, Guid TimelineId, string TimelineName, int Width, int Height, FrameRate FrameRate)
 {
+    public SettingsValues Settings { get; init; } = new();
     public ImmutableArray<TimelineMarker> Markers { get; init; } = [];
     public Guid? AlignmentMarkerId { get; init; }
     public ImmutableArray<TimelineVariable> Variables { get; init; } = [];
@@ -44,6 +45,7 @@ public sealed record EditorSnapshot(long Revision, Guid TimelineId, string Timel
         }
         return new(revision, project.TimelineId, project.TimelineName, project.Width, project.Height, project.FrameRate)
         {
+            Settings = project.Settings,
             Markers = [.. sequence.Markers],
             AlignmentMarkerId = sequence.AlignmentMarkerId,
             Variables = [.. sequence.Blackboard.Variables.Select(Copy)],

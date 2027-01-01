@@ -14,6 +14,8 @@ public sealed partial class AssetTreeView
     internal Func<IEnumerable<MenuItem>>? DataCreationItems { get; set; }
 
     internal event Action<Guid[]>? ExportAssetPackageRequested;
+    internal event Action<AssetTreeRow>? EditMediaRequested;
+    internal Func<ProjectResource, bool>? OpenInScriptEditor { get; set; }
     internal event Action<Guid[]>? ReimportRequested;
     internal event Action<AssetTreeRow>? ExtractAssetRequested;
     internal event Action<Guid, bool>? DependenciesRequested;
@@ -284,6 +286,10 @@ public sealed partial class AssetTreeView
             }
             if (row.Asset is not null && !row.Missing)
             {
+                if (row is { ReadOnly: false, FilePath: not null, Asset.Kind: AssetKind.Image or AssetKind.Video or AssetKind.Audio })
+                {
+                    ActionItem("OpenWindow", "Settings.EditMedia", () => EditMediaRequested?.Invoke(row));
+                }
                 ActionItem("OpenWindow", "ProjectOpenSystem", () => _ = ApplyAsync(() => ShowFile(row.FilePath, false)));
                 ActionItem("Relink", "Relink", () => RelinkRequested?.Invoke());
             }

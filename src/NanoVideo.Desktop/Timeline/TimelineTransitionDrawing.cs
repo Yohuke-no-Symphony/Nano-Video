@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Media;
 using Avalonia.Media.TextFormatting;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Timeline;
 
@@ -12,10 +13,10 @@ internal static class TimelineTransitionDrawing
     private const double MIN_WIDTH = 4;
     private const double GAP = 4;
     private const double PADDING = 7;
-    private static readonly IBrush fill = Brush.Parse("#222D3A");
-    private static readonly IBrush selectedFill = Brush.Parse("#203F42");
-    private static readonly IBrush dormantFill = Brush.Parse("#303337");
-    private static readonly Pen edge = new(Brush.Parse("#18212C"));
+    private static IBrush Fill => WorkbenchTheme.Brush("WorkbenchTransition");
+    private static IBrush SelectedFill => WorkbenchTheme.Brush("WorkbenchClipSelected");
+    private static IBrush DormantFill => WorkbenchTheme.Brush("WorkbenchSection");
+    private static Pen EdgePen => WorkbenchTheme.Stroke("WorkbenchTrackBorder");
 
     public static void Draw(DrawingContext context, Rect span, double viewportLeft, double viewportRight, string name,
         bool enabled, bool selected)
@@ -23,8 +24,8 @@ internal static class TimelineTransitionDrawing
         var tint = !enabled ? TimelinePaint.Neutral : selected ? TimelinePaint.Accent : TimelinePaint.Transition;
         var width = Math.Max(MIN_WIDTH, span.Width);
         var area = new Rect(span.Center.X - width / 2, span.Center.Y - HEIGHT / 2, width, HEIGHT);
-        var outline = selected ? TimelinePaint.Active : edge;
-        var background = !enabled ? dormantFill : selected ? selectedFill : fill;
+        var outline = selected ? TimelinePaint.Active : EdgePen;
+        var background = !enabled ? DormantFill : selected ? SelectedFill : Fill;
         context.DrawRectangle(background, outline, area, 3, 3);
         if (width < MIN_ICON_WIDTH)
         {

@@ -20,7 +20,7 @@
       <Setter Property="Foreground" Value="{DynamicResource WorkbenchMuted}" />
     </Style>
   </UserControl.Styles>
-  <Border Background="#24101519" BorderBrush="#4C739DAC" BorderThickness="1,0,0,0" Padding="3,0,0,0">
+  <Border Background="{DynamicResource WorkbenchGroupShade}" BorderBrush="{DynamicResource WorkbenchListOutline}" BorderThickness="1,0,0,0" Padding="3,0,0,0">
     <StackPanel Spacing="2">
       <Grid ColumnDefinitions="*,Auto">
         <Button Classes="flat" Command="{Binding Expand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
@@ -39,7 +39,7 @@
             </Button>
       </Grid>
       <TextBlock Text="{Binding Error}" IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
-                 Foreground="#E5AC74" TextWrapping="Wrap" ToolTip.Tip="{Binding Error}" Margin="6,0,2,3" MaxLines="3" />
+                 Foreground="{DynamicResource WorkbenchWarning}" TextWrapping="Wrap" ToolTip.Tip="{Binding Error}" Margin="6,0,2,3" MaxLines="3" />
       <wb:DeferredPanel Active="{Binding Expanded}">
         <DataTemplate x:DataType="studio:DriverStackViewModel">
           <StackPanel Spacing="2">

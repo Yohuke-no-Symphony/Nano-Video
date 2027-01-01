@@ -37,7 +37,7 @@ See the [developer guide](development.md) for extension steps and [asset package
 
 `Core` stores rigs, poses, motions, layered controllers and timed text ranges. Motions and controllers share a `DataAssetDocument` wrapper. `Builtins` samples the layers at the requested time and solves the [character binding](rig-animation.md). `Pipeline` resolves each instance and sends the deformed triangles to `Rendering`. The text and VFX paths share [timed glyph transforms](materials-and-styles.md#give-words-their-own-timing) after shaping. An independent composition copy includes runtime helpers and keeps the existing project editor registrations.
 
-`Desktop` owns the [workbench controls](workbench-panels.md), docking and native extension lifecycle. Project [editor windows and inspectors](editor-windows.md) exchange view state and edit requests with the script worker. The host validates edits against the current revision. A render snapshot excludes editor-only tools. Desktop extensions are installed and authorized separately from project scripts.
+`Desktop` owns the [workbench controls](workbench-panels.md), docking and native extension lifecycle. Project [editor windows and inspectors](editor-windows.md) exchange view state and edit requests with the script worker. The host validates edits against the current revision. A render snapshot excludes editor-only tools. Project authorization covers desktop tools running in the main process and project libraries.
 
 ## Localization
 

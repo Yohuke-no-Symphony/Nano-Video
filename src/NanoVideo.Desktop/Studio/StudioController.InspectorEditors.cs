@@ -14,7 +14,7 @@ internal sealed partial class StudioController
     {
         var catalogue = InspectorVersion?.AvailableEditors.Inspectors;
         var active = catalogue?.HasRegistrations == true && trust.IsTrusted && InspectorVersion?.Success == true;
-        if (!active && !host.Extensions.HasInspectors)
+        if (!active && !extensions.HasInspectors)
         {
             renderDefault();
             return;
@@ -39,7 +39,7 @@ internal sealed partial class StudioController
             }
         }
         var binding = InspectorBinding.ForBuiltin(target, owner, effect?.Id ?? owner, parameters, values, UiLanguage.Get);
-        if (!host.Extensions.Handles(binding) && (!active || catalogue!.Editor(target) is null &&
+        if (!extensions.Handles(binding) && (!active || catalogue!.Editor(target) is null &&
             !binding.Fields.Any(port => catalogue.Drawer(target, port) is not null)))
         {
             renderDefault();

@@ -13,8 +13,34 @@ internal sealed partial class PreferencesWindow
     private Control? activeTarget;
     private Control? highlighted;
 
+    private void ReloadPageIndex()
+    {
+        IndexSettings();
+        model.RefreshLabels();
+    }
+
     private void IndexSettings()
     {
+        navigation.Clear();
+        destinations.Clear();
+        navigation.Add(GeneralTab, "General");
+        navigation.Add(ThemeTab, "Theme.Appearance", ThemeView.SearchFields.First().Target);
+        foreach (var group in ThemeView.SearchFields.Where(field => field.Section is not null).GroupBy(field => field.Section))
+        {
+            navigation.Add(ThemeTab, "Theme.Appearance/Settings.Colors/" + group.Key, ThemeView.GroupTarget(group.Key!));
+        }
+        navigation.Add(ToolsTab, "Tools");
+        navigation.Add(ToolsTab, "Tools/ScriptEditor", ScriptsSelector);
+        navigation.Add(ToolsTab, "Tools/Settings.IdeFiles", IdeFilesTitle);
+        navigation.Add(MediaTab, "Tools/Settings.Media");
+        navigation.Add(WorkbenchTab, "Settings.Workbench");
+        navigation.Add(ShortcutsTab, "Shortcuts");
+        navigation.Add(McpTab, "MCP");
+        navigation.Add(RenderPipelineTab, "Settings.RenderPipeline");
+        AddPage(ThemeTab, "Theme.Appearance", ThemeView.SearchFields.ToArray());
+        pluginPages.Index(navigation, destinations);
+        navigation.Select(Pages.SelectedItem as TabItem ?? GeneralTab);
+
         void AddPage(TabItem page, string category, params (string? Section, string Key, Control Target)[] fields)
         {
             foreach (var (section, key, target) in fields)
@@ -35,7 +61,18 @@ internal sealed partial class PreferencesWindow
         AddPage(ToolsTab, "Tools",
             ("ScriptEditor", "OpenScripts", ScriptsSelector),
             ("ScriptEditor", "Ide", EditorSelector),
-            ("ScriptEditor", "EditorLocation", EditorInput));
+            ("ScriptEditor", "EditorLocation", EditorInput),
+            ("ScriptEditor", "Settings.Arguments", ArgumentsInput),
+            ("ScriptEditor", "Settings.Extensions", ExtensionsInput),
+            ("Settings.IdeFiles", "Settings.ShaderFiles", ShaderFiles),
+            ("Settings.IdeFiles", "Settings.AssemblyFiles", AssemblyFiles),
+            ("Settings.IdeFiles", "Settings.ExtraFiles", ExtraFiles),
+            ("Settings.IdeFiles", "RegenerateIde", RegenerateButton));
+        AddPage(MediaTab, "Tools/Settings.Media",
+            (null, "AssetImages", ImageEditor), (null, "AssetVideos", VideoEditor), (null, "AssetAudio", AudioEditor));
+        AddPage(WorkbenchTab, "Settings.Workbench",
+            (null, "Settings.TwoColumns", TwoColumns), (null, "ProjectScale", ThumbnailSize),
+            ("Timeline", "SequenceSnap", Snap), ("Timeline", "Settings.Mode", EditMode));
         AddPage(ShortcutsTab, "Shortcuts",
             (null, "Filter", CommandFilter));
         AddPage(McpTab, "MCP",
@@ -126,6 +163,7 @@ internal sealed partial class PreferencesWindow
 
         var (page, target) = destinations[result];
         Pages.SelectedItem = page;
+        navigation.Select(page, target);
         activeTarget = target;
         UpdateHighlight(target);
     }

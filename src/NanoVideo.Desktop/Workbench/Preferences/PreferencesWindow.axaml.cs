@@ -3,6 +3,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using NanoVideo.Desktop.Automation;
 using NanoVideo.Desktop.Studio;
+using NanoVideo.Desktop.ScriptProjects;
 
 namespace NanoVideo.Desktop.Workbench;
 
@@ -10,22 +11,45 @@ internal sealed partial class PreferencesWindow : Window
 {
     private readonly StudioHost host;
     private readonly PreferencesViewModel model;
+    private readonly bool initialColumns;
+    private readonly double initialSize;
+    private readonly StudioController? studio;
+    private readonly SettingsNavigation navigation;
+    private readonly PluginSettingsPages pluginPages;
     private Key? captured;
     private bool closing;
     internal McpSettingsViewModel Mcp { get; }
 
     public PreferencesWindow(StudioHost host, IReadOnlyList<WorkbenchAction>? commands = null,
-        IMcpSettingsService? mcpService = null)
+        IMcpSettingsService? mcpService = null, StudioController? studio = null, string? typeName = null)
     {
         this.host = host;
+        this.studio = studio;
         InitializeComponent();
         WindowHeader.Attach(this);
         Mcp = new(mcpService ?? host.Automation, host.DirectoryPath);
         McpView.Initialize(Mcp, this);
         Closing += OnClosing;
-        Closed += (_, _) => Mcp.Dispose();
+        ThemeView.Initialize(host);
+        ThemeView.Invalid += () => Pages.SelectedItem = ThemeTab;
+        navigation = new(Categories, Pages);
+        pluginPages = new(Pages, studio, true, host.Settings.PluginPreferences, ReloadPageIndex);
+        Closed += (_, _) =>
+        {
+            pluginPages.Dispose();
+            ThemeView.Dispose();
+            Mcp.Dispose();
+        };
         IndexSettings();
-        DataContext = model = new(host.Settings, commands ?? WorkbenchCommandCatalog.Actions, destinations.Keys);
+        DataContext = model = new(host.Settings, commands ?? WorkbenchCommandCatalog.Actions, destinations.Keys)
+        {
+            Solution = studio?.File is { } file ? ScriptWorkspace.SolutionPath(file) : null,
+            TwoColumns = host.WindowState.ProjectTwoColumns,
+            ThumbnailSize = host.WindowState.ProjectThumbnailSize > 0 ? host.WindowState.ProjectThumbnailSize : 64
+        };
+        initialColumns = model.TwoColumns;
+        initialSize = model.ThumbnailSize;
+        pluginPages.Focus(typeName);
         model.PropertyChanged += SearchChanged;
         model.Rendering.PropertyChanged += SearchChanged;
         Mcp.PropertyChanged += SearchChanged;
@@ -125,6 +149,38 @@ internal sealed partial class PreferencesWindow : Window
         }
     }
 
+    private async void Regenerate(object? sender, RoutedEventArgs e)
+    {
+        if (studio is null)
+        {
+            return;
+        }
+        try
+        {
+            model.Error = "";
+            RegenerateButton.IsEnabled = false;
+            await studio.RegenerateIdeAsync(this, model.Tools());
+        }
+        catch (Exception error)
+        {
+            model.Error = error.GetBaseException().Message;
+        }
+        finally
+        {
+            RegenerateButton.IsEnabled = model.HasProject;
+        }
+    }
+
+    private async void BrowseApplication(object? sender, RoutedEventArgs e)
+    {
+        var paths = await StudioUi.Pick(this, UiLanguage.Get("Settings.Media"), false,
+            OperatingSystem.IsWindows() ? "*.exe" : "*");
+        if (paths.Length > 0 && sender is Button { Tag: TextBox input })
+        {
+            input.Text = paths[0];
+        }
+    }
+
     private void Record(object? sender, RoutedEventArgs e)
     {
         model.Error = "";
@@ -139,13 +195,17 @@ internal sealed partial class PreferencesWindow : Window
     {
         try
         {
-            host.Configure(model.Build(host.Settings));
+            var settings = ThemeView.Build(model.Build(host.Settings));
+            host.Configure(settings with { PluginPreferences = pluginPages.Apply(settings.PluginPreferences) });
+            if (initialColumns != model.TwoColumns || initialSize != model.ThumbnailSize)
+            {
+                host.WindowState.SetAssetView(model.TwoColumns, model.ThumbnailSize);
+            }
             Close();
         }
-        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException
-            or ArgumentException or NotSupportedException)
+        catch (Exception ex)
         {
-            model.Error = ex.Message;
+            model.Error = ex.GetBaseException().Message;
         }
     }
 }

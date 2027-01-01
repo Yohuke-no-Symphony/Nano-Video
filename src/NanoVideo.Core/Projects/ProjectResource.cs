@@ -13,6 +13,9 @@ public sealed record ProjectResource(Guid Id, string Path, string Source = "")
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ImportProfile? ImportProfile { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PluginImportSettings? Plugin { get; init; }
+
     public bool Missing { get; init; }
     public string? Revision { get; init; }
 

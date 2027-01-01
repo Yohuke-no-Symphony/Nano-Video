@@ -312,6 +312,58 @@ public sealed class DrawVersionTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task SettingsDrivePreviewAndFrozenExportWithTheirOriginalAsset()
+    {
+        var image = Image("preset", SKColors.White);
+        var helper = new ScriptAsset(Guid.NewGuid(), "Code", "Palette", """
+            using NanoVideo.Scripting;
+            using NanoVideo.Core.Assets;
+            using NanoVideo.Core.Projects;
+            namespace NanoVideo.ProjectScripts;
+            [ProjectSettings("Demo/Style", Id = "demo.style")]
+            public sealed class Palette
+            {
+                [Input("red", "Red")] public bool Red { get; set; }
+                [Input("image", "Image")] public AssetRef<ProjectAsset> Image { get; set; }
+            }
+            """, []) { Path = "Assets/Palette.cs" };
+        var draw = NodeCatalog.Create("Draw", 0, 0) with
+        {
+            Label = "Tint",
+            Source = """
+                var palette = NanoVideo.Scripting.SettingsAccess.GetSettings<Palette>(frame);
+                return new DrawCommand(0, 0, 64, 64, palette.Red ? 0xFFFF0000u : 0xFF0000FFu);
+                """
+        };
+        var output = Subgraphs.Port(false, "Output", "Layer", 320, 0);
+        var graph = new GraphAsset(Guid.NewGuid(), "Draw", new([draw, output], [new(draw.Id, "layer", output.Id, "value")]))
+        {
+            Kind = GraphKind.Generator
+        };
+        var clip = new Clip(Guid.NewGuid(), "Splash", ClipKind.Effect, 0, .2) { Generator = new(Guid.NewGuid(), graph.Id) };
+        SettingsValues Page(bool red) => new SettingsValues().Set("demo.style",
+            JsonSerializer.SerializeToElement(new { red, image = new NanoVideo.Core.Assets.AssetRef<ProjectAsset>(image.Id) }));
+        var file = FixtureMedia.Create(root.FullName, new ProjectDocument("Settings", 64, 64, new(30))
+        {
+            Sequence = new() { Tracks = [new(Guid.NewGuid(), "Track", TrackKind.Standard) { Clips = [clip] }] },
+            Settings = Page(true), Scripts = [helper], Graphs = [graph], Assets = [image],
+            Export = new(EncodeMode: HardwareMode.Cpu)
+        });
+        Assert.Equal(SKColors.Red, await Render(file));
+        using var frozen = await VersionExport.FreezeAsync(file, true);
+        var saved = await new ProjectVersions(file).SaveAsync("red");
+        var changed = file with { Document = file.Document with { Settings = Page(false) } };
+        Assert.Equal(SKColors.Blue, await Render(changed));
+        Assert.Equal(image.Id, Assert.Single(frozen.File.Document.Assets).Id);
+        File.Delete(FixtureMedia.Resolve(file, image));
+        Assert.Equal(SKColors.Red, await Render(frozen.File));
+        var video = Path.Combine(root.FullName, "settings.mp4");
+        await VideoExport.RunAsync(changed, video, default, trusted: true, versionId: saved.Id);
+        var color = await Center(video);
+        Assert.True(color.Red > 200 && color.Blue < 50, color.ToString());
+    }
+
     private static async Task<SKColor> Center(string path)
     {
         using var video = await VideoSource.OpenAsync(path, mode: HardwareMode.Cpu);

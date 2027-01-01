@@ -5,7 +5,7 @@ namespace NanoVideo.Desktop.Studio;
 
 internal static class ExternalEditorLauncher
 {
-    public static void Open(string editor, string project, string? source = null, int line = 1, int column = 1)
+    public static void Open(string editor, string project, string? source = null, int line = 1, int column = 1, string? arguments = null)
     {
         if (!File.Exists(project))
         {
@@ -15,10 +15,10 @@ internal static class ExternalEditorLauncher
         {
             throw new FileNotFoundException(UiLanguage.Get("MissingSource"), source);
         }
-        using var process = Process.Start(Build(editor, project, source, line, column));
+        using var process = Process.Start(Build(editor, project, source, line, column, arguments));
     }
 
-    internal static ProcessStartInfo Build(string editor, string project, string? source, int line, int column)
+    internal static ProcessStartInfo Build(string editor, string project, string? source, int line, int column, string? arguments = null)
     {
         if (editor == "auto")
         {
@@ -47,6 +47,18 @@ internal static class ExternalEditorLauncher
             info.ArgumentList.Add("-a");
             info.ArgumentList.Add(editor);
         }
+        if (!string.IsNullOrWhiteSpace(arguments))
+        {
+            if (useOpen)
+            {
+                info.ArgumentList.Add("--args");
+            }
+            foreach (var argument in Expand(arguments, project, source, line, column))
+            {
+                info.ArgumentList.Add(argument);
+            }
+            return info;
+        }
         info.ArgumentList.Add(code ? Path.GetDirectoryName(project)! : project);
         if (source is not null)
         {
@@ -70,6 +82,74 @@ internal static class ExternalEditorLauncher
             }
         }
         return info;
+    }
+
+    internal static string[] Expand(string arguments, string project, string? source, int line, int column)
+    {
+        // Split the template first. A path supplied by the project must always remain one argument.
+        var result = new List<string>();
+        var part = new System.Text.StringBuilder();
+        var quoted = false;
+        var started = false;
+        foreach (var character in arguments)
+        {
+            if (!quoted && char.IsWhiteSpace(character))
+            {
+                Finish();
+                continue;
+            }
+            started = true;
+            if (character == '"')
+            {
+                quoted = !quoted;
+            }
+            else
+            {
+                part.Append(character);
+            }
+        }
+        if (quoted)
+        {
+            throw new InvalidDataException(UiLanguage.Get("Settings.InvalidArguments"));
+        }
+        Finish();
+        return result.ToArray();
+
+        void Finish()
+        {
+            if (!started)
+            {
+                return;
+            }
+            result.Add(System.Text.RegularExpressions.Regex.Replace(part.ToString(), @"\{(project|directory|file|line|column)\}",
+                match => match.Value switch
+                {
+                    "{project}" => project,
+                    "{directory}" => Path.GetDirectoryName(project) ?? "",
+                    "{file}" => source ?? project,
+                    "{line}" => Math.Max(1, line).ToString(),
+                    _ => Math.Max(1, column).ToString()
+                }));
+            started = false;
+            part.Clear();
+        }
+    }
+
+    internal static ProcessStartInfo Media(string application, string path)
+    {
+        if (string.IsNullOrWhiteSpace(application))
+        {
+            return new(path) { UseShellExecute = true };
+        }
+        if (OperatingSystem.IsMacOS() && IsBundle(application))
+        {
+            return new("/usr/bin/open") { ArgumentList = { "-a", application, path } };
+        }
+        if (!Path.IsPathFullyQualified(application) || !File.Exists(application))
+        {
+            throw new FileNotFoundException(UiLanguage.Format("Settings.MissingApp", application), application);
+        }
+        return new(application) { ArgumentList = { path } };
     }
 
     public static bool IsBundle(string path) => path.EndsWith(".app", StringComparison.OrdinalIgnoreCase)

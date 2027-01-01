@@ -10,8 +10,8 @@ namespace NanoVideo.Desktop.Timeline;
 
 internal sealed partial class TransportBar : UserControl
 {
-    private static readonly IBrush accent = Brush.Parse("#73D8C1");
-    private static readonly IBrush muted = Brush.Parse("#ABB4B9");
+    private static IBrush AccentBrush => WorkbenchTheme.Brush("WorkbenchAccent");
+    private static IBrush MutedBrush => WorkbenchTheme.Brush("WorkbenchMuted");
 
     public TransportBar()
     {
@@ -30,6 +30,7 @@ internal sealed partial class TransportBar : UserControl
         PlayButton.Name = preview ? "PreviewPlay" : "TimelinePlay";
         Clock.Name = preview ? "PreviewTime" : "TimelineTime";
         var source = preview ? null : BeatSource;
+        WorkbenchTheme.Watch(this, Refresh);
         if (preview)
         {
             TimeFields.Children.Remove(BeatSource);
@@ -74,7 +75,7 @@ internal sealed partial class TransportBar : UserControl
             LengthLabel.Text = "/  " + TimelineRange.Format(model.Range.Duration);
             if (source?.Content is WorkbenchIcon note)
             {
-                note.Foreground = model.BeatTrackId.HasValue ? accent : muted;
+                note.Foreground = model.BeatTrackId.HasValue ? AccentBrush : MutedBrush;
             }
             var kind = model.Playing ? "Pause" : "Play";
             if (PlayIcon.Kind != kind)
@@ -136,7 +137,7 @@ internal sealed partial class TransportBar : UserControl
 
     internal static TextBlock Text(string label, IBrush? color = null) => new()
     {
-        Text = label, Foreground = color ?? muted, FontSize = 12,
+        Text = label, Foreground = color ?? MutedBrush, FontSize = 12,
         VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis
     };
 }

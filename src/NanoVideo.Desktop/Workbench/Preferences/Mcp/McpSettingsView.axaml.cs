@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using NanoVideo.Desktop.CodeEditing;
 using NanoVideo.Desktop.Studio;
 
 namespace NanoVideo.Desktop.Workbench;
@@ -17,6 +18,7 @@ internal sealed partial class McpSettingsView : UserControl
     public McpSettingsView()
     {
         InitializeComponent();
+        WorkbenchTheme.Watch(this, () => CodeUi.Refresh(RequirementsEditor));
         ResizeHandle.DragStarted += (_, _) => initialHeight = EditorBorder.Height;
         ResizeHandle.DragDelta += (_, args) => Resize(initialHeight + args.Vector.Y);
         RequirementsEditor.TextChanged += (_, _) =>

@@ -1,19 +1,32 @@
 using Avalonia;
 using Avalonia.Media;
 using NanoVideo.Desktop.Timeline;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Playback;
 
-internal sealed class AudioTimeline(PlaybackViewModel model, float[] peaks, double start = 0, double? sourceLength = null) : TimelineScrubber(model)
+internal sealed class AudioTimeline : TimelineScrubber
 {
-    private static readonly IBrush fill = Brush.Parse("#192F2D");
-    private static readonly Pen wave = new(Brush.Parse("#73D8C1"));
-    private static readonly Pen center = new(Brush.Parse("#475D61"));
+    private readonly float[] peaks;
+    private readonly double start;
+    private readonly double? sourceLength;
+
+    public AudioTimeline(PlaybackViewModel model, float[] peaks, double start = 0, double? sourceLength = null) : base(model)
+    {
+        this.peaks = peaks;
+        this.start = start;
+        this.sourceLength = sourceLength;
+        WorkbenchTheme.Watch(this);
+    }
+
+    private static IBrush Fill => WorkbenchTheme.Brush("WorkbenchClipAudio");
+    private static Pen WavePen => WorkbenchTheme.Stroke("WorkbenchEnvelope");
+    private static Pen CenterPen => WorkbenchTheme.Stroke("WorkbenchGuide");
 
     public override void Render(DrawingContext context)
     {
-        context.FillRectangle(fill, new(Bounds.Size));
-        DrawWaveform(context, Range, Bounds.Size, peaks, -start, sourceLength ?? Range.Duration, wave);
+        context.FillRectangle(Fill, new(Bounds.Size));
+        DrawWaveform(context, Range, Bounds.Size, peaks, -start, sourceLength ?? Range.Duration, WavePen);
     }
 
     internal static void DrawWaveform(DrawingContext context, TimelineRange range, Size size, float[] values,
@@ -27,7 +40,7 @@ internal sealed class AudioTimeline(PlaybackViewModel model, float[] peaks, doub
         }
         var left = range.Pixel(offset, size.Width);
         var right = range.Pixel(offset + length, size.Width);
-        context.DrawLine(center, new(Math.Max(left, 0), half), new(Math.Min(right, size.Width), half));
+        context.DrawLine(CenterPen, new(Math.Max(left, 0), half), new(Math.Min(right, size.Width), half));
         var step = values.Length / (right - left);
         // Preserve peaks within each pixel interval so short transients survive horizontal zooming.
         for (var x = Math.Max(0, Math.Floor(left)); x < Math.Min(size.Width, right); x++)

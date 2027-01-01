@@ -211,7 +211,8 @@ internal sealed partial class TimelinePanel : UserControl
     private static void Toggle(Button button, TimelineEditorViewModel editor, Func<bool> get, Action<bool> set)
     {
         button.Command = new RelayCommand(() => set(!get()));
-        void Update() => ((WorkbenchIcon)button.Content!).Foreground = Brush.Parse(get() ? "#73D8C1" : "#8D969D");
+        void Update() => ((WorkbenchIcon)button.Content!).Foreground = get() ? TimelinePaint.Accent : TimelinePaint.Muted;
+        WorkbenchTheme.Watch(button, Update);
         editor.ModeChanged += Update;
         Update();
     }

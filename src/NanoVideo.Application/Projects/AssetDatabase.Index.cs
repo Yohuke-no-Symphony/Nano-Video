@@ -72,7 +72,7 @@ public static partial class AssetDatabase
                 items[index] = item with { MissingReference = true };
             }
         }
-        return new(items, dependencies) { Usages = [.. usages], Subclips = [.. document.Subclips] };
+        return new(items, dependencies) { Settings = document.Settings, Usages = [.. usages], Subclips = [.. document.Subclips] };
     }
 
     private static ProjectDocument CaptureCurrent(ProjectDocument document) =>

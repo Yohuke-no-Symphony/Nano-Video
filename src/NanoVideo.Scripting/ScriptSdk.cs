@@ -6,7 +6,7 @@ using System.Xml.Linq;
 
 namespace NanoVideo.Scripting;
 
-internal static class ScriptSdk
+public static class ScriptSdk
 {
     private static readonly string marker = Path.Combine(AppContext.BaseDirectory, "compiler-sdk.json");
     private static readonly string? bundled = File.Exists(marker) || File.Exists(Path.Combine(AppContext.BaseDirectory, "System.Private.CoreLib.dll"))
@@ -37,10 +37,6 @@ internal static class ScriptSdk
     {
         var work = request.Workspace;
         var name = request.Name;
-        File.WriteAllText(Path.Combine(work, "global.json"), JsonSerializer.Serialize(new
-        {
-            sdk = new { version = Version, rollForward = "disable" }
-        }));
         var items = new XElement("ItemGroup");
         for (var i = 0; i < sources.Length; i++)
         {
@@ -71,6 +67,18 @@ internal static class ScriptSdk
                     new XAttribute("Deterministic", true), new XAttribute("EmitDebugInformation", true),
                     new XAttribute("DebugType", "portable"), new XAttribute("UseSharedCompilation", false),
                     new XAttribute("PathMap", "$(MSBuildProjectDirectory)=."))));
+        Build(work, project, CancellationToken.None);
+        return (File.ReadAllBytes(Path.Combine(work, name + ".dll")), File.ReadAllBytes(Path.Combine(work, name + ".pdb")));
+    }
+
+    /// <summary>Runs a host-authored compiler target with the same SDK used by project scripts.</summary>
+    public static void Build(string work, XElement project, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        File.WriteAllText(Path.Combine(work, "global.json"), JsonSerializer.Serialize(new
+        {
+            sdk = new { version = Version, rollForward = "disable" }
+        }));
         project.Save(Path.Combine(work, "Compile.proj"));
         var start = new ProcessStartInfo(Host)
         {
@@ -95,12 +103,23 @@ internal static class ScriptSdk
         using var process = Process.Start(start) ?? throw new IOException(Host);
         var errors = process.StandardError.ReadToEndAsync();
         var output = process.StandardOutput.ReadToEnd();
+        using var cancellation = token.Register(() =>
+        {
+            try
+            {
+                process.Kill(entireProcessTree: true);
+            }
+            catch (InvalidOperationException)
+            {
+                // The process exited before cancellation.
+            }
+        });
         process.WaitForExit();
+        token.ThrowIfCancellationRequested();
         if (process.ExitCode != 0)
         {
             throw new InvalidDataException($"{output}\n{errors.GetAwaiter().GetResult()}".Trim());
         }
-        return (File.ReadAllBytes(Path.Combine(work, name + ".dll")), File.ReadAllBytes(Path.Combine(work, name + ".pdb")));
     }
 
     private static string Escape(string value)

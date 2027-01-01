@@ -1,13 +1,12 @@
 using NanoVideo.Core.Projects;
 using System.Reflection;
-using System.Runtime.Loader;
 
 namespace NanoVideo.Scripting;
 
 // One collectible context per project revision. Resolve only the supplied assembly images.
 internal sealed partial class CompiledProject(ScriptArtifact artifact) : IDisposable
 {
-    private readonly AssemblyLoadContext context = new(null, isCollectible: true);
+    private readonly ScriptLoadContext context = new(artifact.NativeLibraries);
     private readonly Dictionary<Guid, CompiledScript> nodes = [];
     private readonly Dictionary<string, Assembly> assemblies = new(StringComparer.OrdinalIgnoreCase);
 

@@ -20,7 +20,7 @@ internal sealed record SourceMediaInfo(VideoTime Duration, bool HasAudio, VideoT
         var info = asset.Kind is AssetKind.Video or AssetKind.Audio ? await MediaProbe.ReadAsync(path, token) : null;
         VideoTime duration = asset.Kind switch
         {
-            AssetKind.Image => 5,
+            AssetKind.Image => file.Document.Defaults.ImageSeconds,
             AssetKind.Midi => (await MediaImporter.ReadScoreAsync(file.CacheProjectDirectory, asset, path, token)).DurationSeconds,
             _ => info!.DurationSeconds
         };

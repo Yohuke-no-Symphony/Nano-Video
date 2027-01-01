@@ -12,6 +12,9 @@ internal sealed record AssetMetadata(Guid Id, string Kind)
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ImportProfile? ImportProfile { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PluginImportSettings? Plugin { get; init; }
+
     internal static AssetMetadata? Read(string directory, string path)
     {
         var sidecar = path + ".meta";

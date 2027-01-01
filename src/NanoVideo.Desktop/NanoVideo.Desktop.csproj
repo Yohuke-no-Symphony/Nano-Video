@@ -26,6 +26,10 @@
     <ProjectReference Include="../NanoVideo.Scripting/NanoVideo.Scripting.csproj" />
     <ProjectReference Include="../NanoVideo.Rendering/NanoVideo.Rendering.csproj" />
     <ProjectReference Include="../NanoVideo.Export/NanoVideo.Export.csproj" />
+    <Content Include="$(NuGetPackageRoot)avalonia/$(AvaloniaVersion)/tools/netstandard2.0/Avalonia.Build.Tasks.dll"
+             Link="EditorSdk/Avalonia.Build.Tasks.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(NuGetPackageRoot)avalonia/$(AvaloniaVersion)/analyzers/dotnet/cs/Avalonia.Generators.dll"
+             Link="EditorSdk/Avalonia.Generators.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <PackageReference Include="Avalonia" />
     <PackageReference Include="Avalonia.Desktop" />
     <PackageReference Include="Avalonia.Controls.ColorPicker" />

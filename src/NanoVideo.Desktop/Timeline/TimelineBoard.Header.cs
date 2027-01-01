@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Media;
 using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Timeline;
 
@@ -15,12 +16,12 @@ internal sealed partial class TimelineBoard
     private const int FILTER = 4;
     private const int LOCK = 5;
     private double DetailAction => HeaderWidth - 26;
-    private static readonly IBrush trackHeader = Brush.Parse("#2C2F34");
-    private static readonly IBrush groupHeader = Brush.Parse("#34373C");
-    private static readonly IBrush detailHeader = Brush.Parse("#24272C");
-    private static readonly IBrush propertyHeader = Brush.Parse("#202327");
-    private static readonly IBrush selectedHeader = Brush.Parse("#294442");
-    private static readonly IBrush buttonActive = Brush.Parse("#28554F");
+    private static IBrush TrackHeader => WorkbenchTheme.Brush("WorkbenchSurface");
+    private static IBrush GroupHeader => WorkbenchTheme.Brush("WorkbenchSection");
+    private static IBrush DetailHeader => WorkbenchTheme.Brush("WorkbenchField");
+    private static IBrush PropertyHeader => WorkbenchTheme.Brush("WorkbenchBackground");
+    private static IBrush SelectedHeader => WorkbenchTheme.Brush("WorkbenchSelection");
+    private static IBrush ButtonActiveBrush => WorkbenchTheme.Brush("WorkbenchMenuPressed");
 
     private static double Left(TimelineRow row) => 6 + 12 * Math.Min(TimelineRow.GUIDE_DEPTH, row.Depth);
     private double ActionsLeft(Track track) => track.Kind == TrackKind.Group ? FirstAction + BUTTON_WIDTH : FirstAction;
@@ -45,9 +46,9 @@ internal sealed partial class TimelineBoard
         var middle = top + row.Height / 2;
         var track = row.Track;
         var group = track.Kind == TrackKind.Group;
-        var background = row.IsTrack ? group ? groupHeader : trackHeader :
-            row.Property is null ? detailHeader : propertyHeader;
-        context.FillRectangle(selected ? selectedHeader : background, new(0, top, HeaderWidth, row.Height - 1));
+        var background = row.IsTrack ? group ? GroupHeader : TrackHeader :
+            row.Property is null ? DetailHeader : PropertyHeader;
+        context.FillRectangle(selected ? SelectedHeader : background, new(0, top, HeaderWidth, row.Height - 1));
         var left = Left(row);
         var tint = selected ? TimelinePaint.Accent : row.IsTrack ? TimelineDrawing.Tint(track.Kind) : DetailTint(row);
         var depth = Math.Min(row.Depth, TimelineRow.GUIDE_DEPTH);
@@ -87,7 +88,7 @@ internal sealed partial class TimelineBoard
         context.FillRectangle(tint, new(0, top + 1, 3, row.Height - 3));
         if (audio && editor.IsAudioExpanded(track.Id))
         {
-            context.FillRectangle(buttonActive, new(left + 17, middle - 9, 18, 18), 3);
+            context.FillRectangle(ButtonActiveBrush, new(left + 17, middle - 9, 18, 18), 3);
         }
         TimelinePaint.Icon(context, kind, left + 26, middle, audio ? TimelinePaint.Accent : tint, 16);
         var grip = TrackGrip(row);
@@ -103,7 +104,7 @@ internal sealed partial class TimelineBoard
             var x = FirstAction + index * BUTTON_WIDTH + BUTTON_WIDTH / 2;
             if (active)
             {
-                context.FillRectangle(buttonActive, new(x - 9, middle - 9, 18, 18), 3);
+                context.FillRectangle(ButtonActiveBrush, new(x - 9, middle - 9, 18, 18), 3);
             }
             TimelinePaint.Icon(context, icon, x, middle, active ? TimelinePaint.Accent : TimelinePaint.Muted, 14);
         }

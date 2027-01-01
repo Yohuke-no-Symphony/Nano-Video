@@ -48,7 +48,7 @@
         <Button Grid.Column="3" Classes="action" IsCancel="True" Click="Cancel" Content="{DynamicResource NV.Cancel}"/>
         <Button Grid.Column="4" x:Name="ExportButton" Classes="action primary" IsDefault="True" Click="Accept"
                 Content="{DynamicResource NV.StartExport}" IsEnabled="{Binding CanExport}"/>
-        <TextBlock Grid.Row="1" Grid.ColumnSpan="5" Foreground="#F4A687" TextWrapping="Wrap" Text="{Binding Error}"/>
+        <TextBlock Grid.Row="1" Grid.ColumnSpan="5" Foreground="{DynamicResource WorkbenchError}" TextWrapping="Wrap" Text="{Binding Error}"/>
       </Grid>
     </Border>
   </Grid>

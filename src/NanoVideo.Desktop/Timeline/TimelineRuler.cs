@@ -1,14 +1,20 @@
 using Avalonia;
 using Avalonia.Media;
 using Avalonia.Media.TextFormatting;
+using NanoVideo.Desktop.Workbench;
 
 namespace NanoVideo.Desktop.Timeline;
 
-internal sealed class TimelineRuler(PlaybackViewModel model) : TimelineScrubber(model)
+internal sealed class TimelineRuler : TimelineScrubber
 {
-    private static readonly IBrush background = Brush.Parse("#242629");
-    private static readonly IBrush color = Brush.Parse("#B7BFC4");
-    private static readonly Pen tick = new(Brush.Parse("#667179"));
+    public TimelineRuler(PlaybackViewModel model) : base(model)
+    {
+        WorkbenchTheme.Watch(this);
+    }
+
+    private static IBrush BackgroundBrush => WorkbenchTheme.Brush("WorkbenchSurface");
+    private static IBrush ColorBrush => WorkbenchTheme.Brush("WorkbenchMuted");
+    private static Pen TickPen => WorkbenchTheme.Stroke("WorkbenchGuide");
 
     public override void Render(DrawingContext context)
     {
@@ -18,7 +24,7 @@ internal sealed class TimelineRuler(PlaybackViewModel model) : TimelineScrubber(
     public static void Draw(DrawingContext context, TimelineRange range, Size size)
     {
         var width = size.Width;
-        context.FillRectangle(background, new(size));
+        context.FillRectangle(BackgroundBrush, new(size));
         if (range.Span <= 0 || width <= 0)
         {
             return;
@@ -35,14 +41,14 @@ internal sealed class TimelineRuler(PlaybackViewModel model) : TimelineScrubber(
             for (var j = 0; j < 5; j++)
             {
                 var mark = Math.Floor(x + j * spacing / 5) + .5;
-                context.DrawLine(tick, new(mark, size.Height - (j == 0 ? 10 : 4)), new(mark, size.Height));
+                context.DrawLine(TickPen, new(mark, size.Height - (j == 0 ? 10 : 4)), new(mark, size.Height));
             }
             if (x < nextLabel)
             {
                 continue;
             }
             var stamp = TimelineRange.Format(time, step < 1, step < .001);
-            using var layout = new TextLayout(stamp, Typeface.Default, 10, color);
+            using var layout = new TextLayout(stamp, Typeface.Default, 10, ColorBrush);
             if (x + 4 + layout.Width <= width)
             {
                 layout.Draw(context, new(x + 4, 2));

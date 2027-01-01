@@ -6,6 +6,7 @@ namespace NanoVideo.Core.Assets;
 public sealed record AssetDirectory(AssetInfo[] Assets, Dictionary<Guid, Guid[]> Dependencies)
 {
     public static AssetDirectory Empty => new([], []);
+    public SettingsValues Settings { get; init; } = new();
     public NamedSubclip[] Subclips { get; init; } = [];
     public AssetUsage[] Usages { get; init; } = [];
 }

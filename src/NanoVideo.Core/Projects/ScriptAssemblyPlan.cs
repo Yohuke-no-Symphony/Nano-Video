@@ -8,8 +8,24 @@ public static class ScriptAssemblyPlan
 {
     public const string DEFAULT_NAME = "NanoVideo.Project";
     private const string EDITOR_NAME = "NanoVideo.Project.Editor";
+    private const string AVALONIA_NAME = "NanoVideo.Project.Avalonia";
 
-    public static bool IsInput(ProjectResource resource) => resource.Extension is ".asmdef" or ".asmref" or ".dll";
+    public static bool IsInput(ProjectResource resource) =>
+        resource.Extension is ".asmdef" or ".asmref" || PluginLibraries.IsPlugin(resource);
+
+    public static ProjectResource[] NativeLibraries(IEnumerable<ProjectResource> inputs, bool runtimeOnly)
+    {
+        var selected = inputs.Where(r => PluginLibraries.IsNative(r) && PluginLibraries.Matches(r) &&
+            (!runtimeOnly || !InEditor(r.Path))).OrderBy(r => r.Name, StringComparer.OrdinalIgnoreCase).ToArray();
+        foreach (var group in selected.GroupBy(r => r.Name, StringComparer.OrdinalIgnoreCase))
+        {
+            if (group.Count() > 1)
+            {
+                throw Invalid(string.Join(" / ", group.Select(r => r.Path)));
+            }
+        }
+        return selected;
+    }
 
     public static HashSet<Guid> RuntimeScripts(ProjectDocument document)
     {
@@ -23,7 +39,7 @@ public static class ScriptAssemblyPlan
     public static ScriptAssemblyGroup[] Create(IEnumerable<ScriptAsset> scripts, IEnumerable<ProjectResource> resources,
         bool runtimeOnly = false)
     {
-        var inputs = resources.Where(IsInput).ToArray();
+        var inputs = resources.Where(r => IsInput(r) || r.Extension == ".axaml").ToArray();
         var comparison = StringComparer.OrdinalIgnoreCase;
         var definitions = new Dictionary<string, ScriptAssemblyDefinition>(comparison);
         var aliases = new Dictionary<Guid, string>();
@@ -31,8 +47,10 @@ public static class ScriptAssemblyPlan
         var definitionsByName = new Dictionary<string, Guid>(comparison);
         var folderReferences = new Dictionary<string, Guid>(comparison);
         var inputsByName = new Dictionary<string, HashSet<Guid>>(comparison);
-        var editors = new HashSet<string>(comparison) { EDITOR_NAME };
+        var editors = new HashSet<string>(comparison) { EDITOR_NAME, AVALONIA_NAME };
+        var avalonia = new HashSet<string>(comparison) { AVALONIA_NAME };
         var libraries = new Dictionary<string, ProjectResource>(comparison);
+        var assemblyNames = new Dictionary<string, ProjectResource>(comparison);
         foreach (var resource in inputs.Where(r => r.Extension == ".asmdef"))
         {
             var definition = JsonSerializer.Deserialize<ScriptAssemblyDefinition>(resource.Source);
@@ -57,7 +75,11 @@ public static class ScriptAssemblyPlan
                 throw Invalid(resource.Path);
             }
             definitionsByName.Add(definition.Name, resource.Id);
-            if (definition.IncludePlatforms.Contains("Editor") || InEditor(resource.Path))
+            if (definition.EnableAvalonia)
+            {
+                avalonia.Add(definition.Name);
+            }
+            if (definition.EnableAvalonia || definition.IncludePlatforms.Contains("Editor") || InEditor(resource.Path))
             {
                 editors.Add(definition.Name);
             }
@@ -88,20 +110,35 @@ public static class ScriptAssemblyPlan
                 }
                 folderReferences.Add(Folder(resource.Path), resource.Id);
             }
-            if (resource.Extension == ".dll" && !libraries.TryAdd(resource.Name, resource))
+            if (PluginLibraries.IsManaged(resource) && PluginLibraries.Matches(resource) && (!runtimeOnly || !InEditor(resource.Path)))
             {
-                throw Invalid(resource.Path);
+                if (!libraries.TryAdd(resource.Name, resource))
+                {
+                    throw Invalid($"{libraries[resource.Name].Path} / {resource.Path}");
+                }
+                if (resource.Plugin?.AssemblyName is { Length: > 0 } identity && !assemblyNames.TryAdd(identity, resource))
+                {
+                    throw Invalid($"{assemblyNames[identity].Path} / {resource.Path}");
+                }
             }
         }
-        var grouped = new Dictionary<string, List<ScriptAsset>>(comparison);
-        foreach (var script in scripts.Where(s => s.Kind != "Shader"))
+        string OwnerFolder(string path)
         {
-            var folder = Folder(script.Path ?? "");
+            var folder = Folder(path);
             while (folder.Length > 0 && !folders.ContainsKey(folder))
             {
                 folder = Folder(folder);
             }
-            var name = folders.GetValueOrDefault(folder, script.IsEditorOnly && folders.Count > 0 ? EDITOR_NAME : DEFAULT_NAME);
+            return folder;
+        }
+        var markup = inputs.Where(r => !r.Missing && r.Extension == ".axaml")
+            .ToLookup(r => folders.GetValueOrDefault(OwnerFolder(r.Path), InEditor(r.Path) ? AVALONIA_NAME : ""), comparison);
+        var grouped = new Dictionary<string, List<ScriptAsset>>(comparison);
+        foreach (var script in scripts.Where(s => s.Kind != "Shader"))
+        {
+            var folder = OwnerFolder(script.Path ?? "");
+            var name = folders.GetValueOrDefault(folder) ?? (AvaloniaScript.IsTool(script) ? AVALONIA_NAME :
+                script.IsEditorOnly && (folders.Count > 0 || libraries.Count > 0) ? EDITOR_NAME : DEFAULT_NAME);
             if (script.IsEditorOnly && name != DEFAULT_NAME && !editors.Contains(name))
             {
                 throw Invalid(script.Path!);
@@ -130,34 +167,52 @@ public static class ScriptAssemblyPlan
         foreach (var name in grouped.Keys.Concat(definitions.Keys).Distinct(comparison))
         {
             var editor = editors.Contains(name);
+            var desktop = avalonia.Contains(name);
             if (runtimeOnly && editor)
             {
                 continue;
             }
             var definition = definitions.GetValueOrDefault(name);
             var references = definition is null
-                ? definitions.Values.Where(d => d.AutoReferenced && (editor || !editors.Contains(d.Name)) &&
+                ? definitions.Values.Where(d => d.AutoReferenced && (editor || !editors.Contains(d.Name)) && (desktop || !d.EnableAvalonia) &&
                     grouped.ContainsKey(d.Name)).Select(d => d.Name).ToList()
                 : definition.References.Select(Resolve).Distinct(comparison).ToList();
-            if (name == EDITOR_NAME && grouped.ContainsKey(DEFAULT_NAME))
+            if ((name == EDITOR_NAME || name == AVALONIA_NAME) && grouped.ContainsKey(DEFAULT_NAME))
             {
                 references.Add(DEFAULT_NAME);
             }
+            if (name == AVALONIA_NAME && grouped.ContainsKey(EDITOR_NAME))
+            {
+                references.Add(EDITOR_NAME);
+            }
             foreach (var reference in references)
             {
-                if (!editor && editors.Contains(reference) || !grouped.ContainsKey(reference))
+                if (!editor && editors.Contains(reference) || !desktop && avalonia.Contains(reference) || !grouped.ContainsKey(reference))
                 {
                     throw Invalid($"{name} → {reference}");
                 }
             }
-            var binaries = (definition?.PrecompiledReferences ?? []).Distinct(comparison).Select(file =>
-                file is not null && libraries.TryGetValue(file, out var library) && !library.Missing &&
-                    (editor || !InEditor(library.Path)) ? library : throw Invalid($"{name} → {file}")).ToArray();
+            var binaries = definition?.UsesExplicitLibraries == true
+                ? definition.PrecompiledReferences.Distinct(comparison).Select(file =>
+                    file is not null && libraries.TryGetValue(file, out var library) &&
+                        (editor || !InEditor(library.Path)) ? library : throw Invalid($"{name} → {file}")).ToArray()
+                : libraries.Values.Where(library => library.Plugin?.AutoReference != false && (editor || !InEditor(library.Path)))
+                    .OrderBy(library => library.Name, comparison).ToArray();
             if (grouped.TryGetValue(name, out var sources))
             {
+                var views = desktop ? markup[name].ToArray() : [];
+                foreach (var view in views)
+                {
+                    if (folderReferences.TryGetValue(OwnerFolder(view.Path), out var referenceId))
+                    {
+                        inputsByName[name].Add(referenceId);
+                    }
+                }
                 result.Add(name, new(name, editor, sources.ToArray(), references.ToArray(), binaries)
                 {
-                    DefinitionIds = [.. inputsByName[name]]
+                    DefinitionIds = [.. inputsByName[name]],
+                    EnableAvalonia = desktop,
+                    AvaloniaResources = views
                 });
             }
         }

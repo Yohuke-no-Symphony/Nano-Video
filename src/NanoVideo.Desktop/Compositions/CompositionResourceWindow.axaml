@@ -62,7 +62,7 @@
             </DataTemplate>
           </ListBox.ItemTemplate>
         </ListBox>
-        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Foreground="#FFC579" Margin="10" IsVisible="{Binding HasMessage}"/>
+        <TextBlock Text="{Binding Message}" TextWrapping="Wrap" Foreground="{DynamicResource WorkbenchWarning}" Margin="10" IsVisible="{Binding HasMessage}"/>
         <ProgressBar IsIndeterminate="True" IsVisible="{Binding Busy}" VerticalAlignment="Top" Height="2"/>
       </Grid>
     </Border>

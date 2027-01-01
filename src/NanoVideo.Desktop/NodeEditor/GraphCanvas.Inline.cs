@@ -102,7 +102,7 @@ internal sealed partial class GraphCanvas
             }
             catch (InvalidDataException error)
             {
-                box.BorderBrush = Brush.Parse("#FF827E");
+                box.BorderBrush = WorkbenchTheme.Brush("WorkbenchError");
                 ToolTip.SetTip(box, error.Message);
                 ToolTip.SetIsOpen(box, true);
                 return false;

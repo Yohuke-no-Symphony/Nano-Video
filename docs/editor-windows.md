@@ -1,4 +1,4 @@
-# Editor windows and desktop extensions
+# Editor windows and project plug-ins
 
 English · [简体中文](editor-windows.zh-CN.md)
 
@@ -209,23 +209,23 @@ public sealed class Fade : IInspectorEditor
 
 ## Supported project markup
 
-Project AXAML uses a checked subset of Avalonia markup. The host constructs the controls. `x:Class`, CLR types, arbitrary bindings, method handlers, external URIs and executable markup are rejected. Use relative file references within `Assets/`. Files receive metadata and participate in dependency tracking, move and copy operations and package export.
+Worker window and Inspector AXAML uses a checked subset of Avalonia markup. The host constructs the controls. `x:Class`, CLR types, arbitrary bindings, method handlers, external URIs and executable markup are rejected. Use relative file references within `Assets/`. Files receive metadata and participate in dependency tracking, move and copy operations and package export.
 
 - Use `UserControl`, `StackPanel`, `Grid`, `DockPanel`, `ScrollViewer`, `Border`, `TextBlock`, `Button`, `TextBox`, `NumericUpDown`, `CheckBox`, `ListBox` and `TreeView`. The `using:NanoVideo` namespace adds `ToolBar`, `Canvas`, `InspectorSection`, `InspectorRow`, `ScalarEditor`, `VectorEditor`, `ReorderList`, `WorkbenchIcon`, `PropertyField` and `Include`.
 - Match an input key with `x:Name` or a simple `{Binding key}` for `Text`, `Value`, `IsChecked`, `ItemsSource` or `Command`. Layout properties include grid tracks, row and column placement, alignment, size, spacing and padding.
 - Attach `StyleInclude` to local styles. Use a control type followed by class, name or state selectors. Use `ResourceInclude` for local solid brushes and `DynamicResource` for workbench colors such as `WorkbenchAccent`. Use `<nv:Include Source="Part.axaml"/>` for reusable view fragments. The host reports missing references, cycles and invalid field names. `.nvstyle` remains the text style format for the rendered picture.
 
-## Install a full Avalonia extension
+## Build an Avalonia tool in a project
 
-Build the [native sample](../examples/EditorWindows/Native/Guides.csproj) from the repository root.
+Place C# types that use Avalonia or NanoVideo.Desktop and their `.axaml` files in `Assets/Editor/`. If an assembly definition or reference owns the folder, enable Avalonia on the corresponding `.asmdef`. Pair `x:Class` markup with a matching `partial` class. These tools support `InitializeComponent()`, compiled bindings, resources, local styles and referenced third-party controls. The desktop builds them independently. Worker windows and Inspectors retain their restricted markup.
+
+You can also build the [sample](../examples/EditorWindows/Native/Guides.csproj) and copy `Guides.dll` and your own dependencies into `Assets/Editor/`. The host discovers public concrete implementations of `IDesktopExtension` with a public parameterless constructor once the user trusts the project. A library can also declare settings pages alone.
 
 ```sh
 dotnet build examples/EditorWindows/Native/Guides.csproj -c Release
 ```
 
-Install `examples/EditorWindows/Native/bin/Release/net10.0/extension.json` using the steps below. Open **Guides → Timeline** and toggle **Selected clips only**. Select a clip and click **50 %** in its transform Inspector. This uses the host field and undo history. Switch the card to its standard form to hide the custom drawer. The example runs without project script trust.
-
-Compile a .NET 10 class library against the matching NanoVideo Desktop and Avalonia assemblies. Use the public [desktop registry](../src/NanoVideo.Desktop/Extensions/DesktopExtensionRegistry.cs) for windows, commands, Inspectors, field drawers and local styles. Return your own compiled `UserControl` with templates and code-behind. A window receives [DesktopEditorContext](../src/NanoVideo.Desktop/Extensions/DesktopEditorContext.cs) with snapshot, selection, open, close, history and edit services. Dispose subscriptions when the control or extension closes.
+Open **Guides → Timeline** and toggle **Selected clips only**. Select a clip and click **50 %** in its transform Inspector to see the change in undo history. Use the [registry](../src/NanoVideo.Desktop/Extensions/DesktopExtensionRegistry.cs) for windows, commands, Inspectors, drawers, previews and local styles. A window receives [DesktopEditorContext](../src/NanoVideo.Desktop/Extensions/DesktopEditorContext.cs) with snapshot, selection and history services. Dispose subscriptions when the control or plug-in closes.
 
 ```csharp
 using Avalonia.Controls;
@@ -247,18 +247,4 @@ public sealed class Extension : IDesktopExtension
 }
 ```
 
-Place `extension.json` beside the assembly. Set the Avalonia version to the host version and list any additional managed DLL filenames in `Dependencies`. Keep these files together in one directory.
-
-```json
-{
-  "Id": "sample.guides",
-  "Version": "1.0",
-  "ApiVersion": 1,
-  "AvaloniaVersion": "12.1.6",
-  "Assembly": "Guides.dll",
-  "EntryType": "Guides.Extension",
-  "Dependencies": []
-}
-```
-
-Choose **Edit → Desktop extensions → Install manifest**. Review the identity, version and SHA-256 digest before selecting **Authorize and enable**. An authorized extension has full access to the desktop process. Installation copies listed files to the local settings directory. Project trust and extension grants are independent. Importing a project or package, the CLI and export do not activate native plugins. Changed bytes require a fresh grant. Disable removes registrations and closes windows. Restart the application to release any remaining native state. Set `NANOVIDEO_SKIP_EXTENSIONS=1` at startup to skip all installed extensions for that launch.
+Inspect the files in safe mode. The Code menu supports session trust or remembered trust for the project on this machine. Trust includes subsequent changes to source, AXAML, managed assemblies and native libraries. Full Avalonia tools run in the desktop process. Review the project before authorizing it. A failed build or registration keeps the previous working tools. Switching projects or revoking trust closes tools and disconnects their contexts. Restart to apply changes to native libraries marked as pending restart.

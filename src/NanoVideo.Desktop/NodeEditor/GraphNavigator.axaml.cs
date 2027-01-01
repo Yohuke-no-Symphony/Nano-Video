@@ -121,7 +121,7 @@ internal sealed partial class GraphNavigator : UserControl
                         descendants.Children.Add(new TextBlock
                         {
                             Text = $"{title} · {UiLanguage.Get(definition is null ? "Missing" : "GraphCycle")}",
-                            Foreground = Brush.Parse("#FF9993"), Margin = new(28, 5)
+                            Foreground = WorkbenchTheme.Brush("WorkbenchError"), Margin = new(28, 5)
                         });
                         continue;
                     }
