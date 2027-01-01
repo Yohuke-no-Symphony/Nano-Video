@@ -79,13 +79,13 @@ internal static class TimelineDrawing
     }
 
     public static void DrawMedia(DrawingContext context, TimelineEditorViewModel editor, Clip clip, double top,
-        TimelineRange range, double width, TimelineRow row)
+        TimelineRange range, double headerWidth, double width, TimelineRow row)
     {
         if (clip.AssetId is not { } id || !clip.HasSound && clip.Kind != ClipKind.Midi)
         {
             return;
         }
-        using var transform = context.PushTransform(Matrix.CreateTranslation(TimelineBoard.HEADER, top + 20));
+        using var transform = context.PushTransform(Matrix.CreateTranslation(headerWidth, top + 20));
         if (clip.HasSound)
         {
             editor.AudioView?.Draw(context, clip, id, row, range, width);

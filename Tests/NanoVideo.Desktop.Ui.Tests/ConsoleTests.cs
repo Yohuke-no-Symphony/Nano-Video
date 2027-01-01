@@ -117,7 +117,8 @@ public sealed class ConsoleTests
             Assert.Equal(failure.Icon, icon.Kind);
             Assert.Equal(failure.Message, text.Text);
             Assert.Equal(failure.Message, ToolTip.GetTip(status));
-            Assert.True(status.Bounds.Width > 0 && status.Bounds.Right < window.CanvasSize.Bounds.Left);
+            Assert.True(status.Bounds.Width > 0 && status.Bounds.Right < window.TaskCenter.Bounds.Left);
+            Assert.True(window.TaskCenter.Bounds.Right < window.CanvasSize.Bounds.Left);
             Assert.True(window.FrameRate.Bounds.Right <= window.ClientSize.Width);
             status.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             using var opened = window.CaptureRenderedFrame();

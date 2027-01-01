@@ -4,6 +4,10 @@ English · [简体中文](workbench.zh-CN.md)
 
 The workbench uses Dock.Avalonia. Main and floating windows share a top title bar design and retain system window buttons. Open Project, Templates and Node Groups, Node Graph, Inspector, Styles, Preview, Source Preview, Timeline, Console and Code Editor from View. Effects panels in older layouts merge into Inspector.
 
+The welcome window groups pinned projects above recent projects. Double-click a project or select it and press Enter to open it. Click the pin to move between groups. Right-click to reveal the folder or remove the entry. The project name determines the initials and background color. Missing projects have gray icons.
+
+The window title shows the timeline, project and NanoVideo in that order. Matching names appear once. An asterisk marks unsaved edits.
+
 Select a clip for base transform, primary content, mask, effects and scripts on one page. Click component titles to expand or collapse independently. Enable switches control evaluation. Clicking a timeline effect expands its instance. To compare a graph node and an instance, pin the instance Inspector before entering the graph.
 
 The object title's “…” menu lists available actions for that object. Copy a built-in preset to the project for editing, open a material graph or add a pass, or detach audio from a video clip with sound. Enter precompositions, make independent copies or restore field defaults here too.
@@ -12,9 +16,9 @@ Use the “…” menu on a component's own card for component actions. For exam
 
 Click Add Component at the bottom to browse categories or search names, or drop a project component script into Inspector. General and group tracks accept compatible filter graphs, materials and scripts. Adding required dependencies and undoing each take one step. See [Inspector API](inspector-api.md) for script fields and custom editors.
 
-Click a file or folder in Project to inspect it. A single click on a script shows information and a double-click opens its editor. Starting a file drag preserves the previous Inspector target. Check the count in the header for multiple selections. The header shows the current name and “…” offers file location and relevant actions. Pin to New Inspector to view several objects. Removing the pinned object temporarily disables the panel. Undo deletion to resume editing. Return from another composition with the locate button. Try instances, variants and independent copies with the [Night Voyage creator guide](creator-workflow.md).
+Click a file or folder in Project to inspect it. Click a script to preview its source. Double-click to open the editor. Starting a file drag preserves the previous Inspector target. Check the count in the header for multiple selections. The header shows the current name and “…” offers file location and relevant actions. Pin to New Inspector to view several objects. Removing the pinned object temporarily disables the panel. Undo deletion to resume editing. Return from another composition with the locate button. Try instances, variants and independent copies with the [Night Voyage creator guide](creator-workflow.md).
 
-Media, font, text style and material previews stay at the bottom of Inspector while you scroll through the properties. Multiple material instances share one view of the current composition. Click Preview to collapse or expand it. Each pinned Inspector remembers its own choice.
+Preview media, fonts, text styles, materials and [source files](inspector-previews.md) at the bottom of Inspector. Click Preview to collapse or expand it. Each pinned Inspector remembers its own choice. Select a font and type in the preview to try it. Multiple material instances share a view of the current composition. Click the link count in the asset header to see referencing files. Errors and warnings appear below the properties.
 
 ## Choose text, materials and picture order
 
@@ -44,7 +48,7 @@ Select a record for details. Available references enable navigation to source, p
 
 ## Task center
 
-Click the list icon on the title bar's right for all windows' project I/O, asset processing, script compilation and sync, template and node group operations, preview analysis and video export. The count includes queued tasks. Starting export opens the panel automatically. Collapsing it leaves export running.
+Click the list icon to the left of the resolution in the bottom status bar for all windows' project I/O, asset processing, script compilation and sync, template and node group operations, preview analysis and video export. The count includes queued tasks. Starting export opens the panel automatically. Collapsing it leaves export running.
 
 Preferences → General sets maximum concurrent tasks from 1 to 32, default 4. Tasks accessing the same target file run sequentially. Project writes temporarily disable editing in that window from queueing onward. Other windows and the task center remain available.
 
@@ -65,7 +69,9 @@ History retains up to 50 recent items. Clearing history leaves active tasks runn
 
 ### Project panel
 
-Store project assets in `Assets/` or any subdirectory. The toolbar layout button switches between a single tree and two columns. Two-column mode shows folders on the left and current contents on the right. Adjust thumbnails with the bottom slider. Search by combined filenames and types such as `glow t:Shader`, `t:Material`, `t:TextStyle` and `t:Timeline`. The filter button picks types directly. Tree, list and thumbnail views emphasize icons and names and mark problems needing repair. Selection shows counts or references below. Use the reference button to locate related assets.
+Store project assets in `Assets/` or any subdirectory. The toolbar layout button switches between a single tree and two columns. Two-column mode shows folders on the left and current contents on the right. Drag the divider to resize the folder tree. Adjust thumbnails with the top slider or hold Ctrl or ⌘ and scroll over the files. The minimum size switches to a list. Search by combined filenames and types such as `glow t:Shader`, `t:Material`, `t:TextStyle` and `t:Timeline`. The filter button picks types directly. Tree, list and thumbnail views emphasize icons and names and mark problems needing repair. The bottom bar shows the selection path, counts or references. Use the reference button to locate related assets.
+
+Drag the divider beside the timeline track names to resize the header. The welcome window and workbench each remember their own position and size. All projects share the Project view mode, thumbnail size, folder width and timeline header width. NanoVideo stores these values in `window-state.json` alongside user preferences.
 
 External imports including audio are copied into `Assets/`. Files placed directly there register in place to avoid duplication. Same-volume APFS and block-cloning ReFS share data blocks where possible, otherwise files are copied normally. Each copy has a separate file identity. Editing one leaves the other unchanged.
 

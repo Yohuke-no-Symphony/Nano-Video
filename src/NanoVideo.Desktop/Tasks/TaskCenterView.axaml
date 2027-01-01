@@ -53,10 +53,19 @@
       </Border>
     </DataTemplate>
   </UserControl.Resources>
-  <Button x:Name="TasksButton" Classes="flat" Height="28" MinWidth="48" Padding="6,2"
+  <UserControl.Styles>
+    <Style Selector="Button#TasksButton">
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchMuted}" />
+    </Style>
+    <Style Selector="Button#TasksButton.active">
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchAccent}" />
+    </Style>
+  </UserControl.Styles>
+  <Button x:Name="TasksButton" Classes="flat" Classes.active="{Binding HasCurrentTasks}"
+          Height="25" MinHeight="0" MinWidth="0" Padding="5,0"
           ToolTip.Tip="{Binding Title}" AutomationProperties.Name="{Binding ButtonName}">
-    <StackPanel Orientation="Horizontal" Spacing="6">
-      <Path Width="15" Height="15" Stretch="Uniform" IsVisible="{Binding IsCompiling}"
+    <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+      <Path Width="14" Height="14" Stretch="Uniform" IsVisible="{Binding IsCompiling}" VerticalAlignment="Center"
             Stroke="{DynamicResource WorkbenchAccent}" StrokeThickness="2" StrokeLineCap="Round"
             ToolTip.Tip="{DynamicResource NV.Tasks.CompileScripts}" Data="M 12,2 A 10,10 0 1 1 2,12">
         <Path.RenderTransform>
@@ -73,17 +82,11 @@
           </Style>
         </Path.Styles>
       </Path>
-      <wb:WorkbenchIcon IsVisible="{Binding !IsCompiling}" Kind="Tasks" Width="18" Height="18" VerticalAlignment="Center" />
-      <TextBlock Text="{Binding ActiveCount}" VerticalAlignment="Center" Classes.active="{Binding HasCurrentTasks}">
-        <TextBlock.Styles>
-          <Style Selector="TextBlock.active">
-            <Setter Property="Foreground" Value="{DynamicResource WorkbenchAccent}" />
-          </Style>
-        </TextBlock.Styles>
-      </TextBlock>
+      <wb:WorkbenchIcon IsVisible="{Binding !IsCompiling}" Kind="Tasks" Width="15" Height="15" VerticalAlignment="Center" />
+      <TextBlock Text="{Binding ActiveCount}" VerticalAlignment="Center" FontSize="12" />
     </StackPanel>
     <Button.Flyout>
-      <Flyout Placement="BottomEdgeAlignedRight" FlyoutPresenterTheme="{StaticResource TaskPopup}">
+      <Flyout Placement="TopEdgeAlignedRight" FlyoutPresenterTheme="{StaticResource TaskPopup}">
         <Grid RowDefinitions="Auto,*" RowSpacing="6">
           <Grid ColumnDefinitions="*,Auto">
             <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center" />

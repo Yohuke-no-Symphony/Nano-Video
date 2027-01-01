@@ -17,7 +17,7 @@ internal static class TimelineTransitionDrawing
     private static readonly IBrush dormantFill = Brush.Parse("#303337");
     private static readonly Pen edge = new(Brush.Parse("#18212C"));
 
-    public static void Draw(DrawingContext context, Rect span, double viewportRight, string name,
+    public static void Draw(DrawingContext context, Rect span, double viewportLeft, double viewportRight, string name,
         bool enabled, bool selected)
     {
         var tint = !enabled ? TimelinePaint.Neutral : selected ? TimelinePaint.Accent : TimelinePaint.Transition;
@@ -32,7 +32,7 @@ internal static class TimelineTransitionDrawing
             return;
         }
 
-        var left = Math.Max(TimelineBoard.HEADER, area.Left);
+        var left = Math.Max(viewportLeft, area.Left);
         var right = Math.Min(viewportRight, area.Right);
         var center = (left + right) / 2;
         var available = right - left;

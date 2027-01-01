@@ -354,8 +354,9 @@ internal sealed partial class StudioController
         }
         catch (Exception ex) when (ex is JsonException or InvalidDataException or IOException or ArgumentException)
         {
-            properties.Children.Add(new TextBlock { Text = ex.Message, TextWrapping = TextWrapping.Wrap });
+            properties.Children.Add(new InspectorNotice(ex.Message));
         }
+        AppendAssetNotices(item);
         properties.Children.Insert(0, header);
     }
 

@@ -256,12 +256,16 @@ public sealed class TimelineWorkspaceTests
             var tracks = Assert.IsType<TimelinePanel>(panels[WorkbenchPanel.Timeline]);
             using var capture = window.CaptureRenderedFrame();
             var tree = assets.Model;
+            var preview = window.Workbench.Tools.Single(tool => tool.Panel == WorkbenchPanel.Preview);
+            Assert.Equal(UiLanguage.Get("Panel.Preview"), preview.Title);
             Assert.Equal(2, tree.Visible.Count(r => r.Timeline));
             studio.Edit(studio.Document with { Width = 640 });
             Assert.DoesNotContain(tracks.GetVisualDescendants(), view => view.Name == "TimelineTabs");
             tree.Activate(tree.Visible.Single(r => r.Id == second.TimelineId));
             Assert.Equal(second.TimelineId, studio.Document.TimelineId);
             Assert.Equal(30, studio.Document.Range.Start);
+            Assert.Equal("节选 - 原曲 * - NanoVideo", window.Title);
+            Assert.Equal(UiLanguage.Get("Panel.Preview"), preview.Title);
             studio.Edit(studio.Document with { Height = 900 });
             tree.Activate(tree.Visible.Single(r => r.Id == first));
             Assert.Equal(640, studio.Document.Width);
@@ -274,6 +278,8 @@ public sealed class TimelineWorkspaceTests
             tree.Rename(current, "短片");
             Assert.True(File.Exists(Path.Combine(file.DirectoryPath, "Assets/短片.nvtimeline")));
             Assert.Equal("短片", studio.Document.TimelineName);
+            Assert.Equal("短片 - 原曲 * - NanoVideo", window.Title);
+            Assert.Equal(UiLanguage.Get("Panel.Preview"), preview.Title);
         }
         finally
         {

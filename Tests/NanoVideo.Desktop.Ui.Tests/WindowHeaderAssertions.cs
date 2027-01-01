@@ -22,7 +22,8 @@ internal static class WindowHeaderAssertions
         if (window is MainWindow main)
         {
             Assert.Contains(main.MenuBar, caption.GetVisualDescendants());
-            Assert.Contains(main.TaskCenter, caption.GetVisualDescendants());
+            Assert.Contains(main.QuickActions, caption.GetVisualDescendants());
+            Assert.DoesNotContain(main.TaskCenter, caption.GetVisualDescendants());
         }
         if (window is WelcomeWindow welcome)
         {

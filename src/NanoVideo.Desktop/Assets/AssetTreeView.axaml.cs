@@ -54,11 +54,18 @@ public sealed partial class AssetTreeView : UserControl
     private bool cut;
     private Window Owner => (Window)TopLevel.GetTopLevel(this)!;
 
-    public AssetTreeView()
+    public AssetTreeView() : this(null)
+    {
+    }
+
+    internal AssetTreeView(WorkbenchStateStore? state)
     {
         DataContext = Model;
         InitializeComponent();
+        FolderDivider.RememberWidth(Browser, 120, 75, 80, state,
+            store => store.AssetTreeWidth, (store, width) => store.AssetTreeWidth = width);
         InitializeDrag();
+        Tree.AddHandler(PointerWheelChangedEvent, OnFileZoom, RoutingStrategies.Tunnel);
         // The tile panel consumes horizontal arrows before the bubbling list handler.
         Tree.AddHandler(KeyDownEvent, (sender, e) =>
         {
@@ -626,6 +633,19 @@ public sealed partial class AssetTreeView : UserControl
         {
             await Choose(Owner, UiLanguage.Get("ActionFailed"), error.Message, UiLanguage.Get("Ok"));
         }
+    }
+
+    private void OnFileZoom(object? sender, PointerWheelEventArgs e)
+    {
+        if (!Model.TwoColumns || (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) == 0 || e.Delta.Y == 0)
+        {
+            return;
+        }
+        var slider = ThumbnailScale;
+        var steps = Math.Sign(e.Delta.Y) * Math.Max(1, Math.Round(Math.Abs(e.Delta.Y)));
+        slider.SetCurrentValue(Slider.ValueProperty,
+            Math.Clamp(slider.Value + steps * slider.SmallChange, slider.Minimum, slider.Maximum));
+        e.Handled = true;
     }
 
     private void KeepVisibleOnZoom()

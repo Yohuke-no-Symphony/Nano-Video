@@ -25,7 +25,7 @@ internal sealed partial class TimelinePanel : UserControl
         set => TrackScroll.Value = Math.Clamp(value, 0, TrackScroll.Maximum);
     }
 
-    public TimelinePanel(PlaybackViewModel model)
+    public TimelinePanel(PlaybackViewModel model, WorkbenchStateStore? state = null)
     {
         InitializeComponent();
         this.model = model;
@@ -42,7 +42,8 @@ internal sealed partial class TimelinePanel : UserControl
         TracksHost.Content = board;
         CursorHost.Content = cursor;
         TrackScroll.SmallChange = TimelineTrackView.DEFAULT_HEIGHT;
-        TrackArea.ColumnDefinitions[0].Width = new GridLength(TimelineBoard.HEADER);
+        TrackDivider.RememberWidth(TrackArea, TimelineBoard.HEADER - 7, 193, 80 + TrackScroll.Width, state,
+            store => store.TimelineHeaderWidth, (store, width) => store.TimelineHeaderWidth = width);
         Summary.ReturnRequested += editor.ReturnToComposition;
         Transport.Attach(model, false);
         Toggle(TimelineRipple, editor, () => editor.Ripple, value => editor.Ripple = value);
@@ -84,7 +85,7 @@ internal sealed partial class TimelinePanel : UserControl
             TimelineFit.IsEnabled = view.Start > 0 || view.Span != view.MaximumSpan;
             TimelineZoomOut.IsEnabled = view.Span < view.MaximumSpan;
             TimelineZoomIn.IsEnabled = view.Span > view.MinimumSpan;
-            minimap.IsVisible = view.ContentDuration > 0 && Bounds.Width >= TimelineBoard.HEADER + 80 && Bounds.Height >= 118;
+            minimap.IsVisible = view.ContentDuration > 0 && Bounds.Width >= board.HeaderWidth + 80 && Bounds.Height >= 118;
             minimap.Refresh();
             ruler.InvalidateVisual();
             markers.InvalidateVisual();
@@ -95,6 +96,15 @@ internal sealed partial class TimelinePanel : UserControl
         TrackScroll.ValueChanged += (_, _) => board.Offset = TrackScroll.Value;
         SizeChanged += (_, _) => Layout();
         board.SizeChanged += (_, _) => Layout();
+        TrackDivider.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == BoundsProperty)
+            {
+                // The track canvas spans both panes. Use the arranged edge, including DPI rounding.
+                board.HeaderWidth = TrackDivider.Bounds.Right;
+                Refresh();
+            }
+        };
         editor.LayoutChanged += Layout;
         editor.SelectionChanged += () =>
         {
@@ -148,7 +158,7 @@ internal sealed partial class TimelinePanel : UserControl
             }
             var initial = model.Range;
             var top = ScrollOffset;
-            var width = tracks ? board.Bounds.Width - TimelineBoard.HEADER : ruler.Bounds.Width;
+            var width = ruler.Bounds.Width;
             return delta =>
             {
                 model.Range = initial.PanPixels(delta.X, width);

@@ -4,6 +4,7 @@ using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Assets;
 using NanoVideo.Desktop.Workbench;
 using NanoVideo.Pipeline;
+using NanoVideo.Rendering;
 
 namespace NanoVideo.Desktop.Studio;
 
@@ -36,10 +37,17 @@ internal sealed partial class StudioController
             {
                 var media = new InspectorMediaPreview(file, asset, host.Settings.PreviewDecodeMode);
                 var session = ProjectId;
+                var targetPanel = properties;
+                InspectorNotice? failure = null;
                 media.Failed += (message, stack) =>
                 {
                     if (session == ProjectId && !closing)
                     {
+                        if (failure is null && targetPanel.Children.Contains(media.Metadata))
+                        {
+                            failure = new InspectorNotice(message);
+                            targetPanel.Children.Add(failure);
+                        }
                         LogEditorMessage("Error", "Preview", message, asset.Id, path: asset.Path, stack: stack);
                     }
                 };
@@ -48,7 +56,26 @@ internal sealed partial class StudioController
             }
             else if (row.Type == "Font")
             {
-                tool.ShowPreview(StyleSample(new() { FontAssetId = row.Id }));
+                if (StyleFont(row.Id) is { } path && FontResolver.IsValid(path, 0))
+                {
+                    tool.ShowPreview(StyleSample(new() { FontAssetId = row.Id }));
+                }
+                else
+                {
+                    properties.Children.Add(new InspectorNotice(UiLanguage.Resource("InspectorInvalidFont")));
+                }
+            }
+            else if (row.Script && EditableScript(row.Id) is { } script)
+            {
+                tool.ShowPreview(new InspectorTextPreview(script.Source, row.Extension));
+            }
+            else if (row.Resource is { } text && InspectorTextPreview.Supports(text))
+            {
+                tool.ShowPreview(new InspectorTextPreview(file, text));
+            }
+            else if (row.Resource is { IsText: true } resource && row.Type is "Include" or "File")
+            {
+                tool.ShowPreview(new InspectorTextPreview(resource.Source, resource.Extension));
             }
             else if (row.Timeline || row.Graph)
             {
@@ -66,7 +93,7 @@ internal sealed partial class StudioController
         catch (Exception error)
         {
             LogEditorMessage("Error", "Preview", error.Message, row.Id, stack: error.StackTrace);
-            tool.ShowPreview(InspectorRow.Description(error.Message));
+            tool.ShowPreview(new InspectorNotice(error.Message));
         }
     }
 }

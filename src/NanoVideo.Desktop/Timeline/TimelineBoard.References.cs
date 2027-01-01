@@ -48,7 +48,7 @@ internal sealed partial class TimelineBoard
         {
             return null;
         }
-        if (point.X < HEADER)
+        if (point.X < HeaderWidth)
         {
             return TrackGrip(row).Contains(point) ? row.Track.Id : null;
         }
@@ -59,7 +59,7 @@ internal sealed partial class TimelineBoard
             var clip = clips[i];
             var left = i > 0 && editor.TransitionInto(clip.Id) is not null ? clips[i - 1].End : clip.Start;
             var right = i + 1 < clips.Length && editor.TransitionInto(clips[i + 1].Id) is not null ? clips[i + 1].Start : clip.End;
-            if (ClipGrip(Math.Max(HEADER, Pixel(left)), Math.Min(Bounds.Width, Pixel(right)), CaptionCenter(row, clip))
+            if (ClipGrip(Math.Max(HeaderWidth, Pixel(left)), Math.Min(Bounds.Width, Pixel(right)), CaptionCenter(row, clip))
                 is { } grip && grip.Contains(point))
             {
                 return clip.Id;

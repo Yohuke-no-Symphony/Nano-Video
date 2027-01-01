@@ -34,7 +34,11 @@ internal sealed partial class WelcomeViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(Empty))]
+    [NotifyPropertyChangedFor(nameof(Items))]
     private RecentProjectRow[] visible = [];
+
+    public WelcomeItem[] Items => [.. Visible.GroupBy(row => row.Pinned)
+        .SelectMany(group => group.Prepend<WelcomeItem>(new RecentProjectHeading(group.Key)))];
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(CanOpen))]

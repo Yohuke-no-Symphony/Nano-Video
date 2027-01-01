@@ -20,6 +20,7 @@ public sealed partial class WelcomeWindow : Window
     {
         InitializeComponent();
         Header.Connect(this);
+        AddHandler(KeyDownEvent, OnProjectKey, RoutingStrategies.Tunnel);
         Closed += (_, _) =>
         {
             lifetime.Cancel();
@@ -33,10 +34,17 @@ public sealed partial class WelcomeWindow : Window
     private void OnAbout(object? sender, RoutedEventArgs e) => AboutWindow.Open(this);
     private void OnBack(object? sender, RoutedEventArgs e) => Close();
     private void OnClear(object? sender, RoutedEventArgs e) => Model.Search = null;
-    private void OnSelected(object? sender, RoutedEventArgs e) => Open(Model.Selected);
     private void OnPin(object? sender, RoutedEventArgs e) => Model.Update(Entry(sender), false);
-    private void OnRemove(object? sender, RoutedEventArgs e) => Model.Update(Entry(sender), true);
-    private void OnReveal(object? sender, RoutedEventArgs e) => Model.Reveal(Entry(sender));
+
+    private void OnProjectKey(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.None && Model.CanOpen &&
+            e.Source is Visual source && source.FindAncestorOfType<Button>(includeSelf: true) is null)
+        {
+            e.Handled = true;
+            Open(Model.Selected);
+        }
+    }
 
     private static RecentProjectRow Entry(object? sender) => (RecentProjectRow)((Button)sender!).DataContext!;
 

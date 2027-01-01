@@ -12,6 +12,8 @@ Drag the divider above the preview to resize it. Double-click to restore the def
 | --- | --- |
 | Video, audio, MIDI | Watch the video, waveform or note view. MIDI shows notes and position without synthesizing instruments. |
 | Images, fonts, text styles, materials | Inspect the picture, typesetting or material sample. Material rendering respects project trust. |
+| C#, HLSL and HLSL includes | Read the source with line numbers. Errors and warnings appear below the properties with line and column details when available. |
+| JSON, XML, Markdown, TXT, CSV, TSV and YAML | Read the beginning of the file. A message indicates when the preview is truncated. |
 | Rigs, controllers, masks | See the bind pose, play animation layers or inspect weights. Missing artwork falls back to bones. |
 | Actions and poses | Choose or drop a project `.nvrig`. Double-click the motion to keep that rig in the [animation editor](rig-animation.md). Zero-duration poses show a still frame. |
 | Timelines | Play the selected range at its own frame rate with its own mix. The active workspace timeline stays unchanged. |

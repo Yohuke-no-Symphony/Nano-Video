@@ -8,13 +8,116 @@ using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Dock.Controls.ProportionalStackPanel;
+using NanoVideo.Core.Projects;
+using NanoVideo.Desktop.Assets;
 using NanoVideo.Desktop.Rigs;
+using NanoVideo.Desktop.Timeline;
 using NanoVideo.Desktop.Workbench;
+using Track = NanoVideo.Core.Projects.Track;
 
 namespace NanoVideo.Desktop.Ui.Tests;
 
 public sealed class WorkbenchSplitterTests
 {
+    [AvaloniaFact]
+    public void ProjectDividerRestoresAcrossModesWindowsAndNarrowDocks()
+    {
+        var directory = Directory.CreateTempSubdirectory("nv-columns-");
+        var state = new WorkbenchStateStore(directory.FullName);
+        var view = new AssetTreeView(state);
+        view.Model.SetContext(ProjectDocument.CreateDefault("Assets"), null);
+        view.Model.TwoColumns = true;
+        var window = new Window { Width = 560, Height = 480, Content = view };
+        state.Track(window);
+        try
+        {
+            window.Show();
+            Layout(window);
+            var before = view.Folders.Bounds.Width;
+            Drag(window, view.FolderDivider, 100);
+            var preferred = view.Folders.Bounds.Width;
+            Assert.True(preferred >= before + 90);
+            Assert.Equal(preferred, state.AssetTreeWidth);
+            view.Model.TwoColumns = false;
+            Layout(window);
+            Assert.Equal(0, view.Tree.Bounds.Left);
+            view.Model.TwoColumns = true;
+            window.Width = 255;
+            Layout(window);
+            Assert.True(view.Folders.Bounds.Width < preferred);
+            Assert.True(view.Tree.Bounds.Width >= 80);
+            Assert.Equal(preferred, state.AssetTreeWidth);
+            window.Width = 560;
+            Layout(window);
+            Assert.Equal(preferred, view.Folders.Bounds.Width);
+            window.Close();
+            var restored = new WorkbenchStateStore(directory.FullName);
+            Assert.Equal(preferred, restored.AssetTreeWidth);
+            Assert.Null(restored.TimelineHeaderWidth);
+        }
+        finally
+        {
+            window.Close();
+            directory.Delete(true);
+        }
+    }
+
+    [AvaloniaFact]
+    public void TimelineDividerKeepsTrackButtonsClipsAndRulerOnTheSameCoordinates()
+    {
+        var directory = Directory.CreateTempSubdirectory("nv-timeline-columns-");
+        var state = new WorkbenchStateStore(directory.FullName);
+        var model = new PlaybackViewModel();
+        var clip = new Clip(Guid.NewGuid(), "Image", ClipKind.Image, 32, 5) { AssetId = Guid.NewGuid() };
+        var track = new Track(Guid.NewGuid(), "Track", TrackKind.Standard) { Clips = [clip] };
+        var document = ProjectDocument.CreateDefault("Timeline") with { Sequence = new() { Tracks = [track] } };
+        model.Configure(document, 100);
+        model.Editor.Show(document);
+        var panel = new TimelinePanel(model, state);
+        var window = new Window { Width = 860, Height = 260, Content = panel };
+        state.Track(window);
+        try
+        {
+            window.Show();
+            Layout(window);
+            var ruler = panel.GetVisualDescendants().OfType<TimelineRuler>().Single();
+            var board = panel.GetVisualDescendants().OfType<TimelineBoard>().Single();
+            var initial = board.HeaderWidth;
+            Drag(window, panel.TrackDivider, 110);
+            Assert.InRange(board.HeaderWidth - initial, 108, 112);
+            Assert.Equal(board.HeaderWidth, ruler.TranslatePoint(default, board)!.Value.X);
+            Assert.Equal(board.Bounds.Width - board.HeaderWidth, ruler.Bounds.Width);
+            Assert.Equal(panel.TrackDivider.Bounds.Left, state.TimelineHeaderWidth);
+            Assert.Equal(track.Id, board.ReferenceAt(new(board.HeaderWidth - 120, 19)));
+            var time = model.Range.Pixel(34, ruler.Bounds.Width);
+            var point = board.TranslatePoint(new(board.HeaderWidth + time, 19), window)!.Value;
+            window.MouseDown(point, MouseButton.Left);
+            window.MouseUp(point, MouseButton.Left);
+            Assert.Equal(clip.Id, model.Editor.Selection.ClipId);
+            state.TimelineHeaderWidth = 250;
+            Layout(window);
+            Assert.Equal(250, panel.TrackDivider.Bounds.Left);
+            Assert.Equal(board.HeaderWidth, ruler.TranslatePoint(default, board)!.Value.X);
+        }
+        finally
+        {
+            window.Close();
+            directory.Delete(true);
+        }
+    }
+
+    private static void Drag(Window window, WorkbenchSplitter divider, int delta)
+    {
+        AssertLine(divider, false);
+        var start = divider.TranslatePoint(new(3, divider.Bounds.Height / 2), window)!.Value;
+        var end = start + new Vector(delta, 0);
+        window.MouseMove(start);
+        window.MouseDown(start, MouseButton.Left);
+        window.MouseMove(end);
+        window.MouseUp(end, MouseButton.Left);
+        Layout(window);
+    }
+
     [AvaloniaFact]
     public void RigDividerResizesFromItsTransparentEdgeAndFollowsLayoutAndTheme()
     {

@@ -12,6 +12,7 @@ internal sealed partial class StudioController
     public async Task WelcomeAsync()
     {
         var home = new WelcomeWindow { DataContext = new WelcomeViewModel(host, this) };
+        host.WindowState.Track(home, welcome: true);
         await home.ShowDialog(Window);
     }
 

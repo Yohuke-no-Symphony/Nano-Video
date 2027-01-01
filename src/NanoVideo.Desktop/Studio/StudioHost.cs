@@ -21,6 +21,7 @@ internal sealed partial class StudioHost
         AudioLibrary = new(Tasks);
         DirectoryPath = directory;
         Extensions = new(directory);
+        WindowState = new(directory);
         settingsPath = Path.Combine(directory, "settings.json");
         try
         {
@@ -41,6 +42,7 @@ internal sealed partial class StudioHost
 
     public TimelineAudioLibrary AudioLibrary { get; }
     public string DirectoryPath { get; }
+    internal WorkbenchStateStore WindowState { get; }
     internal Extensions.DesktopExtensions Extensions { get; }
     public IStudioTaskService Tasks { get; } = new StudioTaskService();
     public UserSettings Settings { get; private set; }
@@ -111,6 +113,7 @@ internal sealed partial class StudioHost
 
     internal void Register(StudioController studio)
     {
+        WindowState.Track(studio.Window);
         sessions.Add(studio);
         studio.Window.Opened += (_, _) => NotifySessionChanged();
         studio.Window.Closed += (_, _) =>

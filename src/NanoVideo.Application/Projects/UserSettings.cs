@@ -13,8 +13,6 @@ public sealed record UserSettings
     public Dictionary<string, string> Shortcuts { get; init; } = [];
     public bool AutoRefreshAssets { get; init; } = true;
     public bool ShowFileExtensions { get; init; } = true;
-    public bool ProjectTwoColumns { get; init; }
-    public double ProjectThumbnailSize { get; init; }
     public int EditorPreferenceVersion { get; init; }
     public bool OpenScriptsExternally { get; init; } = true;
     public string ExternalEditor { get; init; } = "auto";

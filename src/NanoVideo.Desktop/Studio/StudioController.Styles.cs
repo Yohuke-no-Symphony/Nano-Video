@@ -168,13 +168,11 @@ internal sealed partial class StudioController
             {
                 var tool = styles == this.styles ? StylesTool : pin?.Tool ?? MainInspector;
                 tool.ShowPreview(StyleSample(current));
-                styles.Children.Add(InspectorRow.Description(UiLanguage.Resource("ProjectReferenceCount",
-                    assets.Model.Find(asset.Id)?.References ?? 0)));
             }
         }
         catch (Exception ex) when (ex is JsonException or InvalidDataException or IOException or ArgumentException)
         {
-            styles.Children.Add(new TextBlock { Text = ex.Message, TextWrapping = TextWrapping.Wrap });
+            styles.Children.Add(new InspectorNotice(ex.Message));
             return;
         }
         var formats = new TextFormatBar();

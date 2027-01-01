@@ -33,7 +33,7 @@
         </Button>
       </StackPanel>
     </t:TransportBar>
-    <Grid Grid.Row="1" x:Name="TrackArea" ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,23,22,*"
+    <Grid Grid.Row="1" x:Name="TrackArea" ColumnDefinitions="Auto,Auto,*,Auto" RowDefinitions="Auto,23,22,*"
           Background="{DynamicResource WorkbenchSurface}" ClipToBounds="True">
       <StackPanel x:Name="TrackHeader" Grid.RowSpan="3" Orientation="Horizontal" VerticalAlignment="Center" Spacing="3" Margin="5,0">
         <Button x:Name="NewTrack" Classes="tool"
@@ -54,12 +54,13 @@
         </Button>
         <TextBlock x:Name="TrackCount" Classes="timing"/>
       </StackPanel>
-      <ContentControl x:Name="MinimapHost" Classes="drawing" Grid.Column="1"/>
-      <ContentControl x:Name="RulerHost" Classes="drawing" Grid.Column="1" Grid.Row="1"/>
-      <ContentControl x:Name="MarkersHost" Classes="drawing" Grid.Column="1" Grid.Row="2"/>
-      <ContentControl x:Name="TracksHost" Classes="drawing" Grid.Row="3" Grid.ColumnSpan="2"/>
-      <ContentControl x:Name="CursorHost" Classes="drawing" Grid.Column="1" Grid.Row="1" Grid.RowSpan="3" IsHitTestVisible="False"/>
-      <ScrollBar x:Name="TrackScroll" Grid.Column="2" Grid.Row="3" Orientation="Vertical" Width="12"/>
+      <ContentControl x:Name="MinimapHost" Classes="drawing" Grid.Column="2"/>
+      <ContentControl x:Name="RulerHost" Classes="drawing" Grid.Column="2" Grid.Row="1"/>
+      <ContentControl x:Name="MarkersHost" Classes="drawing" Grid.Column="2" Grid.Row="2"/>
+      <ContentControl x:Name="TracksHost" Classes="drawing" Grid.Row="3" Grid.ColumnSpan="3"/>
+      <ContentControl x:Name="CursorHost" Classes="drawing" Grid.Column="2" Grid.Row="1" Grid.RowSpan="3" IsHitTestVisible="False"/>
+      <w:WorkbenchSplitter x:Name="TrackDivider" Grid.Column="1" Grid.RowSpan="4" ResizeDirection="Columns"/>
+      <ScrollBar x:Name="TrackScroll" Grid.Column="3" Grid.Row="3" Orientation="Vertical" Width="12"/>
     </Grid>
   </Grid>
 </UserControl>

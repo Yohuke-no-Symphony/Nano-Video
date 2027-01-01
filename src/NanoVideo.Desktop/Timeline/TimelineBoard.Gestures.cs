@@ -44,7 +44,7 @@ internal sealed partial class TimelineBoard
         Focus();
         var target = Row(p);
         var t = At(p);
-        if (target is null && (p.X < HEADER || props.IsRightButtonPressed))
+        if (target is null && (p.X < HeaderWidth || props.IsRightButtonPressed))
         {
             TimelinePanel.TrackMenu(editor, null).ShowAt(this, true);
             return;
@@ -52,7 +52,7 @@ internal sealed partial class TimelineBoard
         var clip = target?.IsTrack == true ? ClipAt(target.Track, t) : target?.Clip;
         if (props.IsRightButtonPressed && target is not null)
         {
-            CreateContextMenu(target, p.X < HEADER && target.IsTrack ? null : clip, t).ShowAt(this, true);
+            CreateContextMenu(target, p.X < HeaderWidth && target.IsTrack ? null : clip, t).ShowAt(this, true);
             return;
         }
         Reset();
@@ -66,7 +66,7 @@ internal sealed partial class TimelineBoard
         {
             gesture = TimelineGesture.SelectClips;
         }
-        else if (p.X < HEADER)
+        else if (p.X < HeaderWidth)
         {
             PressHeader(target, p, e.ClickCount);
         }
@@ -95,7 +95,7 @@ internal sealed partial class TimelineBoard
         if (!row.IsTrack)
         {
             editor.Select(row.Selection);
-            if (p.X >= DETAIL_ACTION && !row.Locked)
+            if (p.X >= DetailAction && !row.Locked)
             {
                 if (row.Property is not null && editor.Now >= row.Start && editor.Now <= row.Start + row.Duration(editor.End))
                 {
@@ -493,7 +493,7 @@ internal sealed partial class TimelineBoard
         Math.Abs(p.Y - pressed.Y) > Math.Max(Math.Abs(p.X - pressed.X), 8);
 
     private bool OrderOnly(TimelineRow row) =>
-        pressed.X < HEADER || row.Transition is not null || row.Effect?.Id == row.Clip?.Generator?.Id;
+        pressed.X < HeaderWidth || row.Transition is not null || row.Effect?.Id == row.Clip?.Generator?.Id;
 
     private bool AfterEffect(TimelineRow row, Point p)
     {
@@ -507,7 +507,7 @@ internal sealed partial class TimelineBoard
     {
         var tip = "";
         var cursor = StandardCursorType.Arrow;
-        if (row is not null && p.X < HEADER && row.IsTrack && p.X >= ActionsLeft(row.Track))
+        if (row is not null && p.X < HeaderWidth && row.IsTrack && p.X >= ActionsLeft(row.Track))
         {
             var action = HeaderAction(p);
             tip = action switch
@@ -522,7 +522,7 @@ internal sealed partial class TimelineBoard
             };
             cursor = action == SYNC && row.Locked ? StandardCursorType.Arrow : StandardCursorType.Hand;
         }
-        else if (row is not null && p.X < HEADER)
+        else if (row is not null && p.X < HeaderWidth)
         {
             if (p.X < Left(row) + 18 && row.CanExpand)
             {
@@ -534,7 +534,7 @@ internal sealed partial class TimelineBoard
                 cursor = StandardCursorType.Hand;
                 tip = UiLanguage.Get("TimelineAudioDisplay");
             }
-            else if (!row.IsTrack && p.X >= DETAIL_ACTION && !row.Locked)
+            else if (!row.IsTrack && p.X >= DetailAction && !row.Locked)
             {
                 if (row.Property is not null && editor.Now >= row.Start && editor.Now <= row.Start + row.Duration(editor.End))
                 {
@@ -558,7 +558,7 @@ internal sealed partial class TimelineBoard
             tip = $"{editor.EffectTitle(cut.Effect)} · {TimelineRange.Format(cut.Duration)}";
             cursor = row.Locked ? StandardCursorType.Arrow : StandardCursorType.SizeWestEast;
         }
-        else if (row is not null && !row.Locked && p.X >= HEADER)
+        else if (row is not null && !row.Locked && p.X >= HeaderWidth)
         {
             var t = At(p);
             var clip = row.IsTrack ? ClipAt(row.Track, t) : null;
@@ -582,7 +582,7 @@ internal sealed partial class TimelineBoard
                 cursor = StandardCursorType.SizeAll;
             }
         }
-        if (row is { IsTrack: true } && p.X >= HEADER)
+        if (row is { IsTrack: true } && p.X >= HeaderWidth)
         {
             var at = At(p);
             var clips = row.Track.Clips;

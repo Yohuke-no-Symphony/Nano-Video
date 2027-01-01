@@ -135,17 +135,13 @@ internal sealed partial class AssetTreeRow(Guid id, string name, Guid? parentId)
         _ => Type
     };
 
-    public string Summary
+    public string Status
     {
         get
         {
             if (IsFolder)
             {
                 return UiLanguage.Format("AssetItems", Count);
-            }
-            if (ReadOnly)
-            {
-                return Details;
             }
             var flags = new List<string>();
             if (HasWarning)
@@ -156,13 +152,15 @@ internal sealed partial class AssetTreeRow(Guid id, string name, Guid? parentId)
             {
                 flags.Add(UiLanguage.Get("CurrentTimeline"));
             }
-            if (References > 0 || Script)
+            if (References > 0)
             {
                 flags.Add(UiLanguage.Format("ProjectReferenceCount", References));
             }
-            return flags.Count == 0 ? Details : string.Join("  ·  ", flags);
+            return string.Join("  ·  ", flags);
         }
     }
+
+    public string Summary => Status is { Length: > 0 } status ? status : Details;
 
     public string Tooltip => string.Join('\n', new[] { Name, Summary, Details }
         .Where(value => !string.IsNullOrEmpty(value)).Distinct());

@@ -66,7 +66,7 @@ internal sealed partial class TimelineBoard
         guide = editor.SnapTime(time, 7 * Units, e.KeyModifiers.HasFlag(KeyModifiers.Alt));
         bool CanInsert(double duration) => track is null || editor.Overwrite || editor.Ripple ||
             !Overlaps(track, guide.Value, duration);
-        if (hover?.Locked == true || p.X < HEADER)
+        if (hover?.Locked == true || p.X < HeaderWidth)
         {
             return null;
         }

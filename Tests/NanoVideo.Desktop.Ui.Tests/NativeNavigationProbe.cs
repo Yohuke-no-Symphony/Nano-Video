@@ -80,7 +80,13 @@ internal static class NativeNavigationProbe
         var second = ProjectCreationService.Create(host.DirectoryPath, ProjectDocument.CreateDefault("Second"));
         var broken = ProjectCreationService.Create(host.DirectoryPath, ProjectDocument.CreateDefault("Broken"));
         File.WriteAllText(broken.Path, "{");
-        host.Configure(host.Settings.Opened(first).Opened(second).Opened(broken));
+        var history = host.Settings.Opened(first).Opened(second).Opened(broken);
+        host.Configure(history with
+        {
+            Recent = history.Recent.Select(row => row.Path == first.Path
+                ? row with { Name = "NightMelody", Pinned = true }
+                : row.Path == second.Path ? row with { Name = "月光交响曲" } : row).ToArray()
+        });
         await startup.StartAsync(null);
         var home = startup.Welcome!;
         Assert.True(home.IsVisible);

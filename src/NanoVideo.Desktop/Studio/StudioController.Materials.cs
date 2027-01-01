@@ -33,7 +33,6 @@ internal sealed partial class StudioController
         }
         properties.Children.Clear();
         var row = assets.Model.Find(asset.Id);
-        properties.Children.Add(InspectorRow.Description(UiLanguage.Resource("ProjectReferenceCount", row?.References ?? 0)));
         var graphs = MaterialShaderGraphs(asset);
         var sourceGraph = graphs.FirstOrDefault(g => g.Id == asset.ShaderId);
         var path = File?.Path;
@@ -91,7 +90,7 @@ internal sealed partial class StudioController
         }
         catch (Exception ex) when (ex is InvalidDataException or ArgumentException or InvalidOperationException or IOException)
         {
-            properties.Children.Add(new TextBlock { Text = ex.Message, TextWrapping = TextWrapping.Wrap });
+            properties.Children.Add(new InspectorNotice(ex.Message));
         }
         for (var i = 0; i < asset.Passes.Length; i++)
         {

@@ -6,9 +6,11 @@ using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using AvaloniaEdit;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Assets;
+using NanoVideo.Desktop.CodeEditing;
 using NanoVideo.Desktop.Studio;
 using NanoVideo.Desktop.Timeline;
 using NanoVideo.Desktop.Workbench;
@@ -77,6 +79,14 @@ public sealed class InspectorFileTests
                 assets.SelectResource(id);
                 await Render();
                 Assert.Equal(row.DisplayName, Title(panel));
+                Assert.DoesNotContain(inspector.Body.GetVisualDescendants().OfType<TextBlock>(),
+                    text => text.Text == UiLanguage.Get("CodePassed"));
+                if (row.References > 0)
+                {
+                    var references = Assert.Single(inspector.Body.GetVisualDescendants().OfType<Button>(),
+                        button => button.Name == "InspectorReferences");
+                    Assert.Equal(UiLanguage.Format("ProjectReferenceCount", row.References), ToolTip.GetTip(references));
+                }
                 foreach (var (key, count) in new[]
                     { ("ProjectDependencies", row.Dependencies.Count), ("ProjectReferences", row.ReferencedBy.Count) })
                 {
@@ -106,6 +116,50 @@ public sealed class InspectorFileTests
                 if (row is { Missing: false, Type: "TextStyle" or "Font" })
                 {
                     Assert.Single(inspector.Preview.GetVisualDescendants().OfType<TextBox>(), box => box.Name == "InspectorStyleSample");
+                }
+                if (row.Script || row.Type == "Include" || row.Resource?.IsTextAsset == true)
+                {
+                    var source = Assert.Single(inspector.Preview.GetVisualDescendants().OfType<TextEditor>());
+                    Assert.True(source.IsReadOnly);
+                    var expected = row.Script ? project.Scripts.Single(s => s.Id == id).Source :
+                        row.Resource!.IsText ? row.Resource.Source : File.ReadAllText(row.FilePath!);
+                    using var load = CancellationTokenSource.CreateLinkedTokenSource(token);
+                    load.CancelAfter(TimeSpan.FromSeconds(4));
+                    while (source.Text.Length == 0)
+                    {
+                        await Task.Delay(10, load.Token);
+                    }
+                    Assert.Equal(expected, source.Text);
+                    Assert.True(source.Bounds.Height > 0);
+                    var colors = source.TextArea.TextView.LineTransformers;
+                    if (row.Extension is ".hlsl" or ".hlsli")
+                    {
+                        Assert.Contains(colors, item => item is CodeColorizer { IsShader: true });
+                    }
+                    else if (row.Extension is ".cs" or ".json" or ".xml" or ".md")
+                    {
+                        Assert.Contains(colors, item => item is PreviewColorizer);
+                    }
+                    else if (row.Extension == ".txt")
+                    {
+                        Assert.DoesNotContain(colors, item => item is PreviewColorizer or CodeColorizer);
+                    }
+                }
+                if (row.Missing || row.Name == "Broken.hlsl")
+                {
+                    var notice = Assert.Single(inspector.Body.GetVisualDescendants().OfType<InspectorNotice>(),
+                        control => control.Name == "InspectorError");
+                    if (row.Script)
+                    {
+                        var fields = Assert.IsType<StackPanel>(notice.Parent);
+                        var entry = Assert.Single(fields.Children.OfType<InspectorRow>(),
+                            field => field.Title == UiLanguage.Get("InspectorEntry"));
+                        Assert.True(fields.Children.IndexOf(entry) < fields.Children.IndexOf(notice));
+                    }
+                }
+                if (row.Extension is ".cs" or ".txt" or ".otc" or ".json" or ".xml" or ".md" || row.Name == "Broken.hlsl")
+                {
+                    save?.Invoke(panel, $"file-{row.Extension[1..]}-{width}");
                 }
             }
             Assert.False(studio.OutputTrusted);
@@ -272,7 +326,8 @@ public sealed class InspectorFileTests
                 new(material.ShaderId, "Shader", "Layer", """
                     Texture2D<float4> pattern;
                     float4 PSMain() : SV_Target { return pattern.Load(int3(0, 0, 0)); }
-                    """, []) { Path = "Assets/Layer.hlsl" }
+                    """, []) { Path = "Assets/Layer.hlsl" },
+                new(Guid.NewGuid(), "Shader", "Broken", "float4 PSMain() : SV_Target { return ; }", []) { Path = "Assets/Broken.hlsl" }
             ],
             Resources =
             [
@@ -286,7 +341,19 @@ public sealed class InspectorFileTests
         InspectorFixtures.WriteFont(Path.Combine(file.DirectoryPath, font.Path));
         var unknown = new ProjectResource(Guid.NewGuid(), "Assets/Readme.xyz");
         File.WriteAllText(Path.Combine(file.DirectoryPath, unknown.Path), "Inspector");
+        var samples = new Dictionary<string, string>
+        {
+            ["Notes.txt"] = "Inspector 文本",
+            ["Data.json"] = """{"value": true}""",
+            ["Layout.xml"] = """<root id="1"/>""",
+            ["Readme.md"] = "# Inspector"
+        };
+        var files = samples.Select(pair => new ProjectResource(Guid.NewGuid(), "Assets/" + pair.Key)).ToArray();
+        foreach (var sample in files)
+        {
+            File.WriteAllText(Path.Combine(file.DirectoryPath, sample.Path), samples[sample.Name]);
+        }
         var missing = new ProjectResource(Guid.NewGuid(), "Assets/Missing.ttf") { Missing = true };
-        return file with { Document = file.Document with { Resources = [.. file.Document.Resources, font, unknown, missing] } };
+        return file with { Document = file.Document with { Resources = [.. file.Document.Resources, font, unknown, .. files, missing] } };
     }
 }

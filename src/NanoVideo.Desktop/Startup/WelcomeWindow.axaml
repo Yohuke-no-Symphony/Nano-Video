@@ -6,6 +6,9 @@
         x:DataType="local:WelcomeViewModel"
         Width="840" Height="520" MinWidth="670" MinHeight="380"
         Title="{DynamicResource NV.WelcomeTitle}" WindowStartupLocation="CenterOwner">
+  <Window.Resources>
+    <local:RecentProjectBrushConverter x:Key="ProjectIconBrush" />
+  </Window.Resources>
   <Window.Styles>
     <Style Selector="Button.action">
       <Setter Property="Height" Value="35" />
@@ -14,16 +17,36 @@
       <Setter Property="HorizontalContentAlignment" Value="Left" />
       <Setter Property="Padding" Value="12,4" />
     </Style>
-    <Style Selector="ListBoxItem">
+    <Style Selector="ListBoxItem" x:DataType="local:WelcomeItem">
       <Setter Property="Padding" Value="10,9" />
+      <Setter Property="IsEnabled" Value="{Binding Selectable}" />
+      <Setter Property="Focusable" Value="{Binding Selectable}" />
       <Setter Property="HorizontalContentAlignment" Value="Stretch" />
       <Setter Property="CornerRadius" Value="6" />
+    </Style>
+    <Style Selector="ListBoxItem:disabled /template/ ContentPresenter">
+      <Setter Property="Opacity" Value="1" />
+    </Style>
+    <Style Selector="TextBlock.section">
+      <Setter Property="Text" Value="{DynamicResource NV.RecentProjects}" />
+      <Setter Property="FontSize" Value="14" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{DynamicResource WorkbenchMuted}" />
+    </Style>
+    <Style Selector="TextBlock.section.pinned">
+      <Setter Property="Text" Value="{DynamicResource NV.PinnedProjects}" />
     </Style>
     <Style Selector="ListBoxItem:selected /template/ ContentPresenter, ListBoxItem:selected:pointerover /template/ ContentPresenter">
       <Setter Property="Background" Value="#263E3B" />
     </Style>
-    <Style Selector="Button.pinned">
+    <Style Selector="Button.pin">
+      <Setter Property="ToolTip.Tip" Value="{DynamicResource NV.PinProject}" />
+      <Setter Property="AutomationProperties.Name" Value="{DynamicResource NV.PinProject}" />
+    </Style>
+    <Style Selector="Button.pin.pinned">
       <Setter Property="Foreground" Value="{DynamicResource WorkbenchAccent}" />
+      <Setter Property="ToolTip.Tip" Value="{DynamicResource NV.UnpinProject}" />
+      <Setter Property="AutomationProperties.Name" Value="{DynamicResource NV.UnpinProject}" />
     </Style>
     <Style Selector="wb|WorkbenchIcon">
       <Setter Property="VerticalAlignment" Value="Center" />
@@ -79,49 +102,55 @@
           </StackPanel>
         </Grid>
       </Border>
-      <Grid Grid.Column="1" Margin="22,20,22,18" RowDefinitions="Auto,*,Auto" RowSpacing="14">
-        <TextBlock Text="{DynamicResource NV.RecentProjects}" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
-        <ListBox Grid.Row="1" x:Name="Recent" ItemsSource="{Binding Visible}" SelectedItem="{Binding Selected, Mode=TwoWay}"
+      <Grid Grid.Column="1" Margin="22,10,22,18" RowDefinitions="*,Auto">
+        <ListBox x:Name="Recent" ItemsSource="{Binding Items}" SelectedItem="{Binding Selected, Mode=TwoWay}"
+                 AutomationProperties.Name="{DynamicResource NV.RecentProjects}"
                  Background="Transparent" BorderThickness="0" DoubleTapped="OnDoubleTap" ContextRequested="OnMenu"
                  ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-          <ListBox.ItemTemplate>
-            <DataTemplate x:DataType="local:RecentProjectRow">
-              <Grid ColumnDefinitions="36,*,Auto,Auto" ColumnSpacing="10">
-                <Border Background="#32474A" CornerRadius="7" Height="36" VerticalAlignment="Center">
-                  <TextBlock Text="{Binding Initial}" FontWeight="SemiBold" Foreground="#A0E8D8" FontSize="16"
-                             HorizontalAlignment="Center" VerticalAlignment="Center" />
+          <ListBox.DataTemplates>
+            <DataTemplate DataType="local:RecentProjectHeading" x:DataType="local:RecentProjectHeading">
+              <TextBlock Classes="section" Classes.pinned="{Binding Pinned}" />
+            </DataTemplate>
+            <DataTemplate DataType="local:RecentProjectRow" x:DataType="local:RecentProjectRow">
+              <Grid ColumnDefinitions="40,*,Auto,Auto" ColumnSpacing="10">
+                <Border Name="ProjectIcon" CornerRadius="8" Height="40" VerticalAlignment="Center">
+                  <Border.Background>
+                    <MultiBinding Converter="{StaticResource ProjectIconBrush}">
+                      <Binding Path="." />
+                      <Binding Path="ActualThemeVariant" RelativeSource="{RelativeSource Self}" />
+                    </MultiBinding>
+                  </Border.Background>
+                  <Viewbox Margin="2" StretchDirection="DownOnly">
+                    <TextBlock Text="{Binding Icon.Initials}" FontWeight="SemiBold" FontSize="16">
+                      <TextBlock.Foreground>
+                        <MultiBinding Converter="{StaticResource ProjectIconBrush}" ConverterParameter="Text">
+                          <Binding Path="." />
+                          <Binding Path="ActualThemeVariant" RelativeSource="{RelativeSource Self}" />
+                        </MultiBinding>
+                      </TextBlock.Foreground>
+                    </TextBlock>
+                  </Viewbox>
                 </Border>
                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4" ToolTip.Tip="{Binding Path}">
                   <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                   <TextBlock Text="{Binding Path}" Foreground="{DynamicResource WorkbenchMuted}" TextTrimming="CharacterEllipsis" FontSize="11" />
                 </StackPanel>
                 <TextBlock Grid.Column="2" IsVisible="{Binding Missing}" Text="{DynamicResource NV.Missing}" Foreground="#F7AF83" VerticalAlignment="Center" FontSize="12" />
-                <StackPanel Grid.Column="3" Orientation="Horizontal">
-                  <Button Classes="tool" Classes.pinned="{Binding Pinned}" ToolTip.Tip="{Binding PinLabel}" AutomationProperties.Name="{Binding PinLabel}" Click="OnPin">
-                    <wb:WorkbenchIcon Kind="Pin" />
-                  </Button>
-                  <Button Classes="tool" Click="OnReveal" ToolTip.Tip="{DynamicResource NV.RevealProject}" AutomationProperties.Name="{DynamicResource NV.RevealProject}">
-                    <wb:WorkbenchIcon Kind="Reveal" />
-                  </Button>
-                  <Button Classes="tool" Click="OnRemove" ToolTip.Tip="{DynamicResource NV.RemoveRecentProject}" AutomationProperties.Name="{DynamicResource NV.RemoveRecentProject}">
-                    <wb:WorkbenchIcon Kind="Remove" />
-                  </Button>
-                </StackPanel>
+                <Button Grid.Column="3" Classes="tool pin" Classes.pinned="{Binding Pinned}" Click="OnPin">
+                  <wb:WorkbenchIcon Kind="Pin" />
+                </Button>
               </Grid>
             </DataTemplate>
-          </ListBox.ItemTemplate>
+          </ListBox.DataTemplates>
         </ListBox>
-        <StackPanel Grid.Row="1" IsVisible="{Binding Empty}" VerticalAlignment="Center" HorizontalAlignment="Center"
+        <StackPanel IsVisible="{Binding Empty}" VerticalAlignment="Center" HorizontalAlignment="Center"
                     Spacing="12" IsHitTestVisible="False">
           <wb:WorkbenchIcon Kind="FolderOpen" Width="42" Height="42" HorizontalAlignment="Center" Foreground="#707B80" />
           <TextBlock Text="{Binding EmptyText}" Foreground="{DynamicResource WorkbenchMuted}" />
         </StackPanel>
-        <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="12">
-          <TextBlock IsVisible="{Binding HasError}" Text="{Binding Error}" Foreground="#F7AF83" VerticalAlignment="Center" TextWrapping="Wrap"
-                     MaxLines="3" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ErrorDetail}" />
-          <Button Grid.Column="1" x:Name="OpenSelected" Content="{DynamicResource NV.OpenSelectedProject}" Padding="17,6"
-                  Click="OnSelected" IsDefault="True" IsEnabled="{Binding CanOpen}" />
-        </Grid>
+        <TextBlock Grid.Row="1" Margin="0,12,0,0" IsVisible="{Binding HasError}" Text="{Binding Error}"
+                   Foreground="#F7AF83" MaxLines="3" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"
+                   ToolTip.Tip="{Binding ErrorDetail}" />
       </Grid>
     </Grid>
   </Grid>

@@ -1,6 +1,7 @@
 using Avalonia.Headless.XUnit;
 using Avalonia.Controls;
-using Avalonia.Interactivity;
+using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Threading;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
@@ -26,7 +27,8 @@ public sealed class WelcomeFlowTests
         {
             welcome.Show();
             WindowHeaderAssertions.Check(welcome);
-            welcome.OpenSelected.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.True(welcome.Filter.Focus());
+            welcome.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
             while (welcome.IsVisible && !model.HasError)
             {

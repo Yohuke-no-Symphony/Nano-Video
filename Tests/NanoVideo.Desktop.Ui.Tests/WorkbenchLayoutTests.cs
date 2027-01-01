@@ -188,8 +188,7 @@ public sealed class WorkbenchLayoutTests
                 Assert.Equal(groups.Select(UiLanguage.Get), menus.Select(menu => menu.Header as string));
                 var surface = window.Header.TitleBar;
                 var menuEnd = window.MenuBar.TranslatePoint(new Point(window.MenuBar.Bounds.Width, 0), surface)!.Value;
-                var actions = window.TaskCenter.TranslatePoint(default, surface)!.Value;
-                Assert.True(menuEnd.X <= actions.X);
+                Assert.True(menuEnd.X <= surface.Bounds.Width + 1);
                 Assert.Equal(UiLanguage.Get("Settings"), Assert.IsType<MenuItem>(menus[1].Items.Last()).Header);
                 Assert.Equal(UiLanguage.Get("About"), Assert.IsType<MenuItem>(menus[^1].Items.Last()).Header);
             }

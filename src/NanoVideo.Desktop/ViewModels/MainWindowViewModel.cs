@@ -37,7 +37,16 @@ public sealed partial class MainWindowViewModel : ObservableObject
     [ObservableProperty]
     private string? scriptProjectError;
 
-    public string WindowTitle => $"{Project.Name}{(Modified ? " *" : "")} — NanoVideo";
+    public string WindowTitle
+    {
+        get
+        {
+            var timeline = Project.TimelineName;
+            var title = string.IsNullOrWhiteSpace(timeline) || timeline == Project.Name
+                ? Project.Name : $"{timeline} - {Project.Name}";
+            return $"{title}{(Modified ? " *" : "")} - NanoVideo";
+        }
+    }
 
     public string CanvasSizeText => $"{Project.Width} × {Project.Height}";
 

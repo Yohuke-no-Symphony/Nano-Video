@@ -27,37 +27,33 @@
         </Menu>
       </wb:WindowHeader.MenuContent>
       <wb:WindowHeader.ActionContent>
-        <StackPanel Orientation="Horizontal" Spacing="6">
-          <StackPanel x:Name="QuickActions" Orientation="Horizontal" Spacing="3"
-                      VerticalAlignment="Center">
-            <Button Classes="tool" Command="{Binding SaveAction.Command}"
-                    AutomationProperties.Name="{Binding SaveAction.Label}" ToolTip.Tip="{Binding SaveAction.Tip}">
-              <wb:WorkbenchIcon Kind="Save"/>
-            </Button>
-            <Button Classes="tool" Command="{Binding UndoAction.Command}"
-                    AutomationProperties.Name="{Binding UndoAction.Label}" ToolTip.Tip="{Binding UndoAction.Tip}">
-              <wb:WorkbenchIcon Kind="Undo"/>
-            </Button>
-            <Button Classes="tool" Command="{Binding RedoAction.Command}"
-                    AutomationProperties.Name="{Binding RedoAction.Label}" ToolTip.Tip="{Binding RedoAction.Tip}">
-              <wb:WorkbenchIcon Kind="Redo"/>
-            </Button>
-            <Button Classes="primary" Margin="7,0,0,0" Command="{Binding ExportAction.Command}"
-                    AutomationProperties.Name="{Binding ExportAction.Label}" ToolTip.Tip="{Binding ExportAction.Tip}">
-              <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-                <wb:WorkbenchIcon Kind="Export" Width="16" Height="16" VerticalAlignment="Center"/>
-                <TextBlock Text="{DynamicResource NV.ExportLabel}" VerticalAlignment="Center" FontSize="12"/>
-              </StackPanel>
-            </Button>
-          </StackPanel>
-          <tasks:TaskCenterView x:Name="TaskCenter" VerticalAlignment="Center" />
+        <StackPanel x:Name="QuickActions" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+          <Button Classes="tool" Command="{Binding SaveAction.Command}"
+                  AutomationProperties.Name="{Binding SaveAction.Label}" ToolTip.Tip="{Binding SaveAction.Tip}">
+            <wb:WorkbenchIcon Kind="Save"/>
+          </Button>
+          <Button Classes="tool" Command="{Binding UndoAction.Command}"
+                  AutomationProperties.Name="{Binding UndoAction.Label}" ToolTip.Tip="{Binding UndoAction.Tip}">
+            <wb:WorkbenchIcon Kind="Undo"/>
+          </Button>
+          <Button Classes="tool" Command="{Binding RedoAction.Command}"
+                  AutomationProperties.Name="{Binding RedoAction.Label}" ToolTip.Tip="{Binding RedoAction.Tip}">
+            <wb:WorkbenchIcon Kind="Redo"/>
+          </Button>
+          <Button Classes="primary" Margin="7,0,0,0" Command="{Binding ExportAction.Command}"
+                  AutomationProperties.Name="{Binding ExportAction.Label}" ToolTip.Tip="{Binding ExportAction.Tip}">
+            <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+              <wb:WorkbenchIcon Kind="Export" Width="16" Height="16" VerticalAlignment="Center"/>
+              <TextBlock Text="{DynamicResource NV.ExportLabel}" VerticalAlignment="Center" FontSize="12"/>
+            </StackPanel>
+          </Button>
         </StackPanel>
       </wb:WindowHeader.ActionContent>
     </wb:WindowHeader>
     <Border Grid.Row="1" x:Name="DockArea" Padding="6" ClipToBounds="True" />
     <Border Grid.Row="2" Padding="12,0" Background="{DynamicResource WorkbenchSurface}"
             BorderBrush="{DynamicResource WorkbenchBorder}" BorderThickness="0,1,0,0">
-      <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="10" VerticalAlignment="Center">
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="10" VerticalAlignment="Center">
         <Path IsVisible="{Binding !#ConsoleStatus.IsVisible}" Data="M1 1 H8 L12 5 V15 H1 Z M8 1 V5 H12 M4 8 H9 M4 11 H8"
               Stroke="{DynamicResource WorkbenchMuted}" StrokeThickness="1.2" StrokeJoin="Round"
               Width="13" Height="16" VerticalAlignment="Center" />
@@ -73,10 +69,12 @@
                        TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
           </Grid>
         </Button>
-        <TextBlock Grid.Column="2" x:Name="CanvasSize" Text="{Binding CanvasSizeText}"
+        <tasks:TaskCenterView Grid.Column="2" x:Name="TaskCenter" VerticalAlignment="Center" />
+        <Border Grid.Column="3" Background="{DynamicResource WorkbenchBorder}" Width="1" Height="12" />
+        <TextBlock Grid.Column="4" x:Name="CanvasSize" Text="{Binding CanvasSizeText}"
                    FontSize="12" Foreground="{DynamicResource WorkbenchMuted}" VerticalAlignment="Center" />
-        <Border Grid.Column="3" Background="#43474C" Width="1" Height="12" />
-        <TextBlock Grid.Column="4" x:Name="FrameRate" Text="{Binding FrameRateText}"
+        <Border Grid.Column="5" Background="{DynamicResource WorkbenchBorder}" Width="1" Height="12" />
+        <TextBlock Grid.Column="6" x:Name="FrameRate" Text="{Binding FrameRateText}"
                    FontSize="12" Foreground="{DynamicResource WorkbenchMuted}" VerticalAlignment="Center" />
       </Grid>
     </Border>

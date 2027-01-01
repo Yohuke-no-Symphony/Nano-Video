@@ -16,7 +16,7 @@ namespace NanoVideo.Desktop.Studio;
 
 internal sealed partial class StudioController
 {
-    private readonly AssetTreeView assets = new();
+    private readonly AssetTreeView assets;
     private readonly HashSet<Guid> generatedAssets = [];
     private ProjectAsset? SelectedAsset => assets.Model.Selected?.Asset;
 
@@ -28,21 +28,23 @@ internal sealed partial class StudioController
         assets.NewLayerEffectRequested += () => _ = RunAsync(() => ShowLayerEffectAsync());
         assets.Model.TypeIcon = type => InspectorVersion?.AvailableEditors.DataAssets.GetValueOrDefault(type)?.Icon;
         assets.CanOpen = row => !row.Missing && (!row.IsRigMask || MaskControllers(row).Any());
-        assets.Model.TwoColumns = host.Settings.ProjectTwoColumns;
-        if (host.Settings.ProjectThumbnailSize > 0)
+        void RestoreAssetView()
         {
-            assets.Model.ThumbnailSize = Math.Clamp(host.Settings.ProjectThumbnailSize,
-                AssetTreeViewModel.LIST_SIZE, AssetTreeViewModel.MAX_THUMBNAIL_SIZE);
+            assets.Model.TwoColumns = host.WindowState.ProjectTwoColumns;
+            if (host.WindowState.ProjectThumbnailSize > 0)
+            {
+                assets.Model.ThumbnailSize = Math.Clamp(host.WindowState.ProjectThumbnailSize,
+                    AssetTreeViewModel.LIST_SIZE, AssetTreeViewModel.MAX_THUMBNAIL_SIZE);
+            }
         }
+        RestoreAssetView();
+        host.WindowState.AssetViewChanged += RestoreAssetView;
+        Window.Closed += (_, _) => host.WindowState.AssetViewChanged -= RestoreAssetView;
         assets.Model.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(assets.Model.TwoColumns) or nameof(assets.Model.ThumbnailSize))
             {
-                host.Configure(host.Settings with
-                {
-                    ProjectTwoColumns = assets.Model.TwoColumns,
-                    ProjectThumbnailSize = assets.Model.ThumbnailSize
-                });
+                host.WindowState.SetAssetView(assets.Model.TwoColumns, assets.Model.ThumbnailSize);
             }
         };
         assets.ImportFolderRequested += () => _ = RunAsync(async () =>
@@ -77,9 +79,6 @@ internal sealed partial class StudioController
     {
         assets.Model.OpenScriptsExternally = host.Settings.OpenScriptsExternally;
         assets.Model.SetContext(Document, File);
-        var previewTool = Window.Workbench.Tools.First(tool => tool.Panel == WorkbenchPanel.Preview);
-        previewTool.Title = string.IsNullOrWhiteSpace(Document.TimelineName) ? UiLanguage.Get("Panel.Preview") :
-            $"{UiLanguage.Get("Panel.Preview")} · {Document.TimelineName}";
     }
 
     private async Task CreateScriptAsync(string kind, Guid folder)

@@ -266,9 +266,9 @@ internal sealed partial class StudioHost
 
     internal static void Activate(Window window)
     {
-        if (window.WindowState == WindowState.Minimized)
+        if (window.WindowState == Avalonia.Controls.WindowState.Minimized)
         {
-            window.WindowState = WindowState.Normal;
+            window.WindowState = Avalonia.Controls.WindowState.Normal;
         }
         window.Activate();
     }

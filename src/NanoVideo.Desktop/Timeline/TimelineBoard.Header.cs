@@ -7,14 +7,14 @@ namespace NanoVideo.Desktop.Timeline;
 internal sealed partial class TimelineBoard
 {
     private const int BUTTON_WIDTH = 18;
-    private const int ACTIONS_LEFT = HEADER - BUTTON_WIDTH * 6 - 3;
+    private double FirstAction => HeaderWidth - BUTTON_WIDTH * 6 - 3;
     private const int SYNC = 0;
     private const int VISIBLE = 1;
     private const int MUTE = 2;
     private const int SOLO = 3;
     private const int FILTER = 4;
     private const int LOCK = 5;
-    private const int DETAIL_ACTION = HEADER - 26;
+    private double DetailAction => HeaderWidth - 26;
     private static readonly IBrush trackHeader = Brush.Parse("#2C2F34");
     private static readonly IBrush groupHeader = Brush.Parse("#34373C");
     private static readonly IBrush detailHeader = Brush.Parse("#24272C");
@@ -23,8 +23,8 @@ internal sealed partial class TimelineBoard
     private static readonly IBrush buttonActive = Brush.Parse("#28554F");
 
     private static double Left(TimelineRow row) => 6 + 12 * Math.Min(TimelineRow.GUIDE_DEPTH, row.Depth);
-    private static double ActionsLeft(Track track) => track.Kind == TrackKind.Group ? ACTIONS_LEFT + BUTTON_WIDTH : ACTIONS_LEFT;
-    private static int HeaderAction(Point point) => Math.Clamp((int)((point.X - ACTIONS_LEFT) / BUTTON_WIDTH), SYNC, LOCK);
+    private double ActionsLeft(Track track) => track.Kind == TrackKind.Group ? FirstAction + BUTTON_WIDTH : FirstAction;
+    private int HeaderAction(Point point) => Math.Clamp((int)((point.X - FirstAction) / BUTTON_WIDTH), SYNC, LOCK);
 
     private bool IsCurrent(TimelineRow row)
     {
@@ -47,7 +47,7 @@ internal sealed partial class TimelineBoard
         var group = track.Kind == TrackKind.Group;
         var background = row.IsTrack ? group ? groupHeader : trackHeader :
             row.Property is null ? detailHeader : propertyHeader;
-        context.FillRectangle(selected ? selectedHeader : background, new(0, top, HEADER - 1, row.Height - 1));
+        context.FillRectangle(selected ? selectedHeader : background, new(0, top, HeaderWidth, row.Height - 1));
         var left = Left(row);
         var tint = selected ? TimelinePaint.Accent : row.IsTrack ? TimelineDrawing.Tint(track.Kind) : DetailTint(row);
         var depth = Math.Min(row.Depth, TimelineRow.GUIDE_DEPTH);
@@ -96,11 +96,11 @@ internal sealed partial class TimelineBoard
             selected ? TimelinePaint.Accent : TimelinePaint.Text);
         if (track.Id == PingedId)
         {
-            context.DrawRectangle(null, TimelinePaint.Playhead, new Rect(2, top + 1, HEADER - 4, row.Height - 3), 3);
+            context.DrawRectangle(null, TimelinePaint.Playhead, new Rect(2, top + 1, HeaderWidth - 4, row.Height - 3), 3);
         }
         void Action(int index, string icon, bool active)
         {
-            var x = ACTIONS_LEFT + index * BUTTON_WIDTH + BUTTON_WIDTH / 2;
+            var x = FirstAction + index * BUTTON_WIDTH + BUTTON_WIDTH / 2;
             if (active)
             {
                 context.FillRectangle(buttonActive, new(x - 9, middle - 9, 18, 18), 3);
@@ -139,16 +139,16 @@ internal sealed partial class TimelineBoard
             static string FormatVector(PropertyValue v) => v.Count == 3
                 ? $"{v.X:0.##}, {v.Y:0.##}, {v.Z:0.##}" : $"{v.X:0.##}, {v.Y:0.##}";
             var width = row.DefaultVector?.Count switch { 3 => 96, 2 => 72, _ => 49 };
-            TimelinePaint.Label(context, row.Label!, left + 8, middle, HEADER - left - width - 49, color, 11);
-            TimelinePaint.Label(context, value, HEADER - width - 29, middle, width,
+            TimelinePaint.Label(context, row.Label!, left + 8, middle, HeaderWidth - left - width - 49, color, 11);
+            TimelinePaint.Label(context, value, HeaderWidth - width - 29, middle, width,
                 driven ? TimelinePaint.Effect : row.Curve is null ? TimelinePaint.Neutral : TimelinePaint.Accent, 11);
             if (active && CurrentKey(row) is not null)
             {
-                TimelinePaint.Diamond(context, new(HEADER - 14, middle), true);
+                TimelinePaint.Diamond(context, new(HeaderWidth - 14, middle), true);
             }
             else
             {
-                TimelinePaint.Icon(context, "Keyframe", HEADER - 14, middle,
+                TimelinePaint.Icon(context, "Keyframe", HeaderWidth - 14, middle,
                     active ? color : TimelinePaint.Connector.Brush!, 13);
             }
             return;
@@ -157,10 +157,10 @@ internal sealed partial class TimelineBoard
             (row.Clip?.HasPicture ?? row.Track.Kind == TrackKind.Group) ? "ClipTransform" : "Volume";
         using var opacity = context.PushOpacity(row.Effect?.Enabled == false ? .55 : 1);
         TimelinePaint.Icon(context, icon, left + 25, middle, tint);
-        TimelinePaint.Label(context, row.Label!, left + 38, middle, DETAIL_ACTION - left - 42, color, 11.5);
+        TimelinePaint.Label(context, row.Label!, left + 38, middle, DetailAction - left - 42, color, 11.5);
         if (row.Effect is { } effect)
         {
-            TimelinePaint.Icon(context, effect.Enabled ? "Eye" : "EyeOff", HEADER - 14, middle, color, 13);
+            TimelinePaint.Icon(context, effect.Enabled ? "Eye" : "EyeOff", HeaderWidth - 14, middle, color, 13);
         }
     }
 }

@@ -5,7 +5,9 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using NanoVideo.Application.Library;
@@ -29,6 +31,61 @@ public sealed class ProjectDialogTests : IDisposable
     private const string MUSIC = "MusicVisualization";
     private readonly DirectoryInfo directory = Directory.CreateTempSubdirectory("vm-dialog-");
 
+    [Theory]
+    [InlineData("NightMelody", "NM")]
+    [InlineData("Midnight Symphony", "MS")]
+    [InlineData("XMLParser", "XP")]
+    [InlineData("春夜", "春夜")]
+    [InlineData("中文 Project 123", "中P")]
+    [InlineData(" 🌟🚀✨ ", "🌟🚀")]
+    [InlineData("Cafe\u0301", "CA")]
+    [InlineData("", "?")]
+    public void ProjectBadgesUseWordStartsOrTwoTextElements(string name, string expected)
+    {
+        Assert.Equal(expected, new RecentProjectIcon(name).Initials);
+    }
+
+    [AvaloniaFact]
+    public void RecentProjectColorsFollowTheNameAndWindowThemeAcrossGroups()
+    {
+        var one = Create("First");
+        var two = Create("Second");
+        var host = Host();
+        host.Configure(host.Settings with
+        {
+            Recent = [new(one.Path, "Alpha Beta", true), new(two.Path, " Alpha Beta ", false),
+                new(Path.Combine(directory.FullName, "Missing.nvproj"), "Broken", false)]
+        });
+        var window = new WelcomeWindow { DataContext = new WelcomeViewModel(host) };
+        try
+        {
+            window.Show();
+            foreach (var dark in new[] { false, true })
+            {
+                window.RequestedThemeVariant = dark ? ThemeVariant.Dark : ThemeVariant.Light;
+                Render(window);
+                var badges = window.Recent.GetVisualDescendants().OfType<Border>().Where(b => b.Name == "ProjectIcon").ToArray();
+                Assert.Equal(3, badges.Length);
+                var expected = dark ? new HslColor(1, 299, .38, .32) : new HslColor(1, 299, .5, .82);
+                foreach (var badge in badges)
+                {
+                    var row = Assert.IsType<RecentProjectRow>(badge.DataContext);
+                    var shade = row.Missing ? dark ? Colors.DimGray : Colors.Gainsboro : expected.ToRgb();
+                    Assert.Equal(shade, Assert.IsAssignableFrom<ISolidColorBrush>(badge.Background).Color);
+                    var title = Assert.Single(badge.GetVisualDescendants().OfType<TextBlock>());
+                    Assert.Equal(row.Missing ? "BR" : "AB", title.Text);
+                    Assert.Equal(dark ? Colors.White : Colors.Black, Assert.IsAssignableFrom<ISolidColorBrush>(title.Foreground).Color);
+                }
+            }
+            Assert.Equal(Assert.IsAssignableFrom<ISolidColorBrush>(new RecentProjectIcon("Café").Dark).Color,
+                Assert.IsAssignableFrom<ISolidColorBrush>(new RecentProjectIcon("Cafe\u0301").Dark).Color);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     [AvaloniaFact]
     public void WelcomeAndNewProjectUseActiveLanguageWithoutTranslatingNames()
     {
@@ -51,7 +108,10 @@ public sealed class ProjectDialogTests : IDisposable
                     setup.Show();
                     Dispatcher.UIThread.RunJobs();
                     Assert.Equal(pack.Strings["WelcomeTitle"], welcome.Title);
-                    Assert.Equal(pack.Strings["OpenSelectedProject"], welcome.OpenSelected.Content);
+                    var heading = Assert.Single(welcome.Recent.GetVisualDescendants().OfType<TextBlock>(),
+                        text => text.Classes.Contains("section"));
+                    Assert.Equal(pack.Strings["RecentProjects"], heading.Text);
+                    Assert.DoesNotContain(welcome.GetVisualDescendants().OfType<Button>(), button => button.IsDefault);
                     Assert.Equal("保存", Assert.Single(recent.Visible).Name);
                     Assert.Equal(pack.Strings["NewProjectTitle"], setup.Title);
                     Assert.Null(setup.FindControl<Control>("AudioEditor"));
@@ -138,22 +198,39 @@ public sealed class ProjectDialogTests : IDisposable
         {
             var result = dialog.ShowDialog<string?>(owner);
             Render(dialog);
-            model.Update(model.Visible[1], false);
+            Button Pin(string path) => dialog.Recent.GetVisualDescendants().OfType<Button>()
+                .Single(button => button.Classes.Contains("pin") && button.DataContext is RecentProjectRow row && row.Path == path);
+            Click(dialog, Pin(suite.Path));
             Render(dialog, "recent");
+            Assert.Equal([UiLanguage.Get("PinnedProjects"), UiLanguage.Get("RecentProjects")],
+                dialog.Recent.GetVisualDescendants().OfType<TextBlock>().Where(text => text.Classes.Contains("section"))
+                    .Select(text => text.Text));
+            Assert.All(dialog.Recent.GetVisualDescendants().OfType<ListBoxItem>()
+                .Where(item => item.DataContext is RecentProjectHeading), item => Assert.False(item.IsEnabled));
+            Assert.All(dialog.Recent.GetVisualDescendants().OfType<Button>().Where(b => b.DataContext is RecentProjectRow),
+                button => Assert.Contains("pin", button.Classes));
             Assert.True(model.Visible[0].Pinned);
             Assert.Equal(suite.Path, model.Visible[0].Path);
             Assert.True(Host().Settings.Recent.Single(entry => entry.Path == suite.Path).Pinned);
             dialog.Filter.Text = "missing";
             Assert.True(Assert.Single(model.Visible).Missing);
-            Assert.False(dialog.OpenSelected.IsEnabled);
+            Assert.False(model.CanOpen);
+            Assert.False(Assert.Single(model.Items.OfType<RecentProjectHeading>()).Pinned);
             dialog.Filter.Text = "序曲";
             model.Update(Assert.Single(model.Visible), true);
             Assert.True(model.Empty);
+            Assert.Empty(model.Items);
             Assert.True(File.Exists(track.Path));
             dialog.Filter.Text = "组曲";
             Render(dialog);
             Assert.Equal(suite.Path, model.Selected!.Path);
-            Click(dialog, dialog.OpenSelected);
+            Assert.True(Assert.Single(model.Items.OfType<RecentProjectHeading>()).Pinned);
+            Click(dialog, Pin(suite.Path));
+            Render(dialog);
+            Assert.False(Assert.Single(model.Items.OfType<RecentProjectHeading>()).Pinned);
+            Assert.Equal(suite.Path, model.Selected!.Path);
+            Assert.True(dialog.Filter.Focus());
+            dialog.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
             Assert.Equal(suite.Path, await result.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken));
         }
         finally
@@ -175,7 +252,7 @@ public sealed class ProjectDialogTests : IDisposable
             var task = studio.WelcomeAsync();
             var home = Assert.IsType<WelcomeWindow>(Assert.Single(window.OwnedWindows));
             Render(home, "empty");
-            Assert.False(home.OpenSelected.IsEnabled);
+            Assert.Empty(home.Recent.Items);
             Click(home, home.NewProject);
             Dispatcher.UIThread.RunJobs();
             var setup = Assert.IsType<NewProjectDialog>(Assert.Single(home.OwnedWindows));

@@ -34,6 +34,7 @@ internal sealed partial class StudioController
     {
         Window = window;
         this.host = host;
+        assets = new(host.WindowState);
         Operations = scope ?? new(host.Tasks, () => File?.Document.Name, () => File?.Path);
         taskCenter = new(host.Tasks, Operations.Id);
         taskCenter.EditingRestrictionChanged += RestrictEditing;

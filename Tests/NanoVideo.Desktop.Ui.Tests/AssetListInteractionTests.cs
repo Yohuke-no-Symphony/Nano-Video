@@ -17,6 +17,48 @@ namespace NanoVideo.Desktop.Ui.Tests;
 public sealed class AssetListInteractionTests
 {
     [AvaloniaFact]
+    public void FileZoomFollowsTheToolbarAndLeavesUnmodifiedWheelEventsAlone()
+    {
+        var tree = CreatePanel();
+        var model = tree.Model;
+        model.TwoColumns = true;
+        var window = new Window { Width = 330, Height = 540, Content = tree };
+        try
+        {
+            window.Show();
+            model.Selected = model.Visible.Single(row => row.Script);
+            Render(window);
+            var scale = tree.FindControl<Slider>("ThumbnailScale")!;
+            var path = tree.FindControl<TextBlock>("SelectionPath")!;
+            Assert.True(scale.TranslatePoint(default, window)!.Value.Y < tree.Tree.TranslatePoint(default, window)!.Value.Y);
+            Assert.True(scale.Bounds.Width >= 60);
+            Assert.Equal(model.PathOf(model.Selected), path.Text);
+            Assert.True(path.TranslatePoint(default, window)!.Value.Y >= tree.Tree.TranslatePoint(new(0, tree.Tree.Bounds.Height), window)!.Value.Y);
+            var point = tree.Tree.TranslatePoint(new Rect(tree.Tree.Bounds.Size).Center, window)!.Value;
+            var size = model.ThumbnailSize;
+            window.MouseWheel(point, new(0, -1));
+            Assert.Equal(size, model.ThumbnailSize);
+            window.MouseWheel(point, new(0, 1), RawInputModifiers.Control);
+            Assert.Equal(size + scale.SmallChange, model.ThumbnailSize);
+            window.MouseWheel(point, new(0, -1), RawInputModifiers.Meta);
+            Assert.Equal(size, model.ThumbnailSize);
+            window.MouseWheel(point, new(0, -100), RawInputModifiers.Control);
+            Assert.False(model.Thumbnails);
+            window.MouseWheel(point, new(0, 100), RawInputModifiers.Meta);
+            Assert.Equal(scale.Maximum, model.ThumbnailSize);
+            model.TwoColumns = false;
+            Render(window);
+            Assert.False(scale.IsEffectivelyVisible);
+            window.MouseWheel(point, new(0, -1), RawInputModifiers.Control);
+            Assert.Equal(scale.Maximum, model.ThumbnailSize);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public void PingRevealsOffscreenFilesInBothLayoutsWithoutInspectingThem()
     {
         var document = AssetFolders.Create(ProjectDocument.CreateDefault("Ping"), AssetFolders.Root, "Shared");

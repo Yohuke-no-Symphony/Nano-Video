@@ -105,32 +105,44 @@
     </Style>
   </UserControl.Styles>
   <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" Background="{DynamicResource WorkbenchBackground}">
-    <WrapPanel x:Name="Tools" Orientation="Horizontal" Margin="5,4,3,3">
-      <Button x:Name="CreateButton" Classes="tool expanded" IsEnabled="{Binding CanCreateFolder}"
-              AutomationProperties.Name="{DynamicResource NV.ProjectCreate}">
-        <StackPanel Orientation="Horizontal" Spacing="3">
-          <wb:WorkbenchIcon Kind="Plus" />
-          <TextBlock Text="{DynamicResource NV.ProjectCreate}" />
-          <wb:WorkbenchIcon Kind="ChevronDown" Width="12" Height="12" />
-        </StackPanel>
-      </Button>
-      <Button Classes="tool" ToolTip.Tip="{DynamicResource NV.ProjectImport}" AutomationProperties.Name="{DynamicResource NV.ProjectImport}" Click="OnImport" IsEnabled="{Binding CanCreateFolder}">
-        <wb:WorkbenchIcon Kind="Import" />
-      </Button>
-      <Button Classes="tool" ToolTip.Tip="{DynamicResource NV.Refresh}" AutomationProperties.Name="{DynamicResource NV.Refresh}" Click="OnRefresh">
-        <wb:WorkbenchIcon Kind="Refresh" />
-      </Button>
-      <Button Classes="tool" ToolTip.Tip="{DynamicResource NV.ProjectLayout}" AutomationProperties.Name="{DynamicResource NV.ProjectLayout}" Click="OnLayout">
-        <Panel>
-          <wb:WorkbenchIcon Kind="ProjectTree" IsVisible="{Binding TwoColumns}" />
-          <wb:WorkbenchIcon Kind="ProjectSplit" IsVisible="{Binding !TwoColumns}" />
-        </Panel>
-      </Button>
-      <Button Classes="tool" ToolTip.Tip="{DynamicResource NV.AddToGraph}" AutomationProperties.Name="{DynamicResource NV.AddToGraph}"
-              Click="OnInsertScript" IsVisible="{Binding SelectedScript}" IsEnabled="{Binding HasEditableGraph}">
-        <wb:WorkbenchIcon Kind="Graph" />
-      </Button>
-    </WrapPanel>
+    <Grid ColumnDefinitions="Auto,*" Margin="5,2,8,2" ColumnSpacing="6">
+      <WrapPanel x:Name="Tools" Orientation="Horizontal">
+        <Button x:Name="CreateButton" Classes="tool expanded" IsEnabled="{Binding CanCreateFolder}"
+                AutomationProperties.Name="{DynamicResource NV.ProjectCreate}">
+          <StackPanel Orientation="Horizontal" Spacing="3">
+            <wb:WorkbenchIcon Kind="Plus" />
+            <TextBlock Text="{DynamicResource NV.ProjectCreate}" />
+            <wb:WorkbenchIcon Kind="ChevronDown" Width="12" Height="12" />
+          </StackPanel>
+        </Button>
+        <Button Classes="tool" ToolTip.Tip="{DynamicResource NV.ProjectImport}" AutomationProperties.Name="{DynamicResource NV.ProjectImport}" Click="OnImport" IsEnabled="{Binding CanCreateFolder}">
+          <wb:WorkbenchIcon Kind="Import" />
+        </Button>
+        <Button Classes="tool" ToolTip.Tip="{DynamicResource NV.Refresh}" AutomationProperties.Name="{DynamicResource NV.Refresh}" Click="OnRefresh">
+          <wb:WorkbenchIcon Kind="Refresh" />
+        </Button>
+        <Button Classes="tool" ToolTip.Tip="{DynamicResource NV.ProjectLayout}" AutomationProperties.Name="{DynamicResource NV.ProjectLayout}" Click="OnLayout">
+          <Panel>
+            <wb:WorkbenchIcon Kind="ProjectTree" IsVisible="{Binding TwoColumns}" />
+            <wb:WorkbenchIcon Kind="ProjectSplit" IsVisible="{Binding !TwoColumns}" />
+          </Panel>
+        </Button>
+        <Button Classes="tool" ToolTip.Tip="{DynamicResource NV.AddToGraph}" AutomationProperties.Name="{DynamicResource NV.AddToGraph}"
+                Click="OnInsertScript" IsVisible="{Binding SelectedScript}" IsEnabled="{Binding HasEditableGraph}">
+          <wb:WorkbenchIcon Kind="Graph" />
+        </Button>
+      </WrapPanel>
+      <LayoutTransformControl Grid.Column="1" MaxWidth="92" VerticalAlignment="Center" IsVisible="{Binding TwoColumns}">
+        <LayoutTransformControl.LayoutTransform>
+          <ScaleTransform ScaleX="0.55" ScaleY="0.55" />
+        </LayoutTransformControl.LayoutTransform>
+        <Slider x:Name="ThumbnailScale" Height="44" MinWidth="0"
+                Minimum="{x:Static local:AssetTreeViewModel.LIST_SIZE}" Maximum="{x:Static local:AssetTreeViewModel.MAX_THUMBNAIL_SIZE}"
+                SmallChange="8" LargeChange="16" TickFrequency="8" IsSnapToTickEnabled="True"
+                ToolTip.Tip="{DynamicResource NV.ProjectScale}" AutomationProperties.Name="{DynamicResource NV.ProjectScale}"
+                Value="{Binding ThumbnailSize, Mode=TwoWay}" />
+      </LayoutTransformControl>
+    </Grid>
     <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="8,0,5,6" ColumnSpacing="3">
       <Button x:Name="FilterButton" Grid.Column="1" Classes="tool" ToolTip.Tip="{DynamicResource NV.ProjectFilter}"
               AutomationProperties.Name="{DynamicResource NV.ProjectFilter}">
@@ -155,8 +167,8 @@
       </Button>
       <TextBlock Grid.Column="1" Text="{Binding Breadcrumb}" ToolTip.Tip="{Binding Breadcrumb}" Margin="4,0" />
     </Grid>
-    <Grid Grid.Row="3" ColumnDefinitions="Auto,Auto,*">
-    <ListBox x:Name="Folders" IsVisible="{Binding TwoColumns}" Width="120" MinWidth="75" BorderThickness="0"
+    <Grid Grid.Row="3" x:Name="Browser" ColumnDefinitions="Auto,Auto,*">
+    <ListBox x:Name="Folders" IsVisible="{Binding TwoColumns}" BorderThickness="0"
              Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemsSource="{Binding Directories}"
              ContextRequested="OnContextRequested" KeyDown="OnTreeKeyDown" SelectionChanged="OnFolderChanged">
       <ListBox.Resources>
@@ -181,7 +193,7 @@
         </Style>
       </ListBox.Styles>
     </ListBox>
-    <Border Grid.Column="1" IsVisible="{Binding TwoColumns}" Width="1" Background="{DynamicResource WorkbenchMuted}" Opacity=".3" />
+    <wb:WorkbenchSplitter Grid.Column="1" x:Name="FolderDivider" IsVisible="{Binding TwoColumns}" ResizeDirection="Columns" />
     <ListBox Grid.Column="2" x:Name="Tree" Classes.tiles="{Binding Thumbnails}" Classes.smallTiles="{Binding SmallTiles}"
              SelectionMode="Multiple" BorderThickness="0" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
              ItemsSource="{Binding Visible}" SelectionChanged="OnSelectionChanged" DoubleTapped="OnDoubleTap"
@@ -257,21 +269,19 @@
     <TextBlock Grid.Column="2" IsHitTestVisible="False" Text="{DynamicResource NV.NoMatches}" IsVisible="{Binding Empty}" VerticalAlignment="Top"
                HorizontalAlignment="Center" Foreground="{DynamicResource WorkbenchMuted}" Margin="0,12" />
     </Grid>
-    <Grid Grid.Row="4" ColumnDefinitions="*,Auto,Auto" Margin="9,4,7,4" ColumnSpacing="3" MinHeight="34">
-      <StackPanel VerticalAlignment="Center" Spacing="2" ToolTip.Tip="{Binding DetailRow.Tooltip}">
-        <TextBlock Text="{Binding SelectionTitle}" />
-        <TextBlock x:Name="SelectionSummary" Text="{Binding DetailRow.Summary}" Foreground="{DynamicResource WorkbenchMuted}"
-                   Classes.missing="{Binding DetailRow.HasWarning, FallbackValue=False}" FontSize="11" />
-      </StackPanel>
-      <Button x:Name="ReferencesButton" Grid.Column="1" Classes="tool" Click="OnReferences" IsVisible="{Binding CanBrowseReferences}"
+    <Grid Grid.Row="4" ColumnDefinitions="*,Auto,Auto" Margin="8,0,5,0" ColumnSpacing="5" Height="24"
+          ToolTip.Tip="{Binding DetailRow.Tooltip}">
+      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="5" VerticalAlignment="Center">
+        <wb:WorkbenchIcon Kind="{Binding DetailRow.Icon, FallbackValue=Layers}"
+                          IsVisible="{Binding DetailRow, Converter={x:Static ObjectConverters.IsNotNull}}" Classes="asset" Width="14" Height="14" />
+        <TextBlock x:Name="SelectionPath" Grid.Column="1" Text="{Binding SelectionTitle}" FontSize="11" TextTrimming="LeadingCharacterEllipsis" />
+      </Grid>
+      <TextBlock x:Name="SelectionSummary" Grid.Column="1" Text="{Binding DetailRow.Status}" TextTrimming="CharacterEllipsis" MaxWidth="104"
+                 Foreground="{DynamicResource WorkbenchMuted}" Classes.missing="{Binding DetailRow.HasWarning, FallbackValue=False}" FontSize="11" />
+      <Button x:Name="ReferencesButton" Grid.Column="2" Height="22" Width="22" MinHeight="0" Classes="tool" Click="OnReferences" IsVisible="{Binding CanBrowseReferences}"
               ToolTip.Tip="{DynamicResource NV.ProjectBrowseReferences}" AutomationProperties.Name="{DynamicResource NV.ProjectBrowseReferences}">
-        <wb:WorkbenchIcon Kind="Link" />
+        <wb:WorkbenchIcon Kind="Link" Width="14" Height="14" />
       </Button>
-      <Slider Grid.Column="2" x:Name="ThumbnailScale" IsVisible="{Binding TwoColumns}" Width="104"
-              Minimum="{x:Static local:AssetTreeViewModel.LIST_SIZE}" Maximum="{x:Static local:AssetTreeViewModel.MAX_THUMBNAIL_SIZE}"
-              SmallChange="8" LargeChange="16" TickFrequency="8" IsSnapToTickEnabled="True"
-              ToolTip.Tip="{DynamicResource NV.ProjectScale}" AutomationProperties.Name="{DynamicResource NV.ProjectScale}"
-              Value="{Binding ThumbnailSize, Mode=TwoWay}" />
     </Grid>
   </Grid>
 </UserControl>

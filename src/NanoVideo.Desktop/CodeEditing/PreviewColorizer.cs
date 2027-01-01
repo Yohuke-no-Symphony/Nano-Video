@@ -1,0 +1,25 @@
+using AvaloniaEdit.Highlighting;
+using AvaloniaEdit.Rendering;
+
+namespace NanoVideo.Desktop.CodeEditing;
+
+// The bundled definitions use a light paper palette. Keep their lexical rules and the editor's colors.
+internal sealed class PreviewColorizer(IHighlightingDefinition language) : HighlightingColorizer(language)
+{
+    protected override void ApplyColorToElement(VisualLineElement element, HighlightingColor color)
+    {
+        var brush = color.Name switch
+        {
+            "Comment" or "DocComment" or "BlockQuote" => CodeColorizer.Comment,
+            "String" or "Char" or "Number" or "NumberLiteral" or "AttributeValue" or "Code" => CodeColorizer.Value,
+            "AttributeName" or "FieldName" or "MethodCall" or "Link" => CodeColorizer.NamespaceName,
+            "XmlTag" or "Heading" or "ReferenceTypeKeywords" or "ValueTypeKeywords" => CodeUi.Accent,
+            "Punctuation" or "StringInterpolation" or null => null,
+            _ => CodeColorizer.Keyword
+        };
+        if (brush is not null)
+        {
+            element.TextRunProperties.SetForegroundBrush(brush);
+        }
+    }
+}

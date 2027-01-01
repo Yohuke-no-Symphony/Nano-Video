@@ -88,6 +88,7 @@ internal sealed class DesktopStartupCoordinator
             return Welcome;
         }
         var welcome = new WelcomeWindow { DataContext = new WelcomeViewModel(host) };
+        host.WindowState.Track(welcome, welcome: true);
         Welcome = welcome;
         welcome.Closed += (_, _) =>
         {

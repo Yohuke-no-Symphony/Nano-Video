@@ -10,6 +10,7 @@ namespace NanoVideo.Desktop.Timeline;
 internal sealed partial class TimelineBoard : Control
 {
     internal const int HEADER = 226;
+    internal double HeaderWidth { get; set; } = HEADER;
     private static readonly IBrush canvasFill = Brush.Parse("#191B1F");
     private static readonly IBrush trackFill = Brush.Parse("#212429");
     private static readonly IBrush groupFill = Brush.Parse("#272B30");
@@ -58,10 +59,10 @@ internal sealed partial class TimelineBoard : Control
 
     public void Scroll(double delta) => ScrollRequested?.Invoke(delta);
 
-    private double WidthInPixels => Math.Max(1, Bounds.Width - HEADER);
+    private double WidthInPixels => Math.Max(1, Bounds.Width - HeaderWidth);
     private double Units => editor.Range.Span / WidthInPixels;
-    private double Pixel(VideoTime time) => HEADER + editor.Range.Pixel(time, WidthInPixels);
-    private double At(Point point) => editor.Range.At((point.X - HEADER) / WidthInPixels);
+    private double Pixel(VideoTime time) => HeaderWidth + editor.Range.Pixel(time, WidthInPixels);
+    private double At(Point point) => editor.Range.At((point.X - HeaderWidth) / WidthInPixels);
 
     private TimelineRow? Row(Point point)
     {
@@ -106,7 +107,7 @@ internal sealed partial class TimelineBoard : Control
             var selected = IsCurrent(row);
             var fill = row.IsTrack ? row.Track.Kind == TrackKind.Group ? groupFill : trackFill : channelFill;
             context.FillRectangle(selected ? selectedFill : fill, new(0, y, Bounds.Width, row.Height - 1));
-            using (context.PushClip(new Rect(HEADER, y, WidthInPixels, row.Height - 1)))
+            using (context.PushClip(new Rect(HeaderWidth, y, WidthInPixels, row.Height - 1)))
             {
                 DrawGrid(context, y, row.Height);
                 if (row.IsTrack)
@@ -127,9 +128,8 @@ internal sealed partial class TimelineBoard : Control
         var bottom = ContentHeight - 38 - offset;
         if (bottom < Bounds.Height)
         {
-            TimelinePaint.Label(context, "＋  " + UiLanguage.Get("SequenceNewTrack"), 12, bottom + 18, HEADER - 16,
+            TimelinePaint.Label(context, "＋  " + UiLanguage.Get("SequenceNewTrack"), 12, bottom + 18, HeaderWidth - 16,
                 TimelinePaint.Muted);
-            context.DrawLine(TimelinePaint.Edge, new(HEADER, bottom), new(HEADER, Bounds.Height));
         }
         if (componentTarget is { } target)
         {
@@ -137,7 +137,7 @@ internal sealed partial class TimelineBoard : Control
         }
         if (selectionBox is { } box)
         {
-            using var clip = context.PushClip(new Rect(HEADER, 0, WidthInPixels, Bounds.Height));
+            using var clip = context.PushClip(new Rect(HeaderWidth, 0, WidthInPixels, Bounds.Height));
             context.DrawRectangle(selectionFill, TimelinePaint.Active, box.Translate(new Vector(0, -offset)));
         }
         if (guide is { } tick)
@@ -149,7 +149,7 @@ internal sealed partial class TimelineBoard : Control
             var previewDuration = gesture == TimelineGesture.Move ? dragged?.Duration : sourceDrop?.Duration ?? compositionDropDuration;
             if (previewDuration is { } duration)
             {
-                var start = Math.Max(HEADER, x);
+                var start = Math.Max(HeaderWidth, x);
                 var end = Math.Min(Bounds.Width, Pixel(tick + duration));
                 if (end > start)
                 {
@@ -176,7 +176,7 @@ internal sealed partial class TimelineBoard : Control
                 label += " – " + TimelineRange.Format(tick + sourceDrop.Duration - editor.Origin, microseconds: Units < .001);
             }
             var labelWidth = Math.Max(90, label.Length * 7 + 8);
-            var labelX = Math.Clamp(x + 4, HEADER, Math.Max(HEADER, Bounds.Width - labelWidth - 4));
+            var labelX = Math.Clamp(x + 4, HeaderWidth, Math.Max(HeaderWidth, Bounds.Width - labelWidth - 4));
             context.FillRectangle(background, new(labelX, y + 1, labelWidth, 18), 3);
             TimelinePaint.Label(context, label, labelX + 4, y + 10, labelWidth - 5, pen.Brush, 11);
         }
@@ -194,7 +194,7 @@ internal sealed partial class TimelineBoard : Control
         var last = (long)Math.Floor((range.Start + range.Span) / step);
         for (var index = first; index <= last; index++)
         {
-            var x = HEADER + Math.Floor(range.Pixel(index * step, WidthInPixels)) + .5;
+            var x = HeaderWidth + Math.Floor(range.Pixel(index * step, WidthInPixels)) + .5;
             context.DrawLine(TimelinePaint.Grid, new(x, top), new(x, top + height));
         }
     }
@@ -219,7 +219,7 @@ internal sealed partial class TimelineBoard : Control
     }
 
     // At sample zoom a clip can span billions of pixels. Clip drawing coordinates while leaving offscreen corners and strokes outside.
-    private double DrawingEdge(double x) => Math.Clamp(x, HEADER - 8, Math.Max(HEADER, Bounds.Width) + 8);
+    private double DrawingEdge(double x) => Math.Clamp(x, HeaderWidth - 8, Math.Max(HeaderWidth, Bounds.Width) + 8);
 
     private void DrawTrack(DrawingContext context, TimelineRow row)
     {
@@ -262,11 +262,11 @@ internal sealed partial class TimelineBoard : Control
                 editor.Selection.Property is null;
             var border = clip.Id == PingedId ? TimelinePaint.Playhead : selected ? TimelinePaint.Active : null;
             context.DrawRectangle(TimelineDrawing.Fill(clip.Kind), border, box, 3, 3);
-            var captionStart = Math.Max(HEADER, titleLeft);
+            var captionStart = Math.Max(HeaderWidth, titleLeft);
             var captionEnd = Math.Min(Bounds.Width, titleRight);
             using (context.PushClip(box))
             {
-                TimelineDrawing.DrawMedia(context, editor, clip, y, range, WidthInPixels, row);
+                TimelineDrawing.DrawMedia(context, editor, clip, y, range, HeaderWidth, WidthInPixels, row);
                 var center = CaptionCenter(row, clip);
                 if (ClipGrip(captionStart, captionEnd, center) is { } grip)
                 {
@@ -298,12 +298,12 @@ internal sealed partial class TimelineBoard : Control
             {
                 DrawAlignment(context, clip.Start + point.Offset, box.Top);
             }
-            if (incoming is not null && titleLeft > HEADER)
+            if (incoming is not null && titleLeft > HeaderWidth)
             {
                 var transitionLeft = DrawingEdge(left);
                 var span = new Rect(transitionLeft, box.Top, DrawingEdge(titleLeft) - transitionLeft, box.Height);
                 TimelineTransitionDrawing.Draw(context, span,
-                    Bounds.Width, editor.EffectTitle(incoming.Effect), incoming.Effect.Enabled,
+                    HeaderWidth, Bounds.Width, editor.EffectTitle(incoming.Effect), incoming.Effect.Enabled,
                     editor.Selection.TransitionId == incoming.Id);
             }
         }
@@ -312,7 +312,7 @@ internal sealed partial class TimelineBoard : Control
     private void DrawAlignment(DrawingContext context, VideoTime time, double top)
     {
         var x = Pixel(time);
-        if (x < HEADER || x > Bounds.Width)
+        if (x < HeaderWidth || x > Bounds.Width)
         {
             return;
         }
@@ -324,7 +324,7 @@ internal sealed partial class TimelineBoard : Control
     {
         var left = DrawingEdge(Pixel(row.Start));
         var right = DrawingEdge(Pixel(row.Start + row.Duration(editor.End)));
-        if (right <= left || right <= HEADER || left >= Bounds.Width)
+        if (right <= left || right <= HeaderWidth || left >= Bounds.Width)
         {
             return;
         }
@@ -350,11 +350,11 @@ internal sealed partial class TimelineBoard : Control
         if (row.SummaryKeys.Length > 0)
         {
             var last = double.NegativeInfinity;
-            var (first, end) = TimelineDrawing.KeyWindow(row.SummaryKeys, HEADER, Bounds.Width, time => Pixel(row.Start + time));
+            var (first, end) = TimelineDrawing.KeyWindow(row.SummaryKeys, HeaderWidth, Bounds.Width, time => Pixel(row.Start + time));
             for (var i = first; i < end; i++)
             {
                 var x = Pixel(row.Start + row.SummaryKeys[i]);
-                if (x >= HEADER && x - last >= 6)
+                if (x >= HeaderWidth && x - last >= 6)
                 {
                     last = x;
                     TimelinePaint.Diamond(context, new(x, center), false);
@@ -369,7 +369,7 @@ internal sealed partial class TimelineBoard : Control
         var y = Top(row);
         var origin = row.Start;
         var originX = Pixel(origin);
-        var start = Math.Max(HEADER, originX);
+        var start = Math.Max(HeaderWidth, originX);
         var finish = Math.Min(Bounds.Width, Pixel(origin + row.Duration(editor.End)));
         if (start >= finish)
         {

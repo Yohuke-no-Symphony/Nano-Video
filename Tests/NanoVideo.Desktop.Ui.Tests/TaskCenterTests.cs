@@ -193,6 +193,7 @@ public sealed class TaskCenterTests : IDisposable
             var button = window.TaskCenter.FindControl<Button>("TasksButton")!;
             Render(window);
             var flyout = Assert.IsType<Flyout>(button.Flyout);
+            Assert.Equal(PlacementMode.TopEdgeAlignedRight, flyout.Placement);
             var content = Assert.IsType<Grid>(flyout.Content);
             Click(window, button);
             Render(window);
@@ -215,9 +216,13 @@ public sealed class TaskCenterTests : IDisposable
                 Assert.Contains("98%", texts);
                 Assert.Contains("保存", texts);
                 Assert.Equal(UiLanguage.Format("Tasks.Button", 1), AutomationProperties.GetName(button));
-                var surface = window.Header.TitleBar;
-                var end = window.TaskCenter.TranslatePoint(new Point(window.TaskCenter.Bounds.Width, 0), surface)!.Value;
-                Assert.True(end.X <= surface.Bounds.Width + 1);
+                Assert.Same(window.CanvasSize.Parent, window.TaskCenter.Parent);
+                var bounds = window.TaskCenter.Bounds;
+                Assert.True(bounds.Width > 0 && bounds.Height > 0);
+                Assert.True(window.ProjectName.Bounds.Right < bounds.Left);
+                Assert.True(bounds.Right < window.CanvasSize.Bounds.Left);
+                // The 25 DIP button and an even-height label can differ by half a pixel after layout rounding.
+                Assert.InRange(Math.Abs(window.CanvasSize.Bounds.Center.Y - bounds.Center.Y), 0, 0.5);
             }
 
             var cancel = content.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "TaskCancelButton");

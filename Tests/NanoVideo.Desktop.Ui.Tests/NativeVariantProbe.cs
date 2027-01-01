@@ -205,6 +205,20 @@ internal static class NativeVariantProbe
             SaveView(effects, "component-zh-CN");
             trust.Revoke();
             var accepted = await InspectorFileTests.InspectFilesAndDropAsync(studio, host, root, SaveView, token);
+            inspector.DockHost.Width = double.NaN;
+            var sample = studio.Document.Scripts.Single(script => script.Kind == "Code");
+            window.ShowPanel(WorkbenchPanel.Assets);
+            assets.Model.TwoColumns = true;
+            assets.Model.Rename(assets.Model.Find(studio.Document.TimelineId)!, "片头");
+            assets.SelectResource(sample.Id);
+            await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Loaded, token);
+            await Task.Delay(200, token);
+            SaveView(assets, "asset-browser");
+            SaveView(window, "workbench");
+            var shader = studio.Document.Scripts.Single(script => script.Path == "Assets/Layer.hlsl");
+            assets.SelectResource(shader.Id);
+            await Dispatcher.UIThread.InvokeAsync(window.UpdateLayout, DispatcherPriority.Loaded, token);
+            SavePanel("references");
             await File.WriteAllTextAsync(Path.Combine(output, "inspector-drop.json"),
                 System.Text.Json.JsonSerializer.Serialize(accepted), token);
 

@@ -1,0 +1,18 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:w="using:NanoVideo.Desktop.Workbench"
+             x:Class="NanoVideo.Desktop.Workbench.InspectorNotice">
+  <Border Background="{DynamicResource WorkbenchSurface}" CornerRadius="4" ClipToBounds="True">
+    <Grid ColumnDefinitions="3,Auto,*" ColumnSpacing="7">
+      <Border x:Name="Stripe" Background="{DynamicResource WorkbenchError}"/>
+      <w:WorkbenchIcon x:Name="Symbol" Grid.Column="1" Kind="CloseCircle" Classes="console"
+                       Width="16" Height="16" VerticalAlignment="Top" Margin="0,8,0,0"/>
+      <StackPanel Grid.Column="2" Margin="0,7,8,8" Spacing="3">
+        <TextBlock x:Name="Heading" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap"
+                   Foreground="{DynamicResource WorkbenchText}"/>
+        <SelectableTextBlock x:Name="Message" TextWrapping="Wrap" FontSize="12"
+                             Foreground="{DynamicResource WorkbenchText}"/>
+      </StackPanel>
+    </Grid>
+  </Border>
+</UserControl>

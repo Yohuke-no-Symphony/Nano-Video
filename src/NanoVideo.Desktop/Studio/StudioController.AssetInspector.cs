@@ -1,6 +1,6 @@
 using System.Text.Json;
+using Avalonia.Automation;
 using Avalonia.Controls;
-using Avalonia.Media;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Graph;
 using NanoVideo.Core.Projects;
@@ -96,6 +96,20 @@ internal sealed partial class StudioController
         {
             header.AddMenu("Reveal", "InspectorLocate", () => LocateAsset(id));
         }
+        if (item.References > 0)
+        {
+            var count = UiLanguage.Resource("ProjectReferenceCount", item.References);
+            var link = new Button
+            {
+                Name = "InspectorReferences", Classes = { "flat" },
+                Content = WorkbenchIcon.Caption("Link", item.References.ToString(), localize: false),
+                IsEnabled = item.ReferencedBy.Count > 0
+            };
+            count.Bind(link, ToolTip.TipProperty);
+            count.Bind(link, AutomationProperties.NameProperty);
+            link.Click += (_, _) => OpenAssetDependencies(id, showReferences: true);
+            header.AddAction(link);
+        }
         if (item.ReferencedBy.Count > 0)
         {
             header.AddMenu("Link", "ProjectReferences", () => OpenAssetDependencies(id, showReferences: true), item.ReferencedBy.Count);
@@ -161,8 +175,7 @@ internal sealed partial class StudioController
             ? InspectorTargetName(row).Split('.').Last() : AssetType(row));
         if (row.Missing)
         {
-            properties.Children.Add(InspectorRow.Description(UiLanguage.Resource("Missing")));
-            properties.Children.Add(InspectorRow.Description(row.FilePath ?? row.Details));
+            properties.Children.Add(new InspectorNotice(row.FilePath ?? row.Details, heading: UiLanguage.Resource("Missing")));
             return;
         }
         if (InspectDataAsset(row))
@@ -183,10 +196,6 @@ internal sealed partial class StudioController
         {
             properties.Children.Add(InspectorRow.Description(row.Summary));
             return;
-        }
-        if (row.HasWarning)
-        {
-            properties.Children.Add(InspectorRow.Description(row.Warning));
         }
         if (row.Asset is { } media)
         {
@@ -243,33 +252,37 @@ internal sealed partial class StudioController
                 }
             }
         }
-        else if (row.Script || row.Type == "Include")
+        else if (row.Script && Document.Scripts.FirstOrDefault(s => s.Id == row.Id) is { } script)
         {
-            if (Document.Scripts.FirstOrDefault(s => s.Id == row.Id) is { } script)
+            Field("InspectorEntry", script.TypeName ?? script.MenuPath ?? script.Label);
+            foreach (var port in script.Ports.Where(p => !p.IsOutput))
             {
-                Field("InspectorEntry", script.TypeName ?? script.MenuPath ?? script.Label);
-                foreach (var port in script.Ports.Where(p => !p.IsOutput))
-                {
-                    Field("InspectorInputName", $"{port.Id} · {port.Type}");
-                }
-            }
-            var issues = currentVersion?.Errors.Where(d => d.ScriptId == row.Id ||
-                d.FilePath is not null && (d.FilePath == row.FilePath || d.FilePath == row.Resource?.Path)).ToArray();
-            if (issues is { Length: > 0 })
-            {
-                foreach (var issue in issues)
-                {
-                    properties.Children.Add(new TextBlock { Text = $"{issue.Id} ({issue.Line},{issue.Column})  {issue.Message}", TextWrapping = TextWrapping.Wrap });
-                }
-            }
-            else if (issues is not null)
-            {
-                properties.Children.Add(InspectorRow.Description(UiLanguage.Resource("CodePassed")));
+                Field("InspectorInputName", $"{port.Id} · {port.Type}");
             }
         }
-        if (row.References != 0)
+    }
+
+    private void AppendAssetNotices(AssetTreeRow row)
+    {
+        if (row.Missing)
         {
-            properties.Children.Add(InspectorRow.Description(UiLanguage.Resource("ProjectReferenceCount", row.References)));
+            return;
+        }
+        if (row.HasWarning)
+        {
+            properties.Children.Add(new InspectorNotice(UiLanguage.Resource("GraphMissingReference"), error: false));
+        }
+        if (currentVersion is { } version && (row.Script || row.Resource is not null))
+        {
+            var issues = version.Errors.Concat(version.EditorBuild.Diagnostics)
+                .Where(d => d.ScriptId == row.Id || d.FilePath is not null &&
+                    (d.FilePath == row.FilePath || d.FilePath == row.Resource?.Path || d.FilePath == row.Details))
+                .Distinct().OrderByDescending(d => d.IsError).ThenBy(d => d.Line).ThenBy(d => d.Column);
+            foreach (var issue in issues)
+            {
+                var location = issue.Line > 0 ? $"  ({issue.Line}, {issue.Column})" : "";
+                properties.Children.Add(new InspectorNotice(issue.Message, issue.IsError, issue.Id + location));
+            }
         }
     }
 }

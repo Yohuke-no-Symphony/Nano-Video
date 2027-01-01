@@ -111,7 +111,7 @@ internal sealed partial class AssetTreeViewModel : ObservableObject
     public AssetTreeRow? CurrentDirectory => folders.GetValueOrDefault(location);
     public AssetTreeRow? DetailRow => SelectionCount > 1 ? null : Selected ?? CurrentDirectory;
     public string? SelectionTitle => SelectionCount > 1
-        ? UiLanguage.Format("ProjectSelectionCount", SelectionCount) : DetailRow?.DisplayName;
+        ? UiLanguage.Format("ProjectSelectionCount", SelectionCount) : DetailRow is { } row ? PathOf(row) : null;
     public bool CanBrowseReferences => DetailRow is { ReferencedBy.Count: > 0 } or { Dependencies.Count: > 0 };
     public Guid CurrentFolder => Selected is { ReadOnly: false } row ? FolderFor(row) :
         CurrentDirectory is { ReadOnly: false } folder ? folder.Id : AssetFolders.Root;

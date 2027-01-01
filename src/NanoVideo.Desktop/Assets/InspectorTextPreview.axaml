@@ -1,0 +1,13 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:edit="using:AvaloniaEdit"
+             x:Class="NanoVideo.Desktop.Assets.InspectorTextPreview" Height="220">
+  <Grid RowDefinitions="*,Auto" RowSpacing="4">
+    <edit:TextEditor x:Name="Source" IsReadOnly="True" FontFamily="Menlo,Consolas,monospace"
+                     FontSize="12" Background="{DynamicResource WorkbenchBackground}"
+                     Foreground="{DynamicResource WorkbenchText}" Padding="5"
+                     LineNumbersForeground="{DynamicResource WorkbenchMuted}" LineNumbersMargin="3,0,9,0"/>
+    <TextBlock x:Name="Truncated" Grid.Row="1" IsVisible="False" FontSize="11" TextWrapping="Wrap"
+               Foreground="{DynamicResource WorkbenchMuted}" Text="{DynamicResource NV.InspectorPreview.Partial}"/>
+  </Grid>
+</UserControl>
