@@ -48,7 +48,7 @@
 命令行用「复制完整版本号」得到的 ID 指明同一作品的版本。下例在 shell 里使用已设好的 `VERSION_ID`。可编程版经审查后另加 `--trust-code`。
 
 ```sh
-NanoVideo.Desktop --export "夜航/Assets/潮汐来信/夜航 · 竖屏.nvtimeline" "夜航-确认版.mp4" --version "$VERSION_ID"
+nano-video --export "夜航/Assets/潮汐来信/夜航 · 竖屏.nvtimeline" "夜航-确认版.mp4" --version "$VERSION_ID"
 ```
 
 ## 输出从其他工程导入的效果
@@ -71,7 +71,7 @@ NanoVideo.Desktop --export "夜航/Assets/潮汐来信/夜航 · 竖屏.nvtimeli
 
 ## 导出进程和帧顺序
 
-1. 桌面在排队前、命令行在导出前冻结当前作品的设计和依赖，或打开指定的保留版。主进程核对素材和目标文件状态，向独立的 `NanoVideo.Export.Worker` 发送快照和本次授权。含用户代码的命令行导出仍需 `--trust-code`。
+1. 桌面在排队前、命令行在导出前冻结当前作品的设计和依赖，或打开指定的保留版。主进程核对素材和目标文件状态，向独立的 `nv-exporter` 发送快照和本次授权。含用户代码的命令行导出仍需 `--trust-code`。
 2. Worker 使用与预览共用的 `NanoVideo.Pipeline`，在 Skia 离屏画布上渲染预乘 BGRA。没有脚本进程、HLSL 效果和视频解码器时可并行绘制多帧，并行度取处理器数的一半和可用内存的 1/32 能容纳的整帧数中较小的一项，至少 1、至多 6。其他情况每次绘制一帧。
 3. `OrderedFrames` 限制在途帧数量。每个缓冲区在同步写帧完成后才可复用。原生模块依次接收从零开始的帧号、行跨度和完整像素，按有理帧率计算时间戳，按编码器转换为 BT.709 有限范围的 4:2:0 或 ProRes 4:4:4 视频。压缩包暂存为 `video.nut`。
 4. 原生封装器将压缩视频、可选音频和章节交错写入选定容器，视频只编码一次。MP4 中 HEVC 使用 `hvc1` 标签。原生模块校验封装后的包与时间戳。随包 `ffprobe` 解码首帧并复核流、尺寸、色彩、起点、帧率和章节，MP4 与 MOV 还检查帧数和音轨时长。Worker 仅返回临时成片信息。

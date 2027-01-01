@@ -133,8 +133,8 @@ Back up before editing a timeline or graph concurrently in the workbench and ext
 Pass a registered timeline file directly, preserving its project-relative location. The root should contain exactly one `.nvproj`.
 
 ```sh
-NanoVideo.Desktop "工程/Assets/竖屏短版.nvtimeline"
-NanoVideo.Desktop --export "工程/Assets/竖屏短版.nvtimeline" "竖屏短版.mp4"
+nano-video "工程/Assets/竖屏短版.nvtimeline"
+nano-video --export "工程/Assets/竖屏短版.nvtimeline" "竖屏短版.mp4"
 ```
 
 ## Timeline audio views

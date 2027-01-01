@@ -65,7 +65,7 @@ When reading a project manifest, `ProjectFile.ManifestRevision` records a digest
 
 See the [local MCP guide](mcp.md) for client registration, permissions and multi-window operation, and the [tool guide](mcp-tools.md) for parameters and examples.
 
-The regular desktop entry point starts `McpDesktopAutomation`. Desktops sharing a preferences directory register with one `NanoVideo.Mcp` process over a named pipe restricted to the current user. Command-line commands, preview probes and export workers leave the server stopped. After the last desktop disconnects, the server waits briefly for reconnections before releasing the port. Disabling the HTTP listener preserves the local management channel and registration records.
+The regular desktop entry point starts `McpDesktopAutomation`. Desktops sharing a preferences directory register with one `nv-mcp` process over a named pipe restricted to the current user. Command-line commands, preview probes and export workers leave the server stopped. After the last desktop disconnects, the server waits briefly for reconnections before releasing the port. Disabling the HTTP listener preserves the local management channel and registration records.
 
 The service accepts Streamable HTTP only at `/mcp` on `127.0.0.1`, validating Host, Origin and each client's Bearer credential. Listening is on by default and no clients have initial authorization. The MCP preferences page maintains the port, service switch and global creative requirements in `mcp-settings.json`. Registration only writes NanoVideo's own entries to client configuration. Install the bundled [nanovideo-mcp Skill](../src/NanoVideo.Desktop/Automation/Skills/nanovideo-mcp/SKILL.md) separately. Successful tool calls update client connection status.
 

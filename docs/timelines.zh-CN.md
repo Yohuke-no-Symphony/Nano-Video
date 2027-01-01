@@ -133,8 +133,8 @@
 也可直接传入已登记的时间轴文件。保留文件的工程相对位置，根目录内应只有一个 `.nvproj`。
 
 ```sh
-NanoVideo.Desktop "工程/Assets/竖屏短版.nvtimeline"
-NanoVideo.Desktop --export "工程/Assets/竖屏短版.nvtimeline" "竖屏短版.mp4"
+nano-video "工程/Assets/竖屏短版.nvtimeline"
+nano-video --export "工程/Assets/竖屏短版.nvtimeline" "竖屏短版.mp4"
 ```
 
 ## 时间轴音频视图

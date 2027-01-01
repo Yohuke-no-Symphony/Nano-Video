@@ -6,7 +6,7 @@
         Width="460" SizeToContent="Height" ShowInTaskbar="False"
         CanResize="False" CanMinimize="False" CanMaximize="False">
   <StackPanel Margin="24" Spacing="16">
-    <Image x:Name="ApplicationIcon" Source="avares://NanoVideo.Desktop/Assets/AppIcon.png"
+    <Image x:Name="ApplicationIcon" Source="avares://nano-video/Assets/AppIcon.png"
            Width="96" Height="96" HorizontalAlignment="Center"
            RenderOptions.BitmapInterpolationMode="HighQuality" AutomationProperties.Name="{Binding ProductName}" />
     <StackPanel Spacing="6">

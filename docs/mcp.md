@@ -73,7 +73,7 @@ Identify targets by path, session and timeline before editing. Preflight changes
 
 Desktop, compilation caches and library default to `NanoVideo` under local `LocalApplicationData`. Set `NANOVIDEO_PREFERENCES_DIRECTORY` to an absolute isolated directory for separate preferences, recent projects, layouts, caches and service configuration. Other applications' configuration stays in place. For registration tests also set temporary client directories and use a separate free port.
 
-The regular desktop entry starts `mcp/NanoVideo.Mcp`. `--script-project`, `--export`, preview probes and export workers leave MCP startup to the desktop. For configuration before first launch, put this `mcp-settings.json` in a new preferences directory. It disables listening, which can be enabled later in Preferences.
+The regular desktop entry starts `mcp/nv-mcp`. `--script-project`, `--export`, preview probes and export workers leave MCP startup to the desktop. For configuration before first launch, put this `mcp-settings.json` in a new preferences directory. It disables listening, which can be enabled later in Preferences.
 
 ```json
 {
@@ -95,7 +95,7 @@ dotnet build "$ui" -c McpAcceptance --no-restore -p:NanoVideoMcpProbe=true \
   -p:Version=0.1.0-dev -p:AssemblyVersion=0.1.0.0 \
   -p:MediaRoot="$native" -p:ShaderRoot="$native"
 probe="$ui/bin/McpProbe/McpAcceptance/net10.0/NanoVideo.Desktop.Ui.Tests.dll"
-dotnet "$probe" "$APP/Contents/MacOS/NanoVideo.Desktop" "$evidence"
+dotnet "$probe" "$APP/Contents/MacOS/nano-video" "$evidence"
 ```
 
 With Codex CLI on macOS, append `--codex "$(command -v codex)"` to the last command. It registers only in temporary `CODEX_HOME`, restricts that CLI subprocess to the local test port and checks tool discovery with `codex mcp list` and `app-server`'s `mcpServerStatus/list`. The independent SDK performs edits and export. The verification directory retains `steps.txt`, screenshots, `ending.png` and `titles.mp4`. Check exit code and logs to confirm access fails after revocation and explicit quit releases the port.

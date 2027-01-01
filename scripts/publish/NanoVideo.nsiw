@@ -20,7 +20,7 @@ Version=${ProductVersion}
 FileVersion=${FileVersion}
 Tag=${Tag}
 Architecture=win-x64
-EntryPoint=NanoVideo.Desktop.exe
+EntryPoint=nano-video.exe
 DirectoryName=NanoVideo
 Icon=${Icon}
 Scope=CurrentUser
@@ -688,21 +688,21 @@ Text.ja-JP=アプリを起動する
 Source=${Payload}
 Target=.
 Include=**/*
-Required=NanoVideo.Desktop.exe,NanoVideo.Export.Worker.exe,NanoVideo.Scripting.exe,mcp/NanoVideo.Mcp.exe,Skills/nanovideo-mcp/SKILL.md,compiler-sdk.json,dotnet/dotnet.exe
+Required=nano-video.exe,nv-exporter.exe,nv-scripting.exe,mcp/nv-mcp.exe,Skills/nanovideo-mcp/SKILL.md,compiler-sdk.json,dotnet/dotnet.exe
 KeepEmptyDirectories=true
 
 [Shortcuts.Desktop]
 Location=Desktop
 Name=NanoVideo
-Target=NanoVideo.Desktop.exe
-Icon=NanoVideo.Desktop.exe
+Target=nano-video.exe
+Icon=nano-video.exe
 WorkingDirectory=.
 
 [Shortcuts.Start]
 Location=StartMenu
 Name=NanoVideo/NanoVideo
-Target=NanoVideo.Desktop.exe
-Icon=NanoVideo.Desktop.exe
+Target=nano-video.exe
+Icon=nano-video.exe
 WorkingDirectory=.
 
 [Shortcuts.Uninstall]

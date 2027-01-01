@@ -26,7 +26,7 @@
     </DataTemplate>
   </UserControl.Resources>
   <UserControl.Styles>
-    <StyleInclude Source="avares://NanoVideo.Desktop/Rigs/RigEditorTools.axaml"/>
+    <StyleInclude Source="avares://nano-video/Rigs/RigEditorTools.axaml"/>
     <Style Selector="ComboBox">
       <Setter Property="HorizontalAlignment" Value="Stretch"/>
     </Style>

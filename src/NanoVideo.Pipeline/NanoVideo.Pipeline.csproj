@@ -1,10 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <AssemblyName>nv-pipeline</AssemblyName>
     <IsRidAgnostic>false</IsRidAgnostic>
   </PropertyGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="NanoVideo.Desktop" />
-    <InternalsVisibleTo Include="NanoVideo.Export.Worker" />
+    <InternalsVisibleTo Include="nano-video" />
+    <InternalsVisibleTo Include="nv-exporter" />
     <InternalsVisibleTo Include="NanoVideo.Export.Tests" />
     <InternalsVisibleTo Include="NanoVideo.Desktop.Ui.Tests" />
     <ProjectReference Include="../NanoVideo.Effects/NanoVideo.Effects.csproj" />

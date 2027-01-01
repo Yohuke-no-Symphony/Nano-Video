@@ -45,10 +45,10 @@ public sealed class ScriptProjectTests : IDisposable
         Assert.Equal(4, links.Distinct(StringComparer.OrdinalIgnoreCase).Count());
         Assert.Contains("振幅/混合/C# 绘制.cs", links);
         Assert.EndsWith(".hlsl", (string)Assert.Single(project.Descendants("None")).Attribute("Include")!);
-        Assert.True(File.Exists(Path.Combine(root, "Caches", "IDE", "Lib", "NanoVideo.Core.dll")));
-        Assert.True(File.Exists(Path.Combine(root, "Caches", "IDE", "Lib", "NanoVideo.Builtins.dll")));
-        Assert.Contains(project.Descendants("Reference"), item => (string?)item.Attribute("Include") == "NanoVideo.Builtins");
-        Assert.True(File.Exists(Path.Combine(root, "Caches", "IDE", "Lib", "NanoVideo.Scripting.dll")));
+        Assert.True(File.Exists(Path.Combine(root, "Caches", "IDE", "Lib", "nv-core.dll")));
+        Assert.True(File.Exists(Path.Combine(root, "Caches", "IDE", "Lib", "nv-builtins.dll")));
+        Assert.Contains(project.Descendants("Reference"), item => (string?)item.Attribute("Include") == "nv-builtins");
+        Assert.True(File.Exists(Path.Combine(root, "Caches", "IDE", "Lib", "nv-scripting.dll")));
         Assert.Empty(ScriptWorkspace.ReadChanges(file));
         File.WriteAllText(Path.Combine(root, "other.cs"), "this file is deliberately not in the project");
         await BuildAsync(path);
@@ -110,7 +110,7 @@ public sealed class ScriptProjectTests : IDisposable
 
         var project = ScriptWorkspace.ProjectPath(file);
         Assert.Contains("Caches", Directory.GetDirectories(file.DirectoryPath).Select(Path.GetFileName));
-        Assert.True(File.Exists(Path.Combine(file.DirectoryPath, "Caches", "IDE", "Lib", "NanoVideo.Builtins.dll")));
+        Assert.True(File.Exists(Path.Combine(file.DirectoryPath, "Caches", "IDE", "Lib", "nv-builtins.dll")));
         await BuildAsync(project);
     }
 
@@ -121,7 +121,7 @@ public sealed class ScriptProjectTests : IDisposable
         var path = ScriptWorkspace.UpdateProject(file);
         var cache = Path.Combine(folder.FullName, "Caches");
         var manifest = Path.Combine(cache, "IDE", "Managed.csproj.sync.json");
-        var reference = Path.Combine(cache, "IDE", "Lib", "NanoVideo.Core.dll");
+        var reference = Path.Combine(cache, "IDE", "Lib", "nv-core.dll");
         Assert.True(File.Exists(manifest));
         Assert.True(File.Exists(reference));
         Directory.Delete(cache, true);
@@ -165,7 +165,7 @@ public sealed class ScriptProjectTests : IDisposable
             File.WriteAllBytes(Path.Combine(lib, name), bytes);
         }
         File.WriteAllBytes(previous, JsonSerializer.SerializeToUtf8Bytes(baseline));
-        var changed = Path.Combine(lib, "NanoVideo.Scripting.dll");
+        var changed = Path.Combine(lib, "nv-scripting.dll");
         File.WriteAllText(changed, "custom build");
         File.WriteAllText(Path.Combine(lib, "Other.dll"), "user");
         if (shared)
@@ -176,15 +176,15 @@ public sealed class ScriptProjectTests : IDisposable
         Assert.Throws<IOException>(() => ScriptWorkspace.UpdateProject(file));
         Assert.True(File.Exists(previous));
         Assert.EndsWith("<!-- custom -->", File.ReadAllText(project));
-        Assert.True(File.Exists(Path.Combine(lib, "NanoVideo.Core.dll")));
+        Assert.True(File.Exists(Path.Combine(lib, "nv-core.dll")));
         File.WriteAllText(project, "<Project />");
 
         ScriptWorkspace.UpdateProject(file);
         Assert.False(File.Exists(previous));
-        Assert.Equal(shared, File.Exists(Path.Combine(lib, "NanoVideo.Core.dll")));
+        Assert.Equal(shared, File.Exists(Path.Combine(lib, "nv-core.dll")));
         Assert.Equal("user", File.ReadAllText(Path.Combine(lib, "Other.dll")));
         Assert.Equal("custom build", File.ReadAllText(changed));
-        Assert.Contains("Caches/IDE/Lib/NanoVideo.Core.dll", File.ReadAllText(project));
+        Assert.Contains("Caches/IDE/Lib/nv-core.dll", File.ReadAllText(project));
         Assert.True(File.Exists(Path.Combine(folder.FullName, "Caches", "IDE", "Migration.csproj.sync.json")));
         ScriptWorkspace.UpdateProject(file);
     }
@@ -242,7 +242,7 @@ public sealed class ScriptProjectTests : IDisposable
         Assert.Contains("Avalonia.Base", names);
         Assert.Contains("Avalonia.Markup", names);
         Assert.Contains("Avalonia.Markup.Xaml", names);
-        Assert.Contains("NanoVideo.EditorMarkup", names);
+        Assert.Contains("nv-editor-markup", names);
         var libraries = references.Select(item => Path.Combine(folder.FullName, (string)item.Attribute("HintPath")!)).ToArray();
         var design = new ManagedCompiler(libraries).Create("DesignTime", []);
         Assert.Null(design.GetTypeByMetadataName("Avalonia.Controls.Button"));
@@ -268,7 +268,7 @@ public sealed class ScriptProjectTests : IDisposable
         Assert.True(File.Exists(Path.Combine(output, "NanoVideo.Project.dll")));
         Assert.Equal(withAssembly, File.Exists(Path.Combine(output, "Tools.dll")));
         Assert.Empty(Directory.GetFiles(output, "Avalonia*.dll"));
-        Assert.False(File.Exists(Path.Combine(output, "NanoVideo.EditorMarkup.dll")));
+        Assert.False(File.Exists(Path.Combine(output, "nv-editor-markup.dll")));
 
         file = file with { Document = file.Document with { Resources = [view with { Missing = true }] } };
         ScriptWorkspace.UpdateProject(file);
@@ -629,6 +629,27 @@ public sealed class ScriptProjectTests : IDisposable
         Assert.Equal(draw.Kind, ScriptWorkspace.ImportScript(path, "Draw").Kind);
         File.WriteAllText(path, "public sealed class MyNode\n{\n" + draw.Source + "\n}");
         Assert.Equal(draw.Source, ScriptWorkspace.ImportScript(path).Source);
+    }
+
+    [Fact]
+    public void SnippetWorkspaceRetainsLocalEditsWhenRuntimeAssembliesAreRenamed()
+    {
+        var script = Script("Code");
+        var file = Project("Upgrade", script);
+        var project = ScriptWorkspace.Export(file);
+        var manifest = Path.Combine(Path.GetDirectoryName(project)!, "Caches", "IDE", "NanoVideo.Scripts.csproj.sync.json");
+        var previous = File.ReadAllText(manifest)
+            .Replace("lib/nv-core.dll", "lib/NanoVideo.Core.dll")
+            .Replace("lib/nv-scripting.dll", "lib/NanoVideo.Scripting.dll");
+        File.WriteAllText(manifest, previous);
+        var source = ScriptWorkspace.SourceFile(file, script.Id);
+        File.WriteAllText(source, File.ReadAllText(source).Replace("Energy * Energy", "Energy * 3"));
+
+        var change = Assert.Single(ScriptWorkspace.ReadChanges(file));
+        Assert.Contains("Energy * 3", change.Source);
+        ScriptWorkspace.Export(file with { Document = ScriptAssets.Update(file.Document, change) });
+        Assert.Contains("lib/nv-core.dll", File.ReadAllText(manifest));
+        Assert.Contains("lib/nv-scripting.dll", File.ReadAllText(manifest));
     }
 
     [Fact]

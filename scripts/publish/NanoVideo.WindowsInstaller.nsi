@@ -145,7 +145,7 @@ FunctionEnd
 Function CreateDesktopShortcut
     SetOutPath "$INSTDIR"
     ClearErrors
-    CreateShortcut "$DESKTOP\NanoVideo.lnk" "$INSTDIR\NanoVideo.Desktop.exe" "" "$INSTDIR\NanoVideo.Desktop.exe" 0
+    CreateShortcut "$DESKTOP\NanoVideo.lnk" "$INSTDIR\nano-video.exe" "" "$INSTDIR\nano-video.exe" 0
     ${If} ${Errors}
         Goto desktop_shortcut_failed
     ${EndIf}
@@ -247,6 +247,7 @@ Section "NanoVideo" SEC_APP
         ReadINIStr $0 "$previousDirectory\install-state.ini" "Install" "Mode"
         StrCmp $0 $MultiUser.InstallMode +2
         Goto previous_uninstall_failed
+        IfFileExists "$previousDirectory\nano-video.exe" +2 0
         IfFileExists "$previousDirectory\NanoVideo.Desktop.exe" 0 previous_uninstall_failed
         StrCpy $previousUninstaller "$previousDirectory\Uninstall.exe"
         IfFileExists "$previousUninstaller" 0 previous_uninstall_failed
@@ -258,9 +259,13 @@ Section "NanoVideo" SEC_APP
         ${If} $0 != 0
             Goto previous_uninstall_failed
         ${EndIf}
+        IfFileExists "$previousDirectory\nano-video.exe" previous_uninstall_failed
         IfFileExists "$previousDirectory\NanoVideo.Desktop.exe" previous_uninstall_failed
+        IfFileExists "$previousDirectory\nv-exporter.exe" previous_uninstall_failed
         IfFileExists "$previousDirectory\NanoVideo.Export.Worker.exe" previous_uninstall_failed
+        IfFileExists "$previousDirectory\nv-scripting.exe" previous_uninstall_failed
         IfFileExists "$previousDirectory\NanoVideo.Scripting.exe" previous_uninstall_failed
+        IfFileExists "$previousDirectory\mcp\nv-mcp.exe" previous_uninstall_failed
         IfFileExists "$previousDirectory\mcp\NanoVideo.Mcp.exe" previous_uninstall_failed
         ClearErrors
         Delete "$previousUninstaller"
@@ -285,12 +290,12 @@ Section "NanoVideo" SEC_APP
     WriteINIStr "$INSTDIR\install-state.ini" "Install" "DesktopShortcut" "0"
     WriteUninstaller "$INSTDIR\Uninstall.exe"
     CreateDirectory "$SMPROGRAMS\NanoVideo"
-    CreateShortcut "$SMPROGRAMS\NanoVideo\NanoVideo.lnk" "$INSTDIR\NanoVideo.Desktop.exe"
+    CreateShortcut "$SMPROGRAMS\NanoVideo\NanoVideo.lnk" "$INSTDIR\nano-video.exe"
     CreateShortcut "$SMPROGRAMS\NanoVideo\Uninstall.lnk" "$INSTDIR\Uninstall.exe" "/$MultiUser.InstallMode"
     WriteRegStr SHCTX "${UNINSTALL_KEY}" "DisplayName" "NanoVideo"
     WriteRegStr SHCTX "${UNINSTALL_KEY}" "DisplayVersion" "${NANOVIDEO_PRODUCT_VERSION}"
     WriteRegStr SHCTX "${UNINSTALL_KEY}" "Publisher" "NanoVideo"
-    WriteRegStr SHCTX "${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\NanoVideo.Desktop.exe,0"
+    WriteRegStr SHCTX "${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\nano-video.exe,0"
     WriteRegStr SHCTX "${UNINSTALL_KEY}" "InstallLocation" "$INSTDIR"
     WriteRegStr SHCTX "${UNINSTALL_KEY}" "UninstallString" '$\"$INSTDIR\Uninstall.exe$\" /$MultiUser.InstallMode'
     WriteRegStr SHCTX "${UNINSTALL_KEY}" "QuietUninstallString" '$\"$INSTDIR\Uninstall.exe$\" /S /$MultiUser.InstallMode'

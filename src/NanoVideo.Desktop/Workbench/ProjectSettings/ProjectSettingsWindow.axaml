@@ -5,7 +5,7 @@
         x:DataType="wb:ProjectSettingsViewModel" Title="{DynamicResource NV.ProjectSettingsTitle}"
         Width="510" MinWidth="415" SizeToContent="Height" CanResize="False" WindowStartupLocation="CenterOwner">
   <Window.Styles>
-    <StyleInclude Source="avares://NanoVideo.Desktop/Workbench/Preferences/SettingsStyles.axaml"/>
+    <StyleInclude Source="avares://nano-video/Workbench/Preferences/SettingsStyles.axaml"/>
   </Window.Styles>
   <Grid RowDefinitions="Auto,Auto">
     <Grid Margin="20,18" RowDefinitions="Auto,Auto" ColumnDefinitions="2*,3*" RowSpacing="12" ColumnSpacing="14">

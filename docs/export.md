@@ -48,7 +48,7 @@ File → Output Versions checks the current production and referenced compositio
 For CLI export of the same production, use Copy Full Version ID. This example assumes `VERSION_ID` in the shell. Add `--trust-code` for the programmable edition after review.
 
 ```sh
-NanoVideo.Desktop --export "夜航/Assets/潮汐来信/夜航 · 竖屏.nvtimeline" "夜航-确认版.mp4" --version "$VERSION_ID"
+nano-video --export "夜航/Assets/潮汐来信/夜航 · 竖屏.nvtimeline" "夜航-确认版.mp4" --version "$VERSION_ID"
 ```
 
 ## Render an imported effect
@@ -71,7 +71,7 @@ After submission use `get_job` to check frozen version, frame count, dimensions,
 
 ## Export process and frame order
 
-1. Before desktop queueing or CLI export, freeze the current design and dependencies or open the designated retained version. The main process checks source and destination state and sends a snapshot and authorization for this run to `NanoVideo.Export.Worker`. CLI export with user code still requires `--trust-code`.
+1. Before desktop queueing or CLI export, freeze the current design and dependencies or open the designated retained version. The main process checks source and destination state and sends a snapshot and authorization for this run to `nv-exporter`. CLI export with user code still requires `--trust-code`.
 2. The worker shares `NanoVideo.Pipeline` with preview and renders premultiplied BGRA to an offscreen Skia canvas. Without script processes, HLSL effects or video decoders it can render concurrently. Parallelism uses the smaller of half the processor count and the number of complete frames fitting in 1/32 of available memory, clamped to 1–6. Other jobs render one frame at a time.
 3. `OrderedFrames` bounds in-flight frames. Buffers become reusable after synchronous writes complete. Native code receives zero-based frame numbers in order, stride and complete pixels, derives timestamps from rational frame rate and converts to limited-range BT.709 4:2:0 or ProRes 4:4:4 according to encoder. Compressed packets are staged in `video.nut`.
 4. The native muxer interleaves compressed video, optional audio and chapters in the chosen container. Video is encoded once. MP4 uses `hvc1` for HEVC. Native code validates muxed packets and timestamps. Bundled `ffprobe` decodes the first frame and checks streams, dimensions, color, start, frame rate and chapters, plus frame count and audio duration in MP4 and MOV. The worker returns temporary output details only.

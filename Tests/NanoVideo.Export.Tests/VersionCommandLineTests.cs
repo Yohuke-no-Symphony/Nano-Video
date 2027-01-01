@@ -152,7 +152,7 @@ public sealed class VersionCommandLineTests : IDisposable
 
     private async Task<string> RunAsync(int expected, params string[] args)
     {
-        var name = OperatingSystem.IsWindows() ? "NanoVideo.Desktop.exe" : "NanoVideo.Desktop";
+        var name = OperatingSystem.IsWindows() ? "nano-video.exe" : "nano-video";
         var start = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, name))
         {
             WorkingDirectory = root.FullName,

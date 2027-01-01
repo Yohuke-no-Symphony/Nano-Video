@@ -46,7 +46,7 @@ public static class ExportClient
         };
         var payload = JsonSerializer.Serialize(request);
         token.ThrowIfCancellationRequested();
-        var name = OperatingSystem.IsWindows() ? "NanoVideo.Export.Worker.exe" : "NanoVideo.Export.Worker";
+        var name = OperatingSystem.IsWindows() ? "nv-exporter.exe" : "nv-exporter";
         var start = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, name))
         {
             UseShellExecute = false,

@@ -99,7 +99,7 @@ internal sealed partial class McpDesktopAutomation
 
     private void StartBroker()
     {
-        var executable = Path.Combine(AppContext.BaseDirectory, "mcp", OperatingSystem.IsWindows() ? "NanoVideo.Mcp.exe" : "NanoVideo.Mcp");
+        var executable = Path.Combine(AppContext.BaseDirectory, "mcp", OperatingSystem.IsWindows() ? "nv-mcp.exe" : "nv-mcp");
         if (!File.Exists(executable))
         {
             return;

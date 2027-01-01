@@ -3,7 +3,7 @@
              Classes="editorPanel" x:Class="NanoVideo.Desktop.Rigs.RigActionView" x:DataType="r:RigAnimatorViewModel"
              Background="{DynamicResource WorkbenchBackground}">
   <UserControl.Styles>
-    <StyleInclude Source="avares://NanoVideo.Desktop/Rigs/RigEditorTools.axaml"/>
+    <StyleInclude Source="avares://nano-video/Rigs/RigEditorTools.axaml"/>
     <Style Selector=":is(Control).withAxis">
       <Setter Property="Margin" Value="16,0,0,0"/>
     </Style>

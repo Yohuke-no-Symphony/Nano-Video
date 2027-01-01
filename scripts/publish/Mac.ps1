@@ -9,7 +9,7 @@ function Initialize-NanoVideoBundle
   <key>CFBundleIdentifier</key><string>org.nanovideo.desktop</string>
   <key>CFBundleName</key><string>NanoVideo</string>
   <key>CFBundleDisplayName</key><string>NanoVideo</string>
-  <key>CFBundleExecutable</key><string>NanoVideo.Desktop</string>
+  <key>CFBundleExecutable</key><string>nano-video</string>
   <key>CFBundleIconFile</key><string>NanoVideo.icns</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$($Version.BaseVersion)</string>

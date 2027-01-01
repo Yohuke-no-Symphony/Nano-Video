@@ -1,8 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>nv-export</AssemblyName>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../NanoVideo.Core/NanoVideo.Core.csproj" />
     <ProjectReference Include="../NanoVideo.Media.Interop/NanoVideo.Media.Interop.csproj" />
     <InternalsVisibleTo Include="NanoVideo.Export.Tests" />
-    <InternalsVisibleTo Include="NanoVideo.Export.Worker" />
+    <InternalsVisibleTo Include="nv-exporter" />
   </ItemGroup>
 </Project>

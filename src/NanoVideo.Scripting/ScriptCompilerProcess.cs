@@ -11,7 +11,8 @@ internal static class ScriptCompilerProcess
 
     internal static async Task<ScriptArtifact> RunAsync(ScriptCompileRequest request, CancellationToken token)
     {
-        var executable = Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "NanoVideo.Scripting.exe" : "NanoVideo.Scripting");
+        var name = typeof(ScriptCompilerProcess).Assembly.GetName().Name + (OperatingSystem.IsWindows() ? ".exe" : "");
+        var executable = Path.Combine(AppContext.BaseDirectory, name);
         var start = new ProcessStartInfo(executable)
         {
             UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true,

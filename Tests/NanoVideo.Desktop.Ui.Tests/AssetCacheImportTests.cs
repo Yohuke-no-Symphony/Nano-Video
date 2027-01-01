@@ -190,7 +190,7 @@ public sealed class AssetCacheImportTests
         await DrainAsync(studio);
         Assert.True(File.Exists(Record(studio, script.Id)));
         Assert.True(File.Exists(Record(studio, studio.Document.TimelineId)));
-        Assert.True(File.Exists(Path.Combine(cache, "IDE", "Lib", "NanoVideo.Core.dll")));
+        Assert.True(File.Exists(Path.Combine(cache, "IDE", "Lib", "nv-core.dll")));
         var assembly = Assert.Single(Directory.GetFiles(Path.Combine(cache, "ScriptAssemblies"), "Project.dll", SearchOption.AllDirectories));
         var old = DateTime.UnixEpoch.AddYears(45);
         File.SetLastWriteTimeUtc(assembly, old);

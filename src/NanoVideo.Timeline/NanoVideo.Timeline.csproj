@@ -1,4 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>nv-timeline</AssemblyName>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../NanoVideo.Core/NanoVideo.Core.csproj" />
     <ProjectReference Include="../NanoVideo.Builtins/NanoVideo.Builtins.csproj" />

@@ -120,7 +120,7 @@ public sealed class Guides : EditorWindow
 
 ## 在工程窗口复用工作台控件
 
-[骨骼与动作编辑器](rig-editing.zh-CN.md)使用的数值字段和排序手柄也可放入工程 AXAML。脚本只需引用 `NanoVideo.Scripting`。每次绘制使用相同的控件键。
+[骨骼与动作编辑器](rig-editing.zh-CN.md)使用的数值字段和排序手柄也可放入工程 AXAML。脚本只需引用 `nv-scripting.dll`。每次绘制使用相同的控件键。
 
 | AXAML 与脚本 | 交互 |
 | --- | --- |

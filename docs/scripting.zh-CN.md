@@ -4,11 +4,11 @@
 
 要新建脚本、接入节点图或在 Rider 中编辑，先看[工作台与 IDE 脚本教程](script-projects.zh-CN.md)。本页介绍脚本端口、逐帧数据、绘图和工作进程。查询和读取工程资源、请求定位或提交文件修改，见[资源数据库 API](asset-database.zh-CN.md)。
 
-工程脚本由 `NanoVideo.Scripting --compile-worker` 进行 Roslyn 分析，再用 .NET 10 SDK 构建宿主生成的 MSBuild 目标。开发构建使用本机选定的 SDK，发布包提供独立的 SDK 供离线编译。编译引用来自运行时程序集、`NanoVideo.Core`、`NanoVideo.Builtins`、`NanoVideo.Scripting` 及显式声明的依赖。编译时跳过包还原、工程目录提供的 MSBuild 文件和自动响应文件。内置编辑器按需创建 Roslyn 语义模型，旧版单节点代码片段继续直接使用 Roslyn API。
+工程脚本由 `nv-scripting --compile-worker` 进行 Roslyn 分析，再用 .NET 10 SDK 构建宿主生成的 MSBuild 目标。开发构建使用本机选定的 SDK，发布包提供独立的 SDK 供离线编译。编译引用来自运行时程序集、`nv-core`、`nv-builtins`、`nv-scripting` 及显式声明的依赖。编译时跳过包还原、工程目录提供的 MSBuild 文件和自动响应文件。内置编辑器按需创建 Roslyn 语义模型，旧版单节点代码片段继续直接使用 Roslyn API。
 
 ## 调用
 
-每个 `ScriptWorkerClient` 首次执行时启动同目录的 `NanoVideo.Scripting --script-worker`。Windows 的文件名带 `.exe`。同一实例串行处理请求。同一版本的工程脚本共用一次程序集生成与加载，各节点每帧创建独立实例。使用完毕后异步释放实例，结束工作进程。
+每个 `ScriptWorkerClient` 首次执行时启动同目录的 `nv-scripting --script-worker`。Windows 的文件名带 `.exe`。同一实例串行处理请求。同一版本的工程脚本共用一次程序集生成与加载，各节点每帧创建独立实例。使用完毕后异步释放实例，结束工作进程。
 
 ```csharp
 await using var worker = new ScriptWorkerClient();

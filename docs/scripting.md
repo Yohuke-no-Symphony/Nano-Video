@@ -4,11 +4,11 @@ English · [简体中文](scripting.zh-CN.md)
 
 For script creation, graph integration and Rider editing see the [workbench and IDE tutorial](script-projects.md). This page covers ports, per-frame data, drawing and workers. See the [asset database API](asset-database.md) for asset queries, reads, navigation and file edits.
 
-For project sources, `NanoVideo.Scripting --compile-worker` performs Roslyn analysis and builds a host-generated MSBuild target with the .NET 10 SDK. Development builds use the selected local SDK. Packages include a private SDK for offline compilation. The target references the runtime, `NanoVideo.Core`, `NanoVideo.Builtins`, `NanoVideo.Scripting` and the declared assembly dependencies. It skips package restore, project-supplied MSBuild files and automatic response files. The editor creates Roslyn semantic models on demand. Legacy single-node snippets still use the direct Roslyn API.
+For project sources, `nv-scripting --compile-worker` performs Roslyn analysis and builds a host-generated MSBuild target with the .NET 10 SDK. Development builds use the selected local SDK. Packages include a private SDK for offline compilation. The target references the runtime, `nv-core`, `nv-builtins`, `nv-scripting` and the declared assembly dependencies. It skips package restore, project-supplied MSBuild files and automatic response files. The editor creates Roslyn semantic models on demand. Legacy single-node snippets still use the direct Roslyn API.
 
 ## Invocation
 
-Each `ScriptWorkerClient` starts the adjacent `NanoVideo.Scripting --script-worker` on first execution. Windows adds `.exe`. One client serializes requests. A project script version shares assembly generation and loading while nodes get independent instances per frame. Dispose of the client asynchronously to stop the worker.
+Each `ScriptWorkerClient` starts the adjacent `nv-scripting --script-worker` on first execution. Windows adds `.exe`. One client serializes requests. A project script version shares assembly generation and loading while nodes get independent instances per frame. Dispose of the client asynchronously to stop the worker.
 
 ```csharp
 await using var worker = new ScriptWorkerClient();

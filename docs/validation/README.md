@@ -106,7 +106,7 @@ dotnet Tests/NanoVideo.Desktop.Ui.Tests/bin/NativeCheck/Release/net10.0/NanoVide
 
 ## Native preview
 
-The self-contained macOS package ran `NanoVideo.Desktop --measure-preview <project.nvproj>`. Both projects used built-in nodes with user drawing scripts disabled during measurement. Each 1920 × 1080, 60 fps project played for 5 seconds in a 960 × 540 logical-pixel Metal window at 2× scale, followed by 37 seeks. The first run used a new project cache directory. The next reused it. OS file caches were retained. First-frame timing started at managed entry.
+The self-contained macOS package ran `nano-video --measure-preview <project.nvproj>`. Both projects used built-in nodes with user drawing scripts disabled during measurement. Each 1920 × 1080, 60 fps project played for 5 seconds in a 960 × 540 logical-pixel Metal window at 2× scale, followed by 37 seeks. The first run used a new project cache directory. The next reused it. OS file caches were retained. First-frame timing started at managed entry.
 
 | Project | Cache | First frame | Completed in 5 s | Frame rate | Seek p95 |
 | --- | --- | ---: | ---: | ---: | ---: |

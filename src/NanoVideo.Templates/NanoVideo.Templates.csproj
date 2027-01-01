@@ -1,4 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>nv-templates</AssemblyName>
+  </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="../../Templates/NightVoyage/Assets/*" LogicalName="NightVoyage/%(Filename)%(Extension)" />
     <Content Include="../../Templates/Builtin/**/*.nvproj" Link="Templates/Builtin/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

@@ -92,4 +92,4 @@ The data probe reads 2 × 2 adjacent records spanning row changes, negatives, la
 
 `ScoreProbe.Draw` used a 1920 × 1080 logical canvas at 60 fps. Row 808 at frames 2388, 2400 and 2412 showed left edges at 1020, 960 and 900 pixels respectively, width constant at 300 pixels. Color changed on contact at frame 2400. Scrubbing back to 2399 and advancing one frame moved the edge from 965 back to 960. Comparing unlit geometry against compositing confirmed glow outside the bar.
 
-The macOS release package also ran `NanoVideo.Desktop --verify-preview`. Real Metal window readback at frames 2388, 2400 and 2412 returned edges of 1020, 960 and 900 pixels. This probe requires an active display and closes automatically. Window scaling, sustained playback frame rate and Windows GPU need separate validation.
+The macOS release package also ran `nano-video --verify-preview`. Real Metal window readback at frames 2388, 2400 and 2412 returned edges of 1020, 960 and 900 pixels. This probe requires an active display and closes automatically. Window scaling, sustained playback frame rate and Windows GPU need separate validation.

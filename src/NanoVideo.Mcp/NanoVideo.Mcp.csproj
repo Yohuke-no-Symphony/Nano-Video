@@ -1,4 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <AssemblyName>nv-mcp</AssemblyName>
+  </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="NanoVideo.Mcp.Tests" />
     <PackageReference Include="ModelContextProtocol.AspNetCore" />

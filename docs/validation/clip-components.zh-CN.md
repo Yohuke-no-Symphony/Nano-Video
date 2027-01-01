@@ -72,4 +72,4 @@ dotnet "$probe" "$PWD/artifacts/cards-native" --native-cards
 
 对最终构建再做四轮复测，每轮交换新旧版和两种预览模式的先后次序。无粒子时，旧版和本版的跳转 P95 中位数为 25.426 和 25.992 ms，差距缩小到 0.566 ms。带粒子时，精确和简化的播放 P95 分别为 26.778 和 25.710 ms，跳转 P95 分别为 27.113 和 25.326 ms，600 帧中分别丢 6 帧和 5 帧。两种模式停止后的八次像素采样校验值相同。首轮简化预览的跳转 P95 曾达到 36.422 ms，单次跳转仍有波动。
 
-在可用的原生桌面上，使用同一份工程分别执行 `NanoVideo.Desktop --measure-preview <工程.nvproj>` 和 `NanoVideo.Desktop --measure-preview <工程.nvproj> --simplified`。比较时应记录后端、预览尺寸和项目缓存状态，并在停止交互后核对精确帧。
+在可用的原生桌面上，使用同一份工程分别执行 `nano-video --measure-preview <工程.nvproj>` 和 `nano-video --measure-preview <工程.nvproj> --simplified`。比较时应记录后端、预览尺寸和项目缓存状态，并在停止交互后核对精确帧。

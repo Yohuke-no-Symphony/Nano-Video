@@ -1,7 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="using:NanoVideo.Desktop.Variants"
-        xmlns:projects="clr-namespace:NanoVideo.Application.Projects;assembly=NanoVideo.Application"
+        xmlns:projects="clr-namespace:NanoVideo.Application.Projects;assembly=nv-application"
         xmlns:wb="using:NanoVideo.Desktop.Workbench"
         x:Class="NanoVideo.Desktop.Variants.VariantUpdateWindow"
         x:DataType="local:VariantUpdateViewModel"

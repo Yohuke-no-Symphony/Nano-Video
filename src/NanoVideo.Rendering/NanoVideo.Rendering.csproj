@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <AssemblyName>nv-rendering</AssemblyName>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ShaderRid Condition="'$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)</ShaderRid>
     <ShaderRid Condition="'$(ShaderRid)' == ''">$(NETCoreSdkRuntimeIdentifier)</ShaderRid>

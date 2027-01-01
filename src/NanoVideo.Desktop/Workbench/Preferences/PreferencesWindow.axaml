@@ -5,7 +5,7 @@
         x:DataType="wb:PreferencesViewModel" Title="{DynamicResource NV.SettingsTitle}"
         Width="780" Height="520" MinWidth="668" MinHeight="412" WindowStartupLocation="CenterOwner">
   <Window.Styles>
-    <StyleInclude Source="avares://NanoVideo.Desktop/Workbench/Preferences/SettingsStyles.axaml"/>
+    <StyleInclude Source="avares://nano-video/Workbench/Preferences/SettingsStyles.axaml"/>
   </Window.Styles>
   <Grid RowDefinitions="*,Auto">
     <TabControl x:Name="Pages" TabStripPlacement="Left">

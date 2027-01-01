@@ -135,7 +135,7 @@ try
     Set-Content "$target/app.dll" 'changed'
     Assert-Throws { Test-NanoVideoPackage $target 'manifest.json' } '摘要不符'
 
-    foreach ($name in 'Desktop','Scripting','Export.Worker') { Set-Content "$stage/NanoVideo.$name.exe" 'fixture' }
+    foreach ($name in 'nano-video','nv-scripting','nv-exporter') { Set-Content "$stage/$name.exe" 'fixture' }
     $installerArgs = @{
         RepositoryRoot = $script:RepositoryRoot
         PayloadDirectory = $stage
@@ -145,9 +145,9 @@ try
         RuntimeIdentifier = 'win-x64'
         NsisCompiler = 'makensis'
     }
-    Assert-Throws { New-NanoVideoWindowsInstaller @installerArgs -WhatIf } 'NanoVideo.Mcp.exe'
+    Assert-Throws { New-NanoVideoWindowsInstaller @installerArgs -WhatIf } 'nv-mcp.exe'
     [void][IO.Directory]::CreateDirectory("$stage/mcp")
-    Set-Content "$stage/mcp/NanoVideo.Mcp.exe" 'fixture'
+    Set-Content "$stage/mcp/nv-mcp.exe" 'fixture'
     Assert-Throws { New-NanoVideoWindowsInstaller @installerArgs -WhatIf } 'SKILL.md'
     [void][IO.Directory]::CreateDirectory("$stage/Skills/nanovideo-mcp")
     Set-Content "$stage/Skills/nanovideo-mcp/SKILL.md" 'fixture'

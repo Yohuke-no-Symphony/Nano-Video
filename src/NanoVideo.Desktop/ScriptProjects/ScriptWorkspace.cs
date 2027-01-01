@@ -142,7 +142,7 @@ public static partial class ScriptWorkspace
             new XAttribute("HintPath", WorkspaceSync.ReferencePath(name)), new XAttribute("Private", "false"),
             new XAttribute("Condition", "'$(DesignTimeBuild)' == 'true'"));
 
-        const string MARKUP = "NanoVideo.EditorMarkup";
+        const string MARKUP = "nv-editor-markup";
         using var resource = typeof(ScriptWorkspace).Assembly.GetManifestResourceStream(MARKUP + ".dll")
             ?? throw new FileNotFoundException(MARKUP + ".dll");
         using var image = new MemoryStream();

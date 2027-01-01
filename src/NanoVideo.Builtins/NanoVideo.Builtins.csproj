@@ -1,4 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>nv-builtins</AssemblyName>
+  </PropertyGroup>
   <ItemGroup>
     <Content Include="../../Presets/Vfx/*.nvgraph" Link="Presets/Vfx/%(Filename)%(Extension)"
              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

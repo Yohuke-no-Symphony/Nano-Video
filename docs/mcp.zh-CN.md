@@ -73,7 +73,7 @@
 
 桌面、脚本编译缓存和资源库默认使用本机 `LocalApplicationData` 下的 `NanoVideo` 目录。设置 `NANOVIDEO_PREFERENCES_DIRECTORY` 为独立目录的绝对路径，可以分开偏好、最近工程、工作台布局、缓存和本机服务配置。该变量不会重定向其他应用的配置。测试注册时应同时指定临时客户端目录，并使用单独的空闲端口。
 
-正式桌面入口负责启动 `mcp/NanoVideo.Mcp`。`--script-project`、`--export`、预览探针和导出工作进程不会自行启动 MCP 服务。需要在首次启动前指定配置时，可在新的偏好目录放置以下 `mcp-settings.json`。示例关闭监听，之后可从偏好页开启。
+正式桌面入口负责启动 `mcp/nv-mcp`。`--script-project`、`--export`、预览探针和导出工作进程不会自行启动 MCP 服务。需要在首次启动前指定配置时，可在新的偏好目录放置以下 `mcp-settings.json`。示例关闭监听，之后可从偏好页开启。
 
 ```json
 {
@@ -95,7 +95,7 @@ dotnet build "$ui" -c McpAcceptance --no-restore -p:NanoVideoMcpProbe=true \
   -p:Version=0.1.0-dev -p:AssemblyVersion=0.1.0.0 \
   -p:MediaRoot="$native" -p:ShaderRoot="$native"
 probe="$ui/bin/McpProbe/McpAcceptance/net10.0/NanoVideo.Desktop.Ui.Tests.dll"
-dotnet "$probe" "$APP/Contents/MacOS/NanoVideo.Desktop" "$evidence"
+dotnet "$probe" "$APP/Contents/MacOS/nano-video" "$evidence"
 ```
 
 macOS 装有 Codex CLI 的环境可以在最后一条命令后追加 `--codex "$(command -v codex)"`。它只对临时 `CODEX_HOME` 注册，限制该 CLI 子进程只能连接本次测试的本机端口，通过 `codex mcp list` 和 `app-server` 的 `mcpServerStatus/list` 核对工具目录。实际编辑和导出由独立 SDK 完成。验收目录保留 `steps.txt`、界面截图、`ending.png` 和 `titles.mp4`。检查退出码和记录，确认凭据撤销后访问失败、显式退出后端口释放。

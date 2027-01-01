@@ -497,9 +497,9 @@
   <Style Selector="TabControl.workbenchTabs TabItem:focus-visible">
     <Setter Property="BorderBrush" Value="{DynamicResource WorkbenchAccent}"/>
   </Style>
-  <StyleInclude Source="avares://NanoVideo.Desktop/Workbench/Splitter.Styles.axaml"/>
-  <StyleInclude Source="avares://NanoVideo.Desktop/Workbench/Inspector.Styles.axaml"/>
-  <StyleInclude Source="avares://NanoVideo.Desktop/Timeline/Playback.Styles.axaml"/>
-  <StyleInclude Source="avares://NanoVideo.Desktop/NodeEditor/Graph.Styles.axaml"/>
-  <StyleInclude Source="avares://NanoVideo.Desktop/CodeEditing/Code.Styles.axaml"/>
+  <StyleInclude Source="avares://nano-video/Workbench/Splitter.Styles.axaml"/>
+  <StyleInclude Source="avares://nano-video/Workbench/Inspector.Styles.axaml"/>
+  <StyleInclude Source="avares://nano-video/Timeline/Playback.Styles.axaml"/>
+  <StyleInclude Source="avares://nano-video/NodeEditor/Graph.Styles.axaml"/>
+  <StyleInclude Source="avares://nano-video/CodeEditing/Code.Styles.axaml"/>
 </Styles>

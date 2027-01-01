@@ -92,4 +92,4 @@ NANOVIDEO_TEST_METAL=1 dotnet test Tests/NanoVideo.Rendering.Tests -c Release --
 
 `ScoreProbe.Draw` 使用 1920 × 1080 逻辑画布，测试时为 60 fps。在第 2388、2400、2412 帧读取第 808 行，横条左缘分别为 1020、960、900 像素，宽度保持 300 像素。第 2400 帧触线变色。回拖到 2399 帧再前进一帧，左缘从 965 回到 960。测试还对比无光效的几何基准与合成结果，确认光晕在横条外可见。
 
-另在 macOS 发布包中运行 `NanoVideo.Desktop --verify-preview`。真实 Metal 窗口回读第 2388、2400 和 2412 帧，左缘依次为 1020、960 和 900 像素。此探针需要活动屏幕，验证结束后自动关闭。窗口缩放、连续播放帧率和 Windows GPU 需要单独验收。
+另在 macOS 发布包中运行 `nano-video --verify-preview`。真实 Metal 窗口回读第 2388、2400 和 2412 帧，左缘依次为 1020、960 和 900 像素。此探针需要活动屏幕，验证结束后自动关闭。窗口缩放、连续播放帧率和 Windows GPU 需要单独验收。

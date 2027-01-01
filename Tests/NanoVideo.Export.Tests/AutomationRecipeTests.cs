@@ -174,7 +174,7 @@ public sealed class AutomationRecipeTests : IDisposable
 
     private static async Task ExportFromCliAsync(string project, string output)
     {
-        var executable = OperatingSystem.IsWindows() ? "NanoVideo.Desktop.exe" : "NanoVideo.Desktop";
+        var executable = OperatingSystem.IsWindows() ? "nano-video.exe" : "nano-video";
         var start = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, executable))
         {
             UseShellExecute = false, CreateNoWindow = true, RedirectStandardError = true,

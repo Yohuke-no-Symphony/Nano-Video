@@ -128,16 +128,16 @@
 
 ## 命令行
 
-将 `NanoVideo.Desktop` 所在目录加入 `PATH` 后，可以打开工程、导出当前或指定时间轴，也可以测量预览性能。
+将 `nano-video` 所在目录加入 `PATH` 后，可以打开工程、导出当前或指定时间轴，也可以测量预览性能。
 
 ```sh
-NanoVideo.Desktop "Aurora/Aurora.nvproj"
-NanoVideo.Desktop --export "Aurora/Aurora.nvproj" "full.mp4"
-NanoVideo.Desktop --export "Aurora/Assets/Portrait.nvtimeline" "portrait.mp4"
-NanoVideo.Desktop --export "Aurora/Assets/Portrait.nvtimeline" "approved.mp4" --version "$VERSION_ID"
-NanoVideo.Desktop --script-project "Aurora/Aurora.nvproj"
-NanoVideo.Desktop --measure-preview "Aurora/Aurora.nvproj"
-NanoVideo.Desktop --measure-preview "Aurora/Aurora.nvproj" --simplified
+nano-video "Aurora/Aurora.nvproj"
+nano-video --export "Aurora/Aurora.nvproj" "full.mp4"
+nano-video --export "Aurora/Assets/Portrait.nvtimeline" "portrait.mp4"
+nano-video --export "Aurora/Assets/Portrait.nvtimeline" "approved.mp4" --version "$VERSION_ID"
+nano-video --script-project "Aurora/Aurora.nvproj"
+nano-video --measure-preview "Aurora/Aurora.nvproj"
+nano-video --measure-preview "Aurora/Aurora.nvproj" --simplified
 ```
 
 命令行导出拒绝覆盖已有文件。当前合成或其依赖有更新冲突时，先处理冲突，或在「输出版本」复制完整的版本 ID 并用 `--version` 指定。缺少对应的依赖内容时导出会停止。脚本授权独立于版本，只有在读过并信任相关版本的脚本后才添加 `--trust-code`。性能采样完成后，预览窗口会自动关闭。可加 `--simplified` 评测播放和拖动时的简化粒子绘制。首帧、暂停和导出仍保留完整细节。

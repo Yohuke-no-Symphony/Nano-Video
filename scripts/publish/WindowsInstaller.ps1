@@ -32,7 +32,7 @@ function New-NanoVideoWindowsInstaller
     {
         if (!(Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing Windows installer asset: $path" }
     }
-    foreach ($name in @('NanoVideo.Desktop.exe', 'NanoVideo.Export.Worker.exe', 'NanoVideo.Scripting.exe', 'mcp/NanoVideo.Mcp.exe'))
+    foreach ($name in @('nano-video.exe', 'nv-exporter.exe', 'nv-scripting.exe', 'mcp/nv-mcp.exe'))
     {
         if (!(Test-Path -LiteralPath (Join-Path $payload $name) -PathType Leaf)) { throw "Missing published Windows executable: $name" }
     }

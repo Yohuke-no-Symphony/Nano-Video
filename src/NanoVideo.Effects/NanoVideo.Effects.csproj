@@ -1,4 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>nv-effects</AssemblyName>
+  </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="NanoVideo.Rendering.Tests" />
     <ProjectReference Include="../NanoVideo.Builtins/NanoVideo.Builtins.csproj" />

@@ -53,8 +53,7 @@ internal sealed class WorkspaceSync
             baseline = JsonSerializer.Deserialize<Dictionary<string, ScriptBaseline>>(data)
                 ?? throw new InvalidDataException(UiLanguage.Get("ScriptSyncEmpty"));
             if (!baseline.ContainsKey(Path.GetFileName(project)) ||
-                !baseline.ContainsKey("lib/NanoVideo.Core.dll") ||
-                !baseline.ContainsKey("lib/NanoVideo.Scripting.dll") ||
+                !HasRuntimeReferences(baseline) ||
                 baseline.Any(item => item.Value is null || !IsHash(item.Value.FileHash) ||
                     Path.GetExtension(item.Key) is ".cs" or ".hlsl" && !IsHash(item.Value.SourceHash)))
             {
@@ -71,6 +70,11 @@ internal sealed class WorkspaceSync
             throw new InvalidDataException(UiLanguage.Format("ScriptSyncCorrupt", legacyManifest ?? manifest), error);
         }
     }
+
+    // Snippet workspaces need their existing source hashes during the first export after an upgrade.
+    private static bool HasRuntimeReferences(Dictionary<string, ScriptBaseline> entries) =>
+        (entries.ContainsKey("lib/nv-core.dll") && entries.ContainsKey("lib/nv-scripting.dll")) ||
+        (entries.ContainsKey("lib/NanoVideo.Core.dll") && entries.ContainsKey("lib/NanoVideo.Scripting.dll"));
 
     private static bool IsHash(string? value) => value is { Length: 64 } && value.All(char.IsAsciiHexDigit);
 

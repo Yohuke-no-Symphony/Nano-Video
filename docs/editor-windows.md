@@ -120,7 +120,7 @@ The desktop compiles project tools with their runtime dependencies. Preview and 
 
 ## Reuse workbench controls in project windows
 
-The numeric fields and row grips from the [bone and motion editors](rig-editing.md) are available in project AXAML. The script only needs `NanoVideo.Scripting`. Declare the same keys on every redraw.
+The numeric fields and row grips from the [bone and motion editors](rig-editing.md) are available in project AXAML. The script only needs `nv-scripting.dll`. Declare the same keys on every redraw.
 
 | AXAML and script | Interaction |
 | --- | --- |

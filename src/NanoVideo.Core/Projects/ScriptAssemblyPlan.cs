@@ -39,6 +39,10 @@ public static class ScriptAssemblyPlan
             if (resource.Missing || definition is null || string.IsNullOrWhiteSpace(definition.Name) ||
                 !definition.Name.All(c => char.IsLetterOrDigit(c) || c is '_' or '.' or '-') ||
                 definition.Name is "." or ".." || definition.Name.EndsWith('.') ||
+                definition.Name.Equals("nv-core", StringComparison.OrdinalIgnoreCase) ||
+                definition.Name.Equals("nv-builtins", StringComparison.OrdinalIgnoreCase) ||
+                definition.Name.Equals("nv-scripting", StringComparison.OrdinalIgnoreCase) ||
+                definition.Name.Equals("nv-editor-markup", StringComparison.OrdinalIgnoreCase) ||
                 definition.Name.StartsWith("NanoVideo.", StringComparison.OrdinalIgnoreCase) ||
                 definition.Name.StartsWith("System.", StringComparison.OrdinalIgnoreCase) ||
                 definition.References is null || definition.PrecompiledReferences is null ||

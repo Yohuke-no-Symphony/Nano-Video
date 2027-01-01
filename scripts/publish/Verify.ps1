@@ -123,9 +123,10 @@ function Test-NanoVideoManagedPayload
     {
         Assert-NonemptyFile "$Payload/$file"
     }
-    foreach ($module in 'Desktop','Builtins','Compiler','Effects','Templates','Scripting','Application','Core','Export','Graph','Media','Rendering','Timeline','Pipeline','Export.Worker','Media.Interop','Localization','Mcp.Protocol','Mcp')
+    foreach ($module in 'nano-video','nv-builtins','nv-compiler','nv-effects','nv-templates','nv-scripting','nv-application','nv-core',
+        'nv-export','nv-graph','nv-media','nv-rendering','nv-timeline','nv-pipeline','nv-exporter','nv-media-interop','nv-localization','nv-mcp-protocol','nv-mcp')
     {
-        $path = if ($module -eq 'Mcp') { "$Payload/mcp/NanoVideo.Mcp.dll" } else { "$Payload/NanoVideo.$module.dll" }
+        $path = if ($module -eq 'nv-mcp') { "$Payload/mcp/nv-mcp.dll" } else { "$Payload/$module.dll" }
         Assert-NonemptyFile $path
         $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($path)
         if ($info.FileVersion -ne $BuildVersion.FileVersion -or $info.ProductVersion -ne $BuildVersion.ProductVersion -or
@@ -135,36 +136,36 @@ function Test-NanoVideoManagedPayload
         }
     }
     $suffix = if ($IsWindows) { '.exe' } else { '' }
-    Assert-MatchingFile "$Payload/NanoVideo.Mcp.Protocol.dll" "$Payload/mcp/NanoVideo.Mcp.Protocol.dll"
-    foreach ($module in 'Desktop','Scripting','Export.Worker','Mcp')
+    Assert-MatchingFile "$Payload/nv-mcp-protocol.dll" "$Payload/mcp/nv-mcp-protocol.dll"
+    foreach ($module in 'nano-video','nv-scripting','nv-exporter','nv-mcp')
     {
-        $base = if ($module -eq 'Mcp') { "$Payload/mcp" } else { $Payload }
-        Assert-NonemptyFile "$base/NanoVideo.$module$suffix"
-        Assert-NonemptyFile "$base/NanoVideo.$module.deps.json"
-        $runtime = Get-Content -LiteralPath "$base/NanoVideo.$module.runtimeconfig.json" -Raw | ConvertFrom-Json
+        $base = if ($module -eq 'nv-mcp') { "$Payload/mcp" } else { $Payload }
+        Assert-NonemptyFile "$base/$module$suffix"
+        Assert-NonemptyFile "$base/$module.deps.json"
+        $runtime = Get-Content -LiteralPath "$base/$module.runtimeconfig.json" -Raw | ConvertFrom-Json
         if ('Microsoft.NETCore.App' -notin $runtime.runtimeOptions.includedFrameworks.name -or
-            ($module -eq 'Mcp' -and 'Microsoft.AspNetCore.App' -notin $runtime.runtimeOptions.includedFrameworks.name))
+            ($module -eq 'nv-mcp' -and 'Microsoft.AspNetCore.App' -notin $runtime.runtimeOptions.includedFrameworks.name))
         {
-            throw "NanoVideo.$module 未包含 .NET 运行时。"
+            throw "$module 未包含 .NET 运行时。"
         }
     }
     $request = '{"Source":"return frame.TimeSeconds + energy;","Frame":{"FrameIndex":30,"FrameRate":{"Numerator":60,"Denominator":1}},"Energy":1.25}'
-    $response = $request | & "$Payload/NanoVideo.Scripting$suffix" --script-worker
+    $response = $request | & "$Payload/nv-scripting$suffix" --script-worker
     if ($LASTEXITCODE -ne 0 -or !$response) { throw '脚本进程启动或编译失败。' }
     $result = ($response | ConvertFrom-Json).Result
     if (!$result.Success -or $result.Value -ne 1.75) { throw "脚本进程自检失败 $response" }
     $temp = [IO.Directory]::CreateDirectory((Join-Path ([IO.Path]::GetTempPath()) "nanovideo-probe-$([guid]::NewGuid())"))
     try
     {
-        $compiler = Invoke-NanoVideoCommand "$Payload/NanoVideo.Scripting$suffix" @('--compiler-probe') $temp.FullName @{
+        $compiler = Invoke-NanoVideoCommand "$Payload/nv-scripting$suffix" @('--compiler-probe') $temp.FullName @{
             DOTNET_ROOT = $null; DOTNET_HOST_PATH = $null; PATH = $temp.FullName; NANOVIDEO_PREFERENCES_DIRECTORY = $temp.FullName
         }
         if ($compiler.ExitCode -ne 0) { throw "内置 SDK 离线编译或脚本执行失败 $($compiler.Output)" }
     }
     finally { $temp.Delete($true) }
-    $test = Invoke-NanoVideoCommand "$Payload/NanoVideo.Export.Worker$suffix" @() $Payload
+    $test = Invoke-NanoVideoCommand "$Payload/nv-exporter$suffix" @() $Payload
     if ($test.ExitCode -ne 2) { throw "导出进程入口自检失败 $($test.Output)" }
-    $broker = Invoke-NanoVideoCommand "$Payload/mcp/NanoVideo.Mcp$suffix" @('--version') $Payload
+    $broker = Invoke-NanoVideoCommand "$Payload/mcp/nv-mcp$suffix" @('--version') $Payload
     if ($broker.ExitCode -ne 0 -or $broker.Output -cne $BuildVersion.ProductVersion)
     {
         throw "MCP 服务入口或版本自检失败 $($broker.Output)"
@@ -251,7 +252,7 @@ function Test-NanoVideoPlatform
             Assert-NonemptyFile "$Payload/$name"
         }
         $binaries = @(Get-ChildItem -LiteralPath $Payload -File -Recurse | Where-Object {
-            $_.Extension -eq '.dylib' -or $_.Name -in 'NanoVideo.Desktop','NanoVideo.Export.Worker','NanoVideo.Scripting','NanoVideo.Mcp','ffmpeg','ffprobe','createdump'
+            $_.Extension -eq '.dylib' -or $_.Name -in 'nano-video','nv-exporter','nv-scripting','nv-mcp','ffmpeg','ffprobe','createdump'
         })
         foreach ($file in $binaries)
         {
@@ -269,7 +270,7 @@ function Test-NanoVideoPlatform
                 if ($reference -notmatch '^@(loader_path|rpath|executable_path)/([^/]+)$') { throw "$file 包含外部依赖 $reference。" }
                 Assert-NonemptyFile (Join-Path $file.DirectoryName $Matches[2])
             }
-            if ($file.Name -ne 'NanoVideo.Desktop')
+            if ($file.Name -ne 'nano-video')
             {
                 Set-NanoVideoMacSignature $file.FullName $SigningIdentity
             }
@@ -363,7 +364,7 @@ function Test-NanoVideoOfflineExport
             'anullsrc=r=48000:cl=stereo','-t','0.25','-pix_fmt','yuv420p','-c:v','libx264','-c:a','aac',$source)
         $commands = @(
             @{ Binary = $ffmpeg; Options = $inputOptions },
-            @{ Binary = "$Payload/NanoVideo.Desktop$suffix"; Options = @('--export', "$root/test.nvproj", $destination) },
+            @{ Binary = "$Payload/nano-video$suffix"; Options = @('--export', "$root/test.nvproj", $destination) },
             @{ Binary = $ffmpeg; Options = @('-v','error','-xerror','-i',$destination,'-f','null','-') },
             @{ Binary = $ffprobe; Options = @('-v','error','-show_streams','-of','json',$destination) }
         )

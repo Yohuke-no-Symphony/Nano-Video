@@ -6,7 +6,7 @@
         Title="{DynamicResource NV.ExportSettings}" WindowStartupLocation="CenterOwner"
         Width="990" Height="674" MinWidth="810" MinHeight="478">
   <Window.Styles>
-    <StyleInclude Source="avares://NanoVideo.Desktop/Workbench/Preferences/SettingsStyles.axaml"/>
+    <StyleInclude Source="avares://nano-video/Workbench/Preferences/SettingsStyles.axaml"/>
     <Style Selector="TextBlock.spec">
       <Setter Property="FontSize" Value="13"/>
       <Setter Property="VerticalAlignment" Value="Center"/>

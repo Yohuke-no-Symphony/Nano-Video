@@ -10,6 +10,9 @@ internal sealed class DesktopExtensionLoader(DesktopExtensionPackage package) : 
     protected override Assembly? Load(AssemblyName assemblyName)
     {
         if (assemblyName.Name?.StartsWith("Avalonia", StringComparison.Ordinal) == true ||
+            assemblyName.Name == "nano-video" ||
+            (assemblyName.Name?.StartsWith("nv-", StringComparison.Ordinal) == true &&
+             Default.Assemblies.Any(assembly => assembly.GetName().Name == assemblyName.Name)) ||
             assemblyName.Name?.StartsWith("NanoVideo.", StringComparison.Ordinal) == true)
         {
             return null;

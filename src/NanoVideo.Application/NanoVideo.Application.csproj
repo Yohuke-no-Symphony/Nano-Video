@@ -1,6 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>nv-application</AssemblyName>
+  </PropertyGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="NanoVideo.Templates" />
+    <InternalsVisibleTo Include="nv-templates" />
     <EmbeddedResource Include="Projects/TextTiming.hlsli" LogicalName="NanoVideo/TextTiming.hlsli" />
     <ProjectReference Include="../NanoVideo.Core/NanoVideo.Core.csproj" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />

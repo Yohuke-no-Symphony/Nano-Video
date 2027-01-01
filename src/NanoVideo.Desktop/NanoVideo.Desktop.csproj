@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <AssemblyName>nano-video</AssemblyName>
     <OutputType>WinExe</OutputType>
     <Product>NanoVideo</Product>
     <ApplicationIcon>../../scripts/publish/NanoVideo.ico</ApplicationIcon>
@@ -12,7 +13,7 @@
     <InternalsVisibleTo Include="NanoVideo.Desktop.Ui.Tests" />
     <InternalsVisibleTo Include="NanoVideo.Export.Tests" />
     <ProjectReference Include="../NanoVideo.EditorMarkup/NanoVideo.EditorMarkup.csproj" ReferenceOutputAssembly="false"
-                      OutputItemType="EmbeddedResource" LogicalName="NanoVideo.EditorMarkup.dll" />
+                      OutputItemType="EmbeddedResource" LogicalName="nv-editor-markup.dll" />
     <ProjectReference Include="../NanoVideo.Export.Worker/NanoVideo.Export.Worker.csproj" ReferenceOutputAssembly="false" Private="false" OutputItemType="ExportWorkerAssembly" />
     <ProjectReference Include="../NanoVideo.Mcp.Protocol/NanoVideo.Mcp.Protocol.csproj" />
     <ProjectReference Include="../NanoVideo.Mcp/NanoVideo.Mcp.csproj" ReferenceOutputAssembly="false" Private="false" OutputItemType="McpAssembly" />

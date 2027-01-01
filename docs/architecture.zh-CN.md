@@ -65,7 +65,7 @@
 
 客户端注册、权限与多窗口操作见[本机 MCP 使用指南](mcp.zh-CN.md)。各工具的参数和示例见[工具调用指南](mcp-tools.zh-CN.md)。
 
-常规桌面入口启动 `McpDesktopAutomation`。同一偏好目录下的桌面通过仅限当前用户的命名管道登记到一个 `NanoVideo.Mcp` 进程。命令行、预览探针和导出工作进程不会自动启动服务。最后一个桌面断开后，服务短暂等待重连，随后释放端口。关闭 HTTP 监听仍保留本机管理通道与注册记录。
+常规桌面入口启动 `McpDesktopAutomation`。同一偏好目录下的桌面通过仅限当前用户的命名管道登记到一个 `nv-mcp` 进程。命令行、预览探针和导出工作进程不会自动启动服务。最后一个桌面断开后，服务短暂等待重连，随后释放端口。关闭 HTTP 监听仍保留本机管理通道与注册记录。
 
 服务只在 `127.0.0.1` 的 `/mcp` 接受 Streamable HTTP，校验 Host、Origin 和每个客户端的 Bearer 凭据。默认启用监听，初始没有获授权的客户端。偏好设置的 MCP 页维护 `mcp-settings.json` 中的端口、服务开关与全局创作要求。客户端配置只写 NanoVideo 自有的条目，随包的 [nanovideo-mcp Skill](../src/NanoVideo.Desktop/Automation/Skills/nanovideo-mcp/SKILL.md) 独立安装。每次成功调用工具后更新客户端连接状态。
 

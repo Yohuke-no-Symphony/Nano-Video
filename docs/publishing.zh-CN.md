@@ -61,8 +61,8 @@ pwsh -NoProfile -File ./scripts/publish.ps1
 
 [publish.ps1](../scripts/publish.ps1) 默认输出到 `artifacts/releases/`，包含 `NanoVideo-<RID>/`、同名 ZIP 和 `NanoVideo-<RID>.manifest.json`。可以用 `-OutputDirectory` 选择其他位置。已有目标不会被覆盖。没有发布标签也可以生成开发包。
 
-- 主目录包含 `NanoVideo.Desktop`、`NanoVideo.Export.Worker` 和 `NanoVideo.Scripting`。脚本分别暂存自包含发布物，关闭裁剪、单文件和 AOT，逐个核对同名文件的 SHA-256 后合并，保留 Roslyn 需要的程序集。
-- 本机服务 `mcp/NanoVideo.Mcp` 单独携带 ASP.NET Core 和 MCP SDK。主目录与服务目录内的 `NanoVideo.Mcp.Protocol.dll` 必须逐字节相同。主目录带有客户端配置读写依赖和 `Skills/nanovideo-mcp/SKILL.md`。验证脚本比对 Skill 源文件并运行服务的 `--version`。打包和版本探测均不会向用户的客户端注册服务。
+- 主目录包含 `nano-video`、`nv-exporter` 和 `nv-scripting`。脚本分别暂存自包含发布物，关闭裁剪、单文件和 AOT，逐个核对同名文件的 SHA-256 后合并，保留 Roslyn 需要的程序集。
+- 本机服务 `mcp/nv-mcp` 单独携带 ASP.NET Core 和 MCP SDK。主目录与服务目录内的 `nv-mcp-protocol.dll` 必须逐字节相同。主目录带有客户端配置读写依赖和 `Skills/nanovideo-mcp/SKILL.md`。验证脚本比对 Skill 源文件并运行服务的 `--version`。打包和版本探测均不会向用户的客户端注册服务。
 - 默认携带 SDK 提供的 ffmpeg、ffprobe。可用 `-ToolsDirectory` 指定版本兼容的工具根目录或其 bin。产品运行时也可通过 `NANOVIDEO_FFMPEG` 和 `NANOVIDEO_FFPROBE` 显式指定工具。音频播放由 CoreAudio 或 WASAPI 完成。
 - 脚本检查产品模块（含随引擎部署并自动注册的预编译内置模块）、四个入口、原生依赖、语言资源、模板、节点组和 30 个转场。12 个内置模板均使用当前工程格式。脚本进程须执行一段代码返回 1.75。随后在临时目录生成短片，隔离外部工具路径并用打包后的程序执行 `--export`，检查成片可解码且包含三帧 H.264 与 AAC。
 - 根 [LICENSE](../LICENSE) 和 [第三方说明](../THIRD-PARTY-NOTICES.zh-CN.md) 随包分发。macOS 的许可放在 `NanoVideo.app/Contents/Resources`，Windows 的许可放在发布目录。自定义 SDK 的第三方组件可按 `share/licenses/<名称>/` 提供许可。发布前还应核对实际依赖和对应源代码的提供方式。
@@ -114,8 +114,8 @@ Nano Installer 可读取匹配的 NSIS 卸载项和 install-state.ini 迁移旧�
 
 ## 交付验收
 
-先将 ZIP 解压到新的目录。macOS 用 `codesign --verify --deep --strict "$APP"` 核对整个应用。Windows 检查安装目录中的 `mcp\NanoVideo.Mcp.exe` 和 `Skills\nanovideo-mcp\SKILL.md`，服务仍被占用时升级或卸载应中止。再按[隔离启动与发布包验证](mcp.zh-CN.md#隔离启动与发布包验证)运行原生工作台与真实 MCP SDK 联测。联测配置单独存放，避免改动日常客户端或脚本授权。
+先将 ZIP 解压到新的目录。macOS 用 `codesign --verify --deep --strict "$APP"` 核对整个应用。Windows 检查安装目录中的 `mcp\nv-mcp.exe` 和 `Skills\nanovideo-mcp\SKILL.md`，服务仍被占用时升级或卸载应中止。再按[隔离启动与发布包验证](mcp.zh-CN.md#隔离启动与发布包验证)运行原生工作台与真实 MCP SDK 联测。联测配置单独存放，避免改动日常客户端或脚本授权。
 
-1. 从解压、挂载或安装目录启动。移除开发机的媒体工具变量，切换到无关目录，再执行 `NanoVideo.Desktop --export <工程路径> <新文件.mp4>`。核对画面、音频、章节、脚本授权及取消后留下的文件。
+1. 从解压、挂载或安装目录启动。移除开发机的媒体工具变量，切换到无关目录，再执行 `nano-video --export <工程路径> <新文件.mp4>`。核对画面、音频、章节、脚本授权及取消后留下的文件。
 2. 用 v1 工程试听、拖动定位、导出带转场的片段。分别记录实机设备、系统、驱动、请求模式、实际后端、首帧回退及 GPU 不可用时的行为。
 3. Windows 使用隔离账户分别验证两种安装范围、同安装器升级、NSIS 迁移到 Nano、反向迁移提示、程序占用、中文与空格目录和卸载保留用户数据。平台和设备实测结果单独记录。
