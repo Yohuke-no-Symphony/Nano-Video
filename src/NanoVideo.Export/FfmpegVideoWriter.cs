@@ -21,7 +21,7 @@ public static class FfmpegVideoWriter
     internal static async Task<ExportReport> ExportVerifiedAsync(string executable, string destination, string? audio,
         ProjectDocument document, VideoTime duration, Func<FrameContext, CancellationToken, Task<ReadOnlyMemory<byte>>> render,
         IProgress<double>? progress, CancellationToken token, VideoExportOptions? options, ExportBufferPlan plan,
-        ExportProfile? profile = null)
+        ExportProfile? profile = null, GpuFrameSource? gpu = null)
     {
         token.ThrowIfCancellationRequested();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(plan.Parallelism);
@@ -63,7 +63,7 @@ public static class FfmpegVideoWriter
             var metadata = ChapterMetadata.Build(chapters, prepared.Duration);
             var count = FrameCount(document.Range.Start, prepared.Duration, document.FrameRate);
             await EncodeAsync(scratch.FullName, temporary, prepared.FilePath, document, count, options, settings, metadata,
-                render, progress, plan, token, profile).ConfigureAwait(false);
+                render, progress, plan, token, profile, gpu).ConfigureAwait(false);
             start = profile is null ? 0 : Stopwatch.GetTimestamp();
             await ExportProbe.VerifyAsync(probe, temporary, document, settings, count, prepared, metadata, token)
                 .ConfigureAwait(false);
@@ -100,7 +100,7 @@ public static class FfmpegVideoWriter
     private static async Task EncodeAsync(string folder, string temporary, string? audio, ProjectDocument document,
         long count, VideoExportOptions options, VideoExportSettings settings, ChapterMetadata[] chapters,
         Func<FrameContext, CancellationToken, Task<ReadOnlyMemory<byte>>> render, IProgress<double>? progress,
-        ExportBufferPlan plan, CancellationToken token, ExportProfile? profile)
+        ExportBufferPlan plan, CancellationToken token, ExportProfile? profile, GpuFrameSource? gpu)
     {
         token.ThrowIfCancellationRequested();
         var stride = checked(document.Width * 4);
@@ -108,9 +108,32 @@ public static class FfmpegVideoWriter
         var capacity = checked(frameSize + plan.PaddingBytes);
         var rate = document.FrameRate;
         var start = profile is null ? 0 : Stopwatch.GetTimestamp();
-        using var encoder = VideoEncoderHandle.Open(Path.Combine(folder, "video.nut"), document.Width,
-            document.Height, rate.Numerator, rate.Denominator, (int)settings.Codec, (int)settings.EncodeMode,
-            (int)settings.Container, (int)settings.RateControl, settings.Quality, settings.VideoBitrate, settings.Speed, settings.Alpha);
+        VideoEncoderHandle Open()
+        {
+            if (gpu is not null)
+            {
+                try
+                {
+                    return VideoEncoderHandle.OpenGpu(Path.Combine(folder, "gpu.nut"), document.Width,
+                        document.Height, rate.Numerator, rate.Denominator, (int)settings.Codec, (int)settings.EncodeMode,
+                        (int)settings.Container, (int)settings.RateControl, settings.Quality, settings.VideoBitrate,
+                        settings.Speed, settings.Alpha, gpu.Device);
+                }
+                catch (Exception error) when (error is InvalidDataException or EntryPointNotFoundException)
+                {
+                    // No frame has been evaluated. Preserve the requested encoder policy on the pixel input path.
+                    gpu = null;
+                    if (profile is not null)
+                    {
+                        profile.GpuFallbackReason = error.Message;
+                    }
+                }
+            }
+            return VideoEncoderHandle.Open(Path.Combine(folder, "video.nut"), document.Width,
+                document.Height, rate.Numerator, rate.Denominator, (int)settings.Codec, (int)settings.EncodeMode,
+                (int)settings.Container, (int)settings.RateControl, settings.Quality, settings.VideoBitrate, settings.Speed, settings.Alpha);
+        }
+        using var encoder = Open();
         using var stop = token.Register(encoder.Cancel);
         token.ThrowIfCancellationRequested();
         options.EncoderSelected?.Invoke(encoder.Backend, encoder.FallbackReason);
@@ -121,25 +144,47 @@ public static class FfmpegVideoWriter
         if (profile is not null)
         {
             profile.Encoder = encoder.Backend;
+            profile.ActivePlan = gpu?.Plan ?? plan;
             profile.Open = Stopwatch.GetElapsedTime(start);
             start = Stopwatch.GetTimestamp();
         }
         var i = 0L;
-        await foreach (var bytes in OrderedFrames.Render(rate, count, plan, render, token).ConfigureAwait(false))
+        void Written(long write)
         {
-            token.ThrowIfCancellationRequested();
-            if (bytes.Length != capacity)
-            {
-                throw new InvalidDataException(LanguageCatalog.Get("ExportFrameSizeMismatch"));
-            }
-            var write = profile is null ? 0 : Stopwatch.GetTimestamp();
-            encoder.Write(bytes.Span, stride, i);
             profile?.Written(write);
             if (i % 12 == 0)
             {
                 progress?.Report((double)i / count);
             }
             i++;
+        }
+        if (gpu is not null)
+        {
+            await foreach (var texture in OrderedFrames.Render(rate, count, gpu.Plan, gpu.Render, token).ConfigureAwait(false))
+            {
+                token.ThrowIfCancellationRequested();
+                var write = profile is null ? 0 : Stopwatch.GetTimestamp();
+                encoder.WriteGpu(texture, i);
+                if (profile is not null)
+                {
+                    profile.GpuFrames++;
+                }
+                Written(write);
+            }
+        }
+        else
+        {
+            await foreach (var bytes in OrderedFrames.Render(rate, count, plan, render, token).ConfigureAwait(false))
+            {
+                token.ThrowIfCancellationRequested();
+                if (bytes.Length != capacity)
+                {
+                    throw new InvalidDataException(LanguageCatalog.Get("ExportFrameSizeMismatch"));
+                }
+                var write = profile is null ? 0 : Stopwatch.GetTimestamp();
+                encoder.Write(bytes.Span, stride, i);
+                Written(write);
+            }
         }
         token.ThrowIfCancellationRequested();
         if (profile is not null)

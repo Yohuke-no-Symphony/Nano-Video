@@ -13,6 +13,8 @@ internal sealed class ExportProfile(string directory)
     private long writeTicks;
     private long writtenFrames;
     private long sampledPeak;
+    private long previousWrite;
+    private readonly List<long> writeIntervals = [];
 
     internal TimeSpan Load { get; set; }
     internal TimeSpan Audio { get; set; }
@@ -21,6 +23,20 @@ internal sealed class ExportProfile(string directory)
     internal TimeSpan Mux { get; set; }
     internal TimeSpan Verify { get; set; }
     internal string Encoder { get; set; } = "";
+    internal long GpuFrames { get; set; }
+    internal string? GpuAdapter { get; set; }
+    private long gpuVideoFrames;
+    private long cpuVideoFrames;
+    private long shaderInputBytes;
+    private long shaderOutputBytes;
+    private string? gpuFallbackReason;
+    internal string? GpuFallbackReason
+    {
+        get => gpuFallbackReason;
+        set => Interlocked.CompareExchange(ref gpuFallbackReason, value, null);
+    }
+    internal TimeSpan GpuCompose { get; set; }
+    internal ExportBufferPlan? ActivePlan { get; set; }
 
     internal static ExportProfile? OpenForWorker()
     {
@@ -35,6 +51,15 @@ internal sealed class ExportProfile(string directory)
     private long uploaded;
     private long readback;
     private long fenceTicks;
+
+    internal void IncludeTransfers(int gpuVideo, int cpuVideo, long inputs, long outputs, string? reason)
+    {
+        Interlocked.Add(ref gpuVideoFrames, gpuVideo);
+        Interlocked.Add(ref cpuVideoFrames, cpuVideo);
+        Interlocked.Add(ref shaderInputBytes, inputs);
+        Interlocked.Add(ref shaderOutputBytes, outputs);
+        GpuFallbackReason = reason;
+    }
 
     internal void IncludeStages(TimeSpan video, TimeSpan script, TimeSpan simulation, TimeSpan shader,
         long uploadedBytes, long readbackBytes, TimeSpan fence)
@@ -61,7 +86,13 @@ internal sealed class ExportProfile(string directory)
 
     internal void Written(long start)
     {
-        writeTicks += Stopwatch.GetTimestamp() - start;
+        var finished = Stopwatch.GetTimestamp();
+        writeTicks += finished - start;
+        if (previousWrite != 0)
+        {
+            writeIntervals.Add(finished - previousWrite);
+        }
+        previousWrite = finished;
         writtenFrames++;
         if ((writtenFrames - 1) % 24 == 0)
         {
@@ -77,13 +108,25 @@ internal sealed class ExportProfile(string directory)
         }
     }
 
+    private double IntervalMilliseconds(double percentile)
+    {
+        if (writeIntervals.Count == 0)
+        {
+            return 0;
+        }
+        var index = (int)Math.Ceiling(writeIntervals.Count * percentile) - 1;
+        return Stopwatch.GetElapsedTime(0, writeIntervals[index]).TotalMilliseconds;
+    }
+
     internal void Save(ExportBufferPlan plan)
     {
+        plan = ActivePlan ?? plan;
         try
         {
             var elapsed = Stopwatch.GetElapsedTime(started);
             using var process = Process.GetCurrentProcess();
             var peak = process.PeakWorkingSet64;
+            writeIntervals.Sort();
             var sample = new
             {
                 workerMs = elapsed.TotalMilliseconds, workerFps = writtenFrames / elapsed.TotalSeconds,
@@ -100,10 +143,14 @@ internal sealed class ExportProfile(string directory)
                 uploadedBytes = uploaded, readbackBytes = readback, fenceMs = TimeSpan.FromTicks(fenceTicks).TotalMilliseconds,
                 alphaMs = Stopwatch.GetElapsedTime(0, alphaTicks).TotalMilliseconds,
                 writeMs = Stopwatch.GetElapsedTime(0, writeTicks).TotalMilliseconds,
+                writeIntervalP50Ms = IntervalMilliseconds(.50), writeIntervalP95Ms = IntervalMilliseconds(.95),
                 muxMs = Mux.TotalMilliseconds, verifyMs = Verify.TotalMilliseconds,
                 writtenFrames, parallelism = plan.Parallelism, rasterParallelism = plan.RasterParallelism,
                 bufferCount = plan.BufferCount,
                 paddingBytes = plan.PaddingBytes, encoder = Encoder,
+                gpuFrames = GpuFrames, gpuVideoFrames, cpuVideoFrames, gpuAdapter = GpuAdapter,
+                gpuComposeMs = GpuCompose.TotalMilliseconds, gpuFallbackReason = GpuFallbackReason,
+                sharedInputBytes = shaderInputBytes, sharedOutputBytes = shaderOutputBytes,
                 peakWorkingSetBytes = peak > 0 ? peak : Math.Max(sampledPeak, process.WorkingSet64),
                 peakWorkingSetSampled = peak == 0
             };

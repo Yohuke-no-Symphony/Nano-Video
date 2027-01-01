@@ -29,9 +29,9 @@ internal static class OrderedFrames
         };
     }
 
-    internal static async IAsyncEnumerable<ReadOnlyMemory<byte>> Render(FrameRate rate, long count, ExportBufferPlan plan,
-        Func<FrameContext, CancellationToken, Task<ReadOnlyMemory<byte>>> render,
-        [EnumeratorCancellation] CancellationToken token)
+    internal static async IAsyncEnumerable<T> Render<T>(FrameRate rate, long count, ExportBufferPlan plan,
+        Func<FrameContext, CancellationToken, Task<T>> render,
+        [EnumeratorCancellation] CancellationToken token) where T : struct
     {
         if (plan.BufferCount == 1)
         {
@@ -44,13 +44,13 @@ internal static class OrderedFrames
         }
 
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
-        var queue = new Queue<Task<ReadOnlyMemory<byte>>>();
+        var queue = new Queue<Task<T>>();
         try
         {
             for (var i = 0L; i < count; i++)
             {
                 token.ThrowIfCancellationRequested();
-                ReadOnlyMemory<byte>? ready = null;
+                T? ready = null;
                 if (queue.Count == plan.InFlight)
                 {
                     // Only a spare buffer lets us submit another frame before the synchronous write returns.

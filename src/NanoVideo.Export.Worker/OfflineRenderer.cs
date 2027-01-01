@@ -89,12 +89,13 @@ internal static class OfflineRenderer
             allowOverlap: profile is null || Environment.GetEnvironmentVariable("NANOVIDEO_EXPORT_SERIAL") != "1",
             allowPadding: profile is null || Environment.GetEnvironmentVariable("NANOVIDEO_EXPORT_TIGHT") != "1",
             allowRecording: record);
-        var buffers = plan.Allocate(info.BytesSize);
+        using var gpu = deferred ? null : GpuExportFrames.Open(settings, info, budget, RecordAsync, profile);
+        var buffers = new Lazy<byte[][]>(() => plan.Allocate(info.BytesSize));
         var render = plan.RasterParallelism > 1
             ? OrderedFrames.FromRecordings<SKPicture>(RecordAsync, Rasterize)
             : RenderAsync;
         var report = await FfmpegVideoWriter.ExportVerifiedAsync(MediaTools.Resolve("ffmpeg"), output, original,
-            snapshot.Document, pipeline.Duration, render, progress, token, options, plan, profile).ConfigureAwait(false);
+            snapshot.Document, pipeline.Duration, render, progress, token, options, plan, profile, gpu?.Source).ConfigureAwait(false);
         profile?.Save(plan);
         return report;
 
@@ -113,7 +114,7 @@ internal static class OfflineRenderer
         ReadOnlyMemory<byte> Rasterize(FrameContext frame, SKPicture picture)
         {
             var start = profile is null ? 0 : Stopwatch.GetTimestamp();
-            var buffer = buffers[frame.FrameIndex % buffers.Length];
+            var buffer = buffers.Value[frame.FrameIndex % plan.BufferCount];
             using var surface = Surface(buffer);
             surface.Canvas.DrawPicture(picture);
             profile?.Rasterized(start);
@@ -122,7 +123,7 @@ internal static class OfflineRenderer
 
         async Task<ReadOnlyMemory<byte>> RenderAsync(FrameContext frame, CancellationToken cancellation)
         {
-            var buffer = buffers[frame.FrameIndex % buffers.Length];
+            var buffer = buffers.Value[frame.FrameIndex % plan.BufferCount];
             using var surface = Surface(buffer);
             await DrawAsync(frame, surface.Canvas, cancellation).ConfigureAwait(false);
             if (settings.Alpha)
@@ -155,6 +156,9 @@ internal static class OfflineRenderer
                 evaluated = timings?.ExportDrawStarted ?? 0;
                 if (timings is not null)
                 {
+                    profile!.IncludeTransfers(timings.GpuVideoFrames, timings.CpuVideoFrames,
+                        timings.Transfers.SharedInputBytes, timings.Transfers.SharedOutputBytes,
+                        timings.Transfers.TextureFallbackReason ?? timings.VideoFallbackReason);
                     profile!.IncludeStages(timings.Video, timings.Script, timings.Simulation, timings.Shader,
                         timings.Transfers.UploadedBytes, timings.Transfers.ReadbackBytes, timings.Transfers.FenceWait);
                 }
