@@ -13,7 +13,7 @@ internal sealed class MusicSource(VideoTime duration)
     internal BeatMap? MidiBeats { get; private init; }
 
     internal static async Task<MusicSource> LoadAsync(string directory, string path, ProjectAsset asset,
-        IEnumerable<MusicBinding> bindings, CancellationToken token)
+        IEnumerable<MusicBinding> bindings, CancellationToken token, bool parallelSpectrum)
     {
         if (asset.Kind == AssetKind.Midi)
         {
@@ -37,7 +37,7 @@ internal sealed class MusicSource(VideoTime duration)
             return new(info!.DurationSeconds) { Offset = offset };
         }
         using var pcm = await new TimelineAnalysisStore(directory, asset.ImportSettings).OpenAsync(path, token).ConfigureAwait(false);
-        var features = await MusicAudio.ReadAsync(pcm, asset.Id, offset, audio, token).ConfigureAwait(false);
+        var features = await MusicAudio.ReadAsync(pcm, asset.Id, offset, audio, token, parallelSpectrum).ConfigureAwait(false);
         return new(info?.DurationSeconds ?? pcm.SampleCount / (double)AudioMix.SAMPLE_RATE)
         {
             Offset = offset,

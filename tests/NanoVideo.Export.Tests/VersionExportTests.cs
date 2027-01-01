@@ -16,6 +16,32 @@ public sealed class VersionExportTests : IDisposable
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("nanovideo-version-export-");
 
     [Fact]
+    public async Task RuntimePrecompileUsesOnlyTrustedCapturedSourcesAndKeepsCompileErrors()
+    {
+        var script = new ScriptAsset(Guid.NewGuid(), "Code", "Helper", "public class Helper { }", [])
+        {
+            Path = "Assets/Helper.cs"
+        };
+        var file = Project(ProjectDocument.CreateDefault("Show") with { Scripts = [script] },
+            new Clip(Guid.NewGuid(), "Card", ClipKind.Shape, 0, 1) { Shape = new() });
+        await Assert.ThrowsAsync<InvalidOperationException>(() => VersionExport.FreezeAsync(file, false));
+        Assert.False(Directory.Exists(Path.Combine(root.FullName, "Caches", "ScriptAssemblies")));
+        using var cold = await VersionExport.FreezeAsync(file, true);
+        Assert.True(cold.FreezeProfile.RuntimeOverlapped);
+        Assert.False(cold.Preparation.ScriptCacheHit);
+        using var warm = await VersionExport.FreezeAsync(file, true);
+        Assert.True(warm.Preparation.ScriptCacheHit);
+        var invalid = script with { Source = "public class Helper { public int Run() => Missing(); }" };
+        var edited = file with { Document = file.Document with { Scripts = [invalid] } };
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => VersionExport.FreezeAsync(edited, true));
+        Assert.Contains("CS0103", error.Message);
+        Assert.Equal(script.Source, File.ReadAllText(Path.Combine(cold.File.DirectoryPath, script.Path)));
+        Assert.Equal(2, Directory.GetDirectories(Path.Combine(root.FullName, "versions", "queue")).Length);
+        cold.Verify();
+        warm.Verify();
+    }
+
+    [Fact]
     public async Task FrozenRuntimeContainsOnlyUsedAssemblyDefinitionsReferencesAndBinaryInputs()
     {
         var runtime = new ProjectResource(Guid.NewGuid(), "Assets/Library/Shared.asmdef",
@@ -45,7 +71,16 @@ public sealed class VersionExportTests : IDisposable
         using var frozen = await VersionExport.FreezeAsync(file, true);
         Assert.Equal(helper.Id, Assert.Single(frozen.File.Document.Scripts).Id);
         Assert.Equal([runtime.Id, alias.Id, binary.Id], frozen.File.Document.Resources.Select(resource => resource.Id));
-        Assert.True(File.Exists(Path.Combine(frozen.File.DirectoryPath, binary.Path)));
+        Assert.False(frozen.FreezeProfile.RuntimeOverlapped);
+        var original = Path.Combine(frozen.File.DirectoryPath, binary.Path);
+        Assert.True(File.Exists(original));
+        File.Copy(typeof(Assert).Assembly.Location, Path.Combine(root.FullName, binary.Path), overwrite: true);
+        using var replaced = await VersionExport.FreezeAsync(file, true);
+        Assert.False(replaced.FreezeProfile.RuntimeOverlapped);
+        Assert.False(replaced.Preparation.ScriptCacheHit);
+        Assert.Equal(File.ReadAllBytes(typeof(VersionExportTests).Assembly.Location), File.ReadAllBytes(original));
+        Assert.Equal(File.ReadAllBytes(typeof(Assert).Assembly.Location),
+            File.ReadAllBytes(Path.Combine(replaced.File.DirectoryPath, binary.Path)));
     }
 
     [Fact]
@@ -263,6 +298,7 @@ public sealed class VersionExportTests : IDisposable
         await Assert.ThrowsAsync<InvalidOperationException>(() => VersionExport.FreezeAsync(clean, false, old.Id));
         Assert.Empty(Directory.GetDirectories(Path.Combine(root.FullName, "versions", "queue")));
         using var approved = await VersionExport.FreezeAsync(clean, true, old.Id);
+        Assert.False(approved.FreezeProfile.RuntimeOverlapped);
         Assert.Equal(old.Id, approved.VersionId);
         var cache = Path.Combine(clean.DirectoryPath, "Caches", "ScriptAssemblies");
         var dll = Assert.Single(Directory.EnumerateFiles(cache, "*.dll", SearchOption.AllDirectories));

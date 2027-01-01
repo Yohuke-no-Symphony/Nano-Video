@@ -17,7 +17,7 @@ internal sealed class MusicSignals : IDisposable
         LoadAsync(file, [], token);
 
     public static async Task<MusicSignals> LoadAsync(ProjectFile file, IEnumerable<PropertyDriver> extra,
-        CancellationToken token)
+        CancellationToken token, bool parallelSpectrum = false)
     {
         token.ThrowIfCancellationRequested();
         var sequence = file.Document.Sequence;
@@ -87,7 +87,8 @@ internal sealed class MusicSignals : IDisposable
                 {
                     continue;
                 }
-                source = await MusicSource.LoadAsync(file.CacheProjectDirectory, path, asset, group, token).ConfigureAwait(false);
+                source = await MusicSource.LoadAsync(file.CacheProjectDirectory, path, asset, group, token, parallelSpectrum)
+                    .ConfigureAwait(false);
             }
             await Task.Run(() =>
             {

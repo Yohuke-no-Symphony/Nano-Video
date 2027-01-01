@@ -16,6 +16,9 @@ internal sealed class PreviewSample(long index, PreviewRender render)
     internal Guid Session { get; init; }
     internal long Generation { get; init; }
     internal long Slot { get; init; }
+    internal int? PrefetchLead { get; init; }
+    internal string? DiscardReason { get; private set; }
+    internal long Discarded { get; private set; }
     internal long WorkerStarted { get; set; }
     internal long Prepared { get; set; }
     internal long Dispatched { get; set; }
@@ -33,6 +36,7 @@ internal sealed class PreviewSample(long index, PreviewRender render)
         Render = source ?? Render;
     }
     public long Submitted { get; private set; }
+    internal long UiRecorded { get; set; }
     public long DrawStarted { get; private set; }
     internal long LastDrawStarted { get; private set; }
     internal double? FirstSelectionSeconds { get; private set; }
@@ -44,6 +48,15 @@ internal sealed class PreviewSample(long index, PreviewRender render)
     public Action<string>? Presented { get; set; }
     public double AudioSeconds { get; private set; }
     public long Completed => Volatile.Read(ref completed);
+
+    internal void MarkDiscarded(string reason)
+    {
+        if (DrawStarted == 0 && DiscardReason is null)
+        {
+            DiscardReason = reason;
+            Discarded = Stopwatch.GetTimestamp();
+        }
+    }
     public int Draws => Volatile.Read(ref draws);
     internal bool PreparedTextureUsed { get; set; }
     internal string? WindowBackend { get; private set; }

@@ -37,7 +37,7 @@ public sealed partial class ProjectScripts
 
     public static ProjectScripts CompileProject(IEnumerable<ScriptAsset> scripts, IEnumerable<ProjectResource> resources,
         Func<ProjectResource, byte[]>? readLibrary, bool runtimeOnly, CancellationToken token = default,
-        string? projectDirectory = null, IReadOnlySet<Guid>? force = null)
+        string? projectDirectory = null, IReadOnlySet<Guid>? force = null, bool overlapEmission = false)
     {
         token.ThrowIfCancellationRequested();
         var sources = scripts.ToArray();
@@ -58,7 +58,7 @@ public sealed partial class ProjectScripts
                 throw new InvalidDataException(LanguageCatalog.Format("AssemblyInvalid", ".dll"));
             }
             var cache = new ScriptCache(projectDirectory);
-            var builds = BuildAsync(plan, libraries, cache, force, token).GetAwaiter().GetResult();
+            var builds = BuildAsync(plan, libraries, cache, force, token, overlapEmission).GetAwaiter().GetResult();
             return new(sources, builds, libraries.Values, null) { assemblyInputs = inputs, cache = cache };
         }
         catch (Exception error) when (error is JsonException or IOException or UnauthorizedAccessException or
@@ -92,7 +92,8 @@ public sealed partial class ProjectScripts
     }
 
     private static async Task<ScriptAssemblyResult[]> BuildAsync(ScriptAssemblyGroup[] groups,
-        Dictionary<Guid, ScriptModule> libraries, ScriptCache cache, IReadOnlySet<Guid>? force, CancellationToken token)
+        Dictionary<Guid, ScriptModule> libraries, ScriptCache cache, IReadOnlySet<Guid>? force, CancellationToken token,
+        bool overlapEmission)
     {
         using var slots = new SemaphoreSlim(Math.Max(1, Environment.ProcessorCount / 2));
         var tasks = new Dictionary<string, Task<ScriptAssemblyResult>>(StringComparer.OrdinalIgnoreCase);
@@ -118,7 +119,8 @@ public sealed partial class ProjectScripts
                 .Concat(group.Libraries.Select(r => libraries[r.Id])).ToArray();
             var scripts = group.Scripts;
             var key = ScriptCache.Key(scripts, ScriptClassSource.UpgradeForProject(scripts), group.Name, references, group.EditorOnly);
-            var request = new ScriptCompileRequest(group.Name, scripts, references, key, LanguageCatalog.Current, "", group.EditorOnly);
+            var request = new ScriptCompileRequest(group.Name, scripts, references, key, LanguageCatalog.Current,
+                "", group.EditorOnly, overlapEmission && groups.Length == 1 && Environment.ProcessorCount > 1);
             if (references.Any(r => r.Image.Length == 0))
             {
                 // The dependency already reports the actionable error, so skip its consumers.

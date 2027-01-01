@@ -27,9 +27,20 @@ internal static partial class PlaybackProbe
         model.SelectQuality(quality);
         model.SimplifiedPreview = !full;
         var samples = new List<PreviewSample>();
+        long windowCacheBytes = -1;
+        long windowCachePeak = -1;
         void Observe(PreviewSample sample)
         {
             sample.WaitForGpu = waitForGpu;
+            sample.Inspect = (context, draw) =>
+            {
+                if (context is not null)
+                {
+                    context.GetResourceCacheUsage(out _, out var bytes);
+                    Volatile.Write(ref windowCacheBytes, bytes);
+                    Volatile.Write(ref windowCachePeak, Math.Max(bytes, Volatile.Read(ref windowCachePeak)));
+                }
+            };
             samples.Add(sample);
         }
         studio.PreviewRequested += Observe;
@@ -37,6 +48,7 @@ internal static partial class PlaybackProbe
         {
             studio.Attach(project);
             await WaitForScrubFrameAsync(model, samples, 0, 0, token);
+            await WaitForStablePreviewAsync(studio, model, samples, token);
             var pipeline = model.Editor.Pipeline ?? throw new InvalidOperationException("No active pipeline.");
             var start = project.Document.Range.Start;
             var duration = model.Range.Duration;
@@ -70,6 +82,7 @@ internal static partial class PlaybackProbe
                 simplified = first.Render.Simplified, outputDivisor = first.Render.OutputDivisor,
                 firstDrawMs = Milliseconds(cold, first.Completed), releaseMs = Math.Max(0, Milliseconds(firstRelease, settled.Completed)),
                 sameFrameReused = first == settled,
+                history = HistoryTiming(first),
                 simulationMs = first.Render.Simulation.TotalMilliseconds, textMs = first.Render.Text.TotalMilliseconds,
                 workerStarts = pipeline.ComponentWorkerStarts, backend = first.Render.Backend?.ToString(),
                 transfers = SummarizeTransfers([first])
@@ -80,9 +93,15 @@ internal static partial class PlaybackProbe
             var releaseTimes = new List<double>();
             var restarts = 0L;
             var emptyRounds = 0;
+            var pipelineChanges = 0;
             for (var round = 1; round <= rounds; round++)
             {
                 samples.Clear();
+                // A project reload can replace the pipeline while the window stays open.
+                // Keep the old instance's counters separate from the new instance's first sample.
+                var current = model.Editor.Pipeline ?? throw new InvalidOperationException("No active pipeline.");
+                var changedBeforeRound = !ReferenceEquals(current, pipeline);
+                pipeline = current;
                 var workers = pipeline.ComponentWorkerStarts;
                 var activity = pipeline.VideoActivity;
                 var requests = pipeline.ComponentRequestCount;
@@ -124,12 +143,19 @@ internal static partial class PlaybackProbe
                 var times = shown.Select(s => s.Completed).Prepend(started).Append(released).ToArray();
                 var intervals = times.Zip(times.Skip(1), Milliseconds).ToArray();
                 process.Refresh();
+                var changedDuringRound = !ReferenceEquals(model.Editor.Pipeline, pipeline);
+                if (changedBeforeRound || changedDuringRound)
+                {
+                    pipelineChanges++;
+                    pipeline = model.Editor.Pipeline ?? throw new InvalidOperationException("No active pipeline.");
+                }
                 sampledPeak = Math.Max(sampledPeak, process.WorkingSet64);
                 gaps.Add(intervals.Max());
                 var longest = Array.IndexOf(intervals, gaps[^1]);
                 var duringGap = samples.Take(releaseIndex)
                     .Where(s => s.Submitted > times[longest] && s.Submitted <= times[longest + 1]).ToArray();
                 releaseTimes.Add(Math.Max(0, Milliseconds(released, last.Completed)));
+                var cache = Volatile.Read(ref windowCacheBytes);
                 restarts += duringMoves;
                 if (shown.Length == 0)
                 {
@@ -138,11 +164,17 @@ internal static partial class PlaybackProbe
                 Console.WriteLine(JsonSerializer.Serialize(new
                 {
                     phase = "drag", round, moves = SCRUB_MOVES, delayMs = MOVE_DELAY_MS,
+                    changedBeforeRound, changedDuringRound,
+                    generations = samples.Select(s => s.Generation).Distinct().Count(),
+                    workingSetBytes = process.WorkingSet64,
+                    windowGpuResourceCacheBytes = cache < 0 ? (long?)null : cache,
+                    compositeCachePeakBytes = samples.Max(s => s.CompositeCacheBytes),
                     elapsedMs = Milliseconds(started, released), requested = releaseIndex,
                     submitted = samples.Take(releaseIndex).Count(s => s.Submitted > 0 && s.Submitted < released),
                     drawn = shown.Length, maxGapMs = gaps[^1], releaseMs = releaseTimes[^1],
                     coalesced = samples.Take(releaseIndex).Count(s => s.Started == 0),
                     releaseTiming = ReleaseTiming(last, released),
+                    movedHistory = shown.Select(HistoryTiming),
                     videoMs = Distribution(shown.Select(s => s.Render.Video.TotalMilliseconds)),
                     replays = Distribution(shown.Select(s => (double)s.Render.ReplayedFrames)),
                     firstGapMs = intervals[0], lastGapMs = intervals[^1],
@@ -163,21 +195,24 @@ internal static partial class PlaybackProbe
                     inputToDrawMs = Distribution(shown.Select(s => Milliseconds(s.Requested, s.Completed))),
                     preparationMs = Distribution(shown.Select(s => Milliseconds(s.Requested, s.Submitted))),
                     renderMs = Distribution(shown.Select(s => Milliseconds(s.DrawStarted, s.Completed))),
-                    videoConversions = pipeline.VideoActivity.Conversions - activity.Conversions,
-                    randomSeeks = pipeline.VideoActivity.Seeks - activity.Seeks,
-                    canceledReads = pipeline.VideoActivity.Canceled - activity.Canceled,
-                    neighborHits = pipeline.VideoActivity.Hits - activity.Hits,
+                    videoConversions = pipeline.VideoActivity.Conversions - (changedDuringRound ? 0 : activity.Conversions),
+                    randomSeeks = pipeline.VideoActivity.Seeks - (changedDuringRound ? 0 : activity.Seeks),
+                    canceledReads = pipeline.VideoActivity.Canceled - (changedDuringRound ? 0 : activity.Canceled),
+                    neighborHits = pipeline.VideoActivity.Hits - (changedDuringRound ? 0 : activity.Hits),
                     neighborBytes = pipeline.VideoActivity.Bytes,
-                    componentRequests = pipeline.ComponentRequestCount - requests,
-                    workerStartsDuringMove = duringMoves, workerStartsThroughRelease = pipeline.ComponentWorkerStarts - workers,
+                    componentRequests = pipeline.ComponentRequestCount - (changedDuringRound ? 0 : requests),
+                    workerStartsDuringMove = duringMoves,
+                    workerStartsThroughRelease = pipeline.ComponentWorkerStarts - (changedDuringRound ? 0 : workers),
                     releaseIndex = last.Index, outputDivisor = last.Render.OutputDivisor,
                     transfers = SummarizeTransfers(shown)
                 }));
             }
+            var cachePeak = Volatile.Read(ref windowCachePeak);
             Console.WriteLine(JsonSerializer.Serialize(new
             {
                 phase = "drag-summary", waitForGpu, sampledPeakBytes = sampledPeak, rounds, full, emptyRounds, workerStartsDuringMove = restarts,
-                medianMaxGapMs = Median(gaps), medianReleaseMs = Median(releaseTimes),
+                windowGpuResourceCachePeakBytes = cachePeak < 0 ? (long?)null : cachePeak,
+                pipelineChanges, medianMaxGapMs = Median(gaps), medianReleaseMs = Median(releaseTimes),
                 maxGapMs = Distribution(gaps), releaseMs = Distribution(releaseTimes),
                 scope = "UI-thread transport seeks. Distinct window draw completions, including both edge gaps."
             }));
@@ -207,14 +242,34 @@ internal static partial class PlaybackProbe
         workerToUiMs = Elapsed(sample.Prepared, sample.Dispatched),
         gpuReadyToSubmitMs = Elapsed(sample.GpuReady, sample.Submitted),
         dispatchMs = Milliseconds(sample.Submitted, sample.DrawStarted),
+        uiRecordMs = Elapsed(sample.Submitted, sample.UiRecorded),
+        recordToDrawMs = Elapsed(sample.UiRecorded, sample.DrawStarted),
         drawMs = Milliseconds(sample.DrawStarted, sample.DrawFinished),
         gpuMs = Milliseconds(sample.DrawFinished, sample.Completed),
         prefetchMs = sample.Render.ScrubPrefetch.TotalMilliseconds, videoMs = sample.Render.Video.TotalMilliseconds,
         scriptMs = sample.Render.Script.TotalMilliseconds,
         simulationMs = sample.Render.Simulation.TotalMilliseconds,
         shaderMs = sample.Render.Shader.TotalMilliseconds,
+        startedBeforeRelease = sample.Started < released, sample.ReusedScrub,
+        history = HistoryTiming(sample),
         sample.Render.ReplayedFrames, sample.Render.CheckpointBytes, sample.Render.ScrubHits
     };
+
+    private static object HistoryTiming(PreviewSample sample)
+    {
+        var render = sample.Render;
+        return new
+        {
+            sample.Index, scriptMs = render.Script.TotalMilliseconds, render.ScriptCalls,
+            simulationMs = render.Simulation.TotalMilliseconds, render.ParticleSteps, render.ParticleRestores,
+            render.ParticlePeakCheckpointBytes, particleInputMs = render.ParticleInputs.TotalMilliseconds,
+            render.ParticleInputSamples, render.ParticleInputReuses, render.FeedbackRestores,
+            render.FeedbackSteps, feedbackMs = render.FeedbackReplay.TotalMilliseconds,
+            feedbackScriptMs = render.FeedbackScripts.TotalMilliseconds, render.FeedbackScriptCalls,
+            render.OmittedHistoryLayers, render.OmittedDrawCommands, render.OmittedParticleLayers,
+            feedbackCheckpointBytes = render.CheckpointBytes, videoHits = render.ScrubHits
+        };
+    }
 
     private static object SummarizeTransfers(PreviewSample[] shown) => new
     {

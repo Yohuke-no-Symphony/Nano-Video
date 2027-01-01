@@ -13,13 +13,14 @@ public sealed class VersionSnapshot : IDisposable
     private readonly byte[] designHash;
     private bool disposed;
 
-    internal VersionSnapshot(ProjectFile file, string[] inputs, string? versionId, ProjectFile origin)
+    internal VersionSnapshot(ProjectFile file, string[] inputs, string? versionId, ProjectFile origin, VersionFreezeProfile profile)
     {
         directory = file.DirectoryPath;
         File = file;
         Inputs = inputs;
         VersionId = versionId;
         Origin = origin;
+        FreezeProfile = profile;
         stamps = VersionSource.Enumerate(file.Document).Where(item => item.Path.Length > 0)
             .Select(item => AssetDisk.Resolve(directory, item.Path)).ToDictionary(path => path, AssetDisk.Stamp);
         designHash = HashDesign();
@@ -29,6 +30,7 @@ public sealed class VersionSnapshot : IDisposable
     public string[] Inputs { get; }
     public string? VersionId { get; }
     internal ProjectFile Origin { get; }
+    public VersionFreezeProfile FreezeProfile { get; }
 
     public (long Started, long Frozen, bool? ScriptCacheHit) Preparation { get; private set; }
 

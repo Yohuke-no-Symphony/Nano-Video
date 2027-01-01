@@ -3,6 +3,29 @@ namespace NanoVideo.Desktop.Ui.Tests;
 public sealed class PlaybackWindowTests
 {
     [Theory]
+    [InlineData(true, false, "cold", 600)]
+    [InlineData(false, true, "warm", 600)]
+    public void IsolatedLongRunsCoverTheWholeRequestedPhase(bool coldOnly, bool warmOnly, string expectedPhase, int seconds)
+    {
+        var runs = PlaybackWindow.Runs(seconds, coldOnly, warmOnly).ToArray();
+        Assert.Equal((expectedPhase, seconds, true), Assert.Single(runs, run => run.Report));
+        if (warmOnly)
+        {
+            Assert.Equal(("cold", 30, false), runs[0]);
+        }
+    }
+
+    [Fact]
+    public void CombinedRunKeepsTheOriginalWarmupAndSeparatesDeadlineMissesFromDrawGaps()
+    {
+        Assert.Equal([("cold", 30, true), ("warm", 600, true)], PlaybackWindow.Runs(600, false, false).ToArray());
+        var slots = new long[] { 58, 59, 61, 65, 66, 89, 121 };
+        Assert.Equal(30L, PlaybackWindow.LongestMiss(60, 120, slots));
+        Assert.Equal(60L, PlaybackWindow.LongestMiss(60, 120, []));
+        Assert.Equal(0L, PlaybackWindow.LongestMiss(58, 60, slots));
+    }
+
+    [Theory]
     [InlineData(30, 2.2, 31.2, false)]
     [InlineData(600, 615, 367.11, false)]
     [InlineData(600, 601.4, 601.15, true)]

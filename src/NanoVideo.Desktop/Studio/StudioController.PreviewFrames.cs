@@ -18,6 +18,9 @@ internal sealed partial class StudioController
     private PreviewRequest? activeScrub;
     private long presentedGeneration = -1;
     internal event Action<PreviewSample>? PreviewRequested;
+    internal event Action<PlaybackPulse>? PlaybackObserved;
+    internal long? AudioEmptyTransitions => player.QueueSample?.EmptyTransitions;
+    internal bool PreparingPreview => !compilation.IsCompleted || !importing.IsCompleted || loading is not null || presenting;
 
     private void RefreshPreviewSettings()
     {
@@ -49,9 +52,10 @@ internal sealed partial class StudioController
         {
             return;
         }
+        var selectionTime = Math.Clamp(time, 0, current.Duration);
         if (!refill)
         {
-            position = Math.Clamp(time, 0, current.Duration);
+            position = selectionTime;
             transport.SetPosition(position);
             RefreshWindowViews();
         }
@@ -66,8 +70,18 @@ internal sealed partial class StudioController
                 playbackFrames.Clear();
             }
         }
-        var next = scheduler.Select(position, transport.Quality, scrubbing, transport.ShouldSimplify(scrubbing),
-            recoverySeconds, out var dueChanged, priming);
+        var next = scheduler.Select(selectionTime, transport.Quality, scrubbing, transport.ShouldSimplify(scrubbing),
+            recoverySeconds, out var dueChanged, priming, refill);
+        if (predict && PlaybackObserved is { } pulse)
+        {
+            var buffer = playbackFrames.Snapshot();
+            var source = priming ? "prime" : refill ? "refill" : recoverySeconds > 0 ? "recover" :
+                playbackTimer.IsFallback ? "fallback" : "display";
+            var wake = source is "display" or "fallback" ? playbackTimer.LastWake : 0;
+            pulse(new(previewSession, previewGeneration, wake, Stopwatch.GetTimestamp(), source, selectionTime,
+                cadence.SlotAt(selectionTime), next?.Slot.Index, scheduler.Pending?.Slot.Index, submissions.InFlight,
+                buffer.Active, buffer.Queued, player.QueueSample, GC.GetTotalPauseDuration()));
+        }
         if (!refill && predict && playbackFrames.NeedsRefresh(position, scheduler.Limited))
         {
             preview.RefreshFrame();
@@ -102,6 +116,7 @@ internal sealed partial class StudioController
         if (interactive && reuse)
         {
             // The playhead returned to the exact in-flight frame. Drop the pending detour.
+            scheduler.Pending?.Sample?.MarkDiscarded("detour");
             scheduler.Pending = null;
             return;
         }
@@ -117,10 +132,12 @@ internal sealed partial class StudioController
         {
             sample = new(sourceFrame, profile!)
             {
-                Session = previewSession, Generation = previewGeneration, Slot = plan.Slot.Index
+                Session = previewSession, Generation = previewGeneration, Slot = plan.Slot.Index,
+                PrefetchLead = predict ? (int)(plan.Slot.Index - cadence.SlotAt(selectionTime)) : null
             };
             observe(sample);
         }
+        scheduler.Pending?.Sample?.MarkDiscarded("replaced");
         scheduler.Pending = new(current, frame, token,
             previewGeneration, profile, sample, predict ? Stopwatch.GetTimestamp() : 0, plan.Adaptive)
         {
@@ -229,10 +246,12 @@ internal sealed partial class StudioController
             }
             catch (OperationCanceledException) when (seek?.IsCancellationRequested == true || token.IsCancellationRequested)
             {
+                request.Sample?.MarkDiscarded("canceled");
                 // The next seek can reuse completed simulation steps.
             }
             catch (Exception error)
             {
+                request.Sample?.MarkDiscarded("error");
                 if (!token.IsCancellationRequested && request.Generation == previewGeneration && scheduler.Pending is null)
                 {
                     SequenceEditor.FrameReady(request.Pipeline);
@@ -281,6 +300,8 @@ internal sealed partial class StudioController
         if (failure is not null || superseded || request.Generation != previewGeneration ||
             request.Token.IsCancellationRequested || request.Requested != 0 && !player.IsPlaying && !priming)
         {
+            request.Sample?.MarkDiscarded(failure is not null ? "gpu-error" : superseded ? "superseded" :
+                request.Generation != previewGeneration ? "generation" : request.Token.IsCancellationRequested ? "canceled" : "paused");
             if (texture is null)
             {
                 picture.Dispose();
@@ -313,7 +334,7 @@ internal sealed partial class StudioController
         var now = Time();
         request.Sample?.Submit(now);
         // Evaluate eligibility against the clock at submission, even if the UI ticker stalled during preparation.
-        playbackFrames.Enqueue(request, picture, now, texture);
+        var due = playbackFrames.Enqueue(request, picture, now, texture);
         if (request.Requested == 0 || request.Slot.Index == scheduler.Due)
         {
             SequenceEditor.FrameReady(request.Pipeline);
@@ -340,7 +361,7 @@ internal sealed partial class StudioController
         // the display ticker invalidate prefetched frames instead of repainting the current one.
         if (request.Requested != 0 && request.Generation == presentedGeneration)
         {
-            if (request.Slot.Index <= scheduler.Due ||
+            if (due || request.Slot.Index <= scheduler.Due ||
                 !scheduler.Limited && request.Slot.Seconds <= now + request.Slot.Interval)
             {
                 preview.RefreshFrame();
@@ -362,7 +383,7 @@ internal sealed partial class StudioController
             {
                 Dispatcher.UIThread.Post(() => ShowFrameError(request, error));
             }
-        });
+        }, request.Requested == 0 ? request.Sample : null);
     }
 
     private void ReportDisplayedQuality(PreviewRequest displayed)
@@ -386,18 +407,18 @@ internal sealed partial class StudioController
             return;
         }
         var offset = Document.Range.Start;
+        VideoTime now = priming ? position : player.PositionSeconds - offset;
         if (!priming)
         {
-            var now = player.PositionSeconds - offset;
             var elapsed = Stopwatch.GetElapsedTime(started).TotalSeconds;
             if (scheduler.RecoveryDelay(request.Slot, now, elapsed) is { } delay)
             {
                 UpdatePosition(now, true, delay);
             }
         }
-        if (scheduler.NeedsRefill(position))
+        if (scheduler.NeedsRefill(now))
         {
-            UpdatePosition(position, true, refill: true);
+            UpdatePosition(now, true, refill: true);
         }
         else if (priming && scheduler.Pending is null)
         {

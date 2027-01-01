@@ -9,6 +9,8 @@ internal sealed class PlaybackTicker
     private readonly DispatcherTimer fallback = new() { Interval = TimeSpan.FromMilliseconds(150) };
     private long generation;
     private long lastTick;
+    internal long LastWake { get; private set; }
+    internal bool IsFallback { get; private set; }
 
     public PlaybackTicker()
     {
@@ -17,6 +19,8 @@ internal sealed class PlaybackTicker
             // Obscured or minimized windows may receive no composition callbacks. Track the device clock and natural stops independently.
             if (Stopwatch.GetElapsedTime(lastTick) >= fallback.Interval)
             {
+                LastWake = Stopwatch.GetTimestamp();
+                IsFallback = true;
                 Tick?.Invoke();
             }
         };
@@ -37,7 +41,8 @@ internal sealed class PlaybackTicker
             {
                 return;
             }
-            lastTick = Stopwatch.GetTimestamp();
+            lastTick = LastWake = Stopwatch.GetTimestamp();
+            IsFallback = false;
             Tick?.Invoke();
             if (generation == current)
             {

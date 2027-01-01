@@ -12,6 +12,9 @@ public sealed class AudioPlayer : IDisposable
     private readonly Lock clockGate = new();
     private readonly Func<IAudioOutput> createDevice;
     private IAudioOutput? activeOutput;
+    private long playedFrames;
+    private int queuedFrames;
+    private long emptyTransitions;
     private double outputStart;
     private CancellationTokenSource? cancellation;
     private Task? playback;
@@ -52,6 +55,18 @@ public sealed class AudioPlayer : IDisposable
             lock (gate)
             {
                 return Volatile.Read(ref error);
+            }
+        }
+    }
+
+    // Snapshot the existing clock reads. An empty application queue is not proof of a hardware underrun.
+    public (long Played, int Queued, long EmptyTransitions)? QueueSample
+    {
+        get
+        {
+            lock (clockGate)
+            {
+                return activeOutput is null ? null : (playedFrames, queuedFrames, emptyTransitions);
             }
         }
     }
@@ -234,7 +249,14 @@ public sealed class AudioPlayer : IDisposable
     private int ReadPosition(IAudioOutput output, double start)
     {
         var (played, queued) = output.ReadClock();
-        Volatile.Write(ref position, Math.Min(end, start + played / (double)AudioMix.SAMPLE_RATE));
+        var seconds = Math.Min(end, start + played / (double)AudioMix.SAMPLE_RATE);
+        if (queued == 0 && queuedFrames > 0 && activeOutput is not null && seconds < end)
+        {
+            ++emptyTransitions;
+        }
+        playedFrames = played;
+        queuedFrames = queued;
+        Volatile.Write(ref position, seconds);
         return queued;
     }
 
@@ -322,6 +344,7 @@ public sealed class AudioPlayer : IDisposable
                     lock (clockGate)
                     {
                         activeOutput = output;
+                        emptyTransitions = 0;
                         outputStart = start;
                     }
                 }

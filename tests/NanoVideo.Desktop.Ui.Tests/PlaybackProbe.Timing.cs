@@ -11,6 +11,40 @@ internal static partial class PlaybackProbe
     private static double? Elapsed(long start, long end) =>
         start > 0 && end >= start ? Milliseconds(start, end) : null;
 
+    private static object SummarizePeriod(PreviewSample[] requests, int cadence, int start, int seconds, long playing)
+    {
+        var first = start * (long)cadence;
+        var end = first + seconds * cadence;
+        var slots = requests.Where(s => s.Slot >= first && s.Slot < end).ToArray();
+        var rendered = slots.Where(s => s.Completed > 0).OrderBy(s => s.Completed).DistinctBy(s => s.Slot).ToArray();
+        var onTime = rendered.Where(s => WindowStatus(s, cadence) == "on-time").Select(s => s.Slot).Order().ToArray();
+        var previous = requests.Where(s => s.Slot < first && s.Completed > 0).MaxBy(s => s.Completed);
+        double? maxGapMs = null;
+        long? gapEndingAtSlot = null;
+        foreach (var current in rendered)
+        {
+            if (previous is not null && Milliseconds(previous.Completed, current.Completed) is var gap && gap > (maxGapMs ?? -1))
+            {
+                maxGapMs = gap;
+                gapEndingAtSlot = current.Slot;
+            }
+            previous = current;
+        }
+        return new
+        {
+            startSeconds = start,
+            seconds,
+            expected = cadence * seconds,
+            attempts = slots.Length,
+            drawn = rendered.Length,
+            onTime = onTime.Length,
+            firstDrawMs = Elapsed(playing, rendered.FirstOrDefault()?.Completed ?? 0),
+            mostConsecutiveMisses = PlaybackWindow.LongestMiss(first, end, onTime),
+            maxGapMs,
+            gapEndingAtSlot
+        };
+    }
+
     private static object SummarizeTiming(PreviewSample[] requests, int cadence, int seconds)
     {
         // Multiple requests can represent a single display slot after recovery. Count each slot

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using NanoVideo.Core.Frames;
 using NanoVideo.Core.Projects;
 using NanoVideo.Rendering;
@@ -27,9 +28,21 @@ internal sealed partial class FramePipeline
         var clip = track.Clips[0].Clip;
         return clip.Generator is null && !track.Track.Effects.Any(MayAdvance) && !clip.Effects.Any(MayAdvance);
 
-        bool MayAdvance(EffectInstance effect) =>
-            effect.UsesGraph || effect.Material is { } material &&
-            (!materialPasses.TryGetValue(material.MaterialId, out var program) || program.UsesHistory);
+        bool MayAdvance(EffectInstance effect)
+        {
+            if (!effect.UsesGraph)
+            {
+                return effect.Material is { } material &&
+                    (!materialPasses.TryGetValue(material.MaterialId, out var program) || program.UsesHistory);
+            }
+            // A pure particle graph advances its own exact 120 Hz clock on the next visible
+            // frame. Keep any graph with input history or a possible downstream material.
+            return effect.Role != EffectRole.VisualEffect || effect.Material is not null ||
+                effect.Drivers.Count != 0 || effect.Bakes.Count != 0 ||
+                evaluating.Value is { } edit && !edit.Authored.Graphs.SequenceEqual(file.Document.Graphs) ||
+                !vfxPrograms.TryGetValue(effect.GraphId, out var vfx) || vfx.UsesContentMask ||
+                vfx.Nodes.Any(node => node.Kind == "LoadMaterial" || node.MaterialId.HasValue);
+        }
     }
 
     private Action<SKCanvas> ScheduleShader(ShaderCall key, long frame, bool stateful, Action<SKCanvas?, ShaderHistory?> render)
@@ -89,12 +102,13 @@ internal sealed partial class FramePipeline
             shaderFrame.Value = playback;
             try
             {
+                var restores = playback.RestoredCheckpoints;
                 var index = playback.Seek(mapped.FrameIndex);
                 long? scrubTarget = previewRecording.Value?.Seek is null ? null : mapped.FrameIndex;
                 if (request is not null)
                 {
                     request.ReplayedFrames += mapped.FrameIndex - index;
-                    request.CheckpointBytes = shaderCheckpoints.RetainedBytes;
+                    request.FeedbackRestores += playback.RestoredCheckpoints - restores;
                 }
                 var video = scrubTarget.HasValue && request is null or { Divisor: 1 }
                     ? PrepareScrubVideo(snapshot?.Engine ?? engine, mapped.SourceSeconds, request, token)
@@ -113,9 +127,19 @@ internal sealed partial class FramePipeline
                     };
                     // Complete still reads feedback inputs. Release them one step at a time so long seeks do not retain the entire video.
                     using var warmup = RecordingPreview || exportRecording.Value is not null ? new PreviewVideoLease() : null;
+                    var started = request is null ? 0 : Stopwatch.GetTimestamp();
+                    var scripts = request?.Script ?? TimeSpan.Zero;
+                    var calls = request?.ScriptCalls ?? 0;
                     await ComposeFrameAsync(earlier, token, transparent, snapshot, request, null, warmup)
                         .ConfigureAwait(false);
                     playback.Complete(index, token, scrubTarget);
+                    if (request is not null)
+                    {
+                        request.FeedbackReplay += Stopwatch.GetElapsedTime(started);
+                        request.FeedbackSteps++;
+                        request.FeedbackScripts += request.Script - scripts;
+                        request.FeedbackScriptCalls += request.ScriptCalls - calls;
+                    }
                     // Honor supersession only after a full root step. Closing still discards partial history.
                     if (recording is not null &&
                         previewRecording.Value is { Work: not null, Seek.Token.IsCancellationRequested: true })
@@ -217,6 +241,10 @@ internal sealed partial class FramePipeline
         }
         finally
         {
+            if (request is not null)
+            {
+                request.CheckpointBytes = shaderCheckpoints.RetainedBytes;
+            }
             playbackGate.Release();
         }
     }

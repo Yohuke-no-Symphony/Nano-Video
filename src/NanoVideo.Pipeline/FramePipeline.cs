@@ -182,6 +182,18 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
             {
                 _ = pipeline.PreparePreviewFontsAsync(token);
             }
+            var hasProperties = pipeline.engine.HasDrivers || ProjectReferences.Components(document.Sequence).Any();
+            Task<MusicSignals> LoadMusicAsync(CancellationToken cancellation)
+            {
+                var inputs = ProjectReferences.Components(document.Sequence).Where(c => c.Enabled)
+                    .SelectMany(c => c.Music.Values).Where(driver => driver.Enabled);
+                return MusicSignals.LoadAsync(file, inputs, cancellation, parallelSpectrum: preparation is not null);
+            }
+            if (hasProperties && preparation is not null)
+            {
+                // Export reads the frozen timeline and independent PCM handles while rig and material bindings load.
+                preparation.StartMusic(LoadMusicAsync, cancel!.Token);
+            }
             var referenced = ProjectReferences.PlaybackMedia(document, CompiledNodes);
             preparation?.ProbeFirstVideo(file, referenced, decodeMode, cancel!.Token);
             Dictionary<Guid, RigBinding> bindings = [];
@@ -224,12 +236,11 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
                 var program = pipeline.CompileMaterial(material);
                 referenced.UnionWith(program.TextureBindings(instance).Select(pair => pair.Value));
             }
-            if (pipeline.engine.HasDrivers || ProjectReferences.Components(document.Sequence).Any())
+            if (hasProperties)
             {
                 PropertyFrame.Validate(document.Sequence);
-                var inputs = ProjectReferences.Components(document.Sequence).Where(c => c.Enabled)
-                    .SelectMany(c => c.Music.Values).Where(driver => driver.Enabled);
-                pipeline.music = await MusicSignals.LoadAsync(file, inputs, token).ConfigureAwait(false);
+                pipeline.music = preparation is null ? await LoadMusicAsync(token).ConfigureAwait(false)
+                    : await preparation.TakeMusicAsync().ConfigureAwait(false);
                 pipeline.propertySet = new(document, pipeline.materials, pipeline.materialPasses, pipeline.MusicAt, pipeline.engine);
             }
             preparation?.GraphReady();
@@ -275,35 +286,52 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
                 }
             }
             preparation?.BindingsReady();
-            foreach (var asset in document.Assets.Where(a => referenced.Contains(a.Id)))
+            var assets = document.Assets.Where(a => referenced.Contains(a.Id));
+            if (preparation is not null && assets.Any(a => a.Kind == AssetKind.Image) && assets.Any(a => a.Kind != AssetKind.Image))
             {
-                token.ThrowIfCancellationRequested();
-                var path = AssetCatalog.ResolvePlayback(file, asset);
-                if (!File.Exists(path))
+                // Frozen sources are independent. Keep one writer per dictionary and preserve order within each group.
+                await preparation.PrepareAssetsAsync(
+                    cancellation => LoadAssetsAsync(assets.Where(a => a.Kind == AssetKind.Image), cancellation),
+                    cancellation => LoadAssetsAsync(assets.Where(a => a.Kind != AssetKind.Image), cancellation), token)
+                    .ConfigureAwait(false);
+            }
+            else
+            {
+                await LoadAssetsAsync(assets, token).ConfigureAwait(false);
+            }
+
+            async Task LoadAssetsAsync(IEnumerable<ProjectAsset> inputs, CancellationToken cancellation)
+            {
+                foreach (var asset in inputs)
                 {
-                    throw new FileNotFoundException(LanguageCatalog.Format("PipelineLocateAsset", asset.Name), path);
-                }
-                if (asset.Kind == AssetKind.Video)
-                {
-                    var pending = preparation?.TakeProbe(asset.Id);
-                    var video = await (pending ?? VideoSource.OpenAsync(path, token, mode: decodeMode)).ConfigureAwait(false);
-                    pipeline.videos.Add(asset.Id, video);
-                    pipeline.proxies.Attach(video, file.CacheProjectDirectory, path, asset.ImportSettings);
-                }
-                if (asset.Kind == AssetKind.Audio || asset.Kind == AssetKind.Video && pipeline.videos[asset.Id].HasAudio &&
-                    asset.ImportSettings?.VideoAudio != false)
-                {
-                    var track = await cache.LoadAsync(path, token, asset.ImportSettings).ConfigureAwait(false);
-                    pipeline.tracks.Add(asset.Id, track);
-                }
-                else if (asset.Kind == AssetKind.Midi)
-                {
-                    var score = await MediaImporter.OpenScoreAsync(file.CacheProjectDirectory, asset, path, token).ConfigureAwait(false);
-                    pipeline.scores.Add(asset.Id, new ScorePerformance(asset, score));
-                }
-                else if (asset.Kind == AssetKind.Image)
-                {
-                    await pipeline.LoadImageAsync(asset, path, token).ConfigureAwait(false);
+                    cancellation.ThrowIfCancellationRequested();
+                    var path = AssetCatalog.ResolvePlayback(file, asset);
+                    if (!File.Exists(path))
+                    {
+                        throw new FileNotFoundException(LanguageCatalog.Format("PipelineLocateAsset", asset.Name), path);
+                    }
+                    if (asset.Kind == AssetKind.Video)
+                    {
+                        var pending = preparation?.TakeProbe(asset.Id);
+                        var video = await (pending ?? VideoSource.OpenAsync(path, cancellation, mode: decodeMode)).ConfigureAwait(false);
+                        pipeline.videos.Add(asset.Id, video);
+                        pipeline.proxies.Attach(video, file.CacheProjectDirectory, path, asset.ImportSettings);
+                    }
+                    if (asset.Kind == AssetKind.Audio || asset.Kind == AssetKind.Video && pipeline.videos[asset.Id].HasAudio &&
+                        asset.ImportSettings?.VideoAudio != false)
+                    {
+                        var track = await cache.LoadAsync(path, cancellation, asset.ImportSettings).ConfigureAwait(false);
+                        pipeline.tracks.Add(asset.Id, track);
+                    }
+                    else if (asset.Kind == AssetKind.Midi)
+                    {
+                        var score = await MediaImporter.OpenScoreAsync(file.CacheProjectDirectory, asset, path, cancellation).ConfigureAwait(false);
+                        pipeline.scores.Add(asset.Id, new ScorePerformance(asset, score));
+                    }
+                    else if (asset.Kind == AssetKind.Image)
+                    {
+                        await pipeline.LoadImageAsync(asset, path, cancellation).ConfigureAwait(false);
+                    }
                 }
             }
             preparation?.AssetsReady();
@@ -354,7 +382,8 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
     }
 
     private async ValueTask<Action<SKCanvas>> RunGraph(EffectInstance effect, FrameContext frame, TimelineSample sample,
-        VideoTime local, Action<SKCanvas> first, CancellationToken token, Action<SKCanvas>? second = null, double progress = 0)
+        VideoTime local, Action<SKCanvas> first, CancellationToken token, Action<SKCanvas>? second = null, double progress = 0,
+        bool historyOnly = false)
     {
         if (!effect.ActiveAt(local) || !effect.UsesGraph && effect.Material is null)
         {
@@ -378,6 +407,10 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
                 cueMap: CueMap).ConfigureAwait(false);
         }
         var program = (evaluating.Value?.Programs ?? programs)[effect.GraphId];
+        // Only an output's immediate producer can discard geometry. Upstream scripts may
+        // feed a material, even when the outer track itself has no effects.
+        var terminal = historyOnly && program.Nodes.FirstOrDefault(n => n.Kind == "Output") is { } sink
+            ? program.InputNode(sink, "layer") : null;
         sample = pictureRequest.Value?.Sample ?? sample;
         frame = frame with { Anchor = Anchor(sample, effect.Sources("Anchor")) };
         async ValueTask Evaluate(FlowStep step)
@@ -461,15 +494,19 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
                         }
                     }
                     renderRequest.Value?.BeginScript();
-                    var result = await workers[(effect.GraphId, node.Id)].ExecuteAsync(node.Source, frame, inputs,
-                        TimeSpan.FromSeconds(10), token, series: inputSeries, scriptId: node.ScriptId, vectors: inputVectors,
-                        vectors3: inputVectors3,
+                    var result = await workers[(effect.GraphId, node.Id)].ExecuteGraphAsync(node.Source, frame, inputs,
+                        TimeSpan.FromSeconds(10), token, historyOnly: node == terminal, series: inputSeries,
+                        scriptId: node.ScriptId, vectors: inputVectors, vectors3: inputVectors3,
                         onLog: log => ScriptLogged?.Invoke(log with
                         {
                             GraphId = effect.GraphId, NodeId = node.Id, EffectId = effect.Id, TimelineId = file.Document.TimelineId
                         }))
                         .ConfigureAwait(false);
                     renderRequest.Value?.EndScript();
+                    if (renderRequest.Value is { } profile)
+                    {
+                        profile.OmittedDrawCommands += result.OmittedDrawCommands;
+                    }
                     if (!result.Success)
                     {
                         throw new InvalidDataException(string.Join(" · ", result.Diagnostics.Select(e =>

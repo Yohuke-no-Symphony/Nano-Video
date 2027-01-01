@@ -3,6 +3,42 @@ namespace NanoVideo.Media.Tests;
 public sealed class AudioSampleReaderTests
 {
     [Fact]
+    public async Task DeviceQueueSampleExcludesStartupAndCountsEachObservedDepletionOnce()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var device = new ControlledAudioOutput();
+        using var player = new AudioPlayer(() => device);
+        using var resume = new ManualResetEventSlim();
+        player.Play((first, output) =>
+        {
+            if (first >= 9600)
+            {
+                resume.Wait(timeout.Token);
+            }
+            output.Clear();
+        }, 0, 2);
+        try
+        {
+            while (player.QueueSample is null)
+            {
+                await Task.Delay(1, timeout.Token);
+            }
+            Assert.Equal((0L, 9600, 0L), player.QueueSample);
+            device.Advance(9600);
+            Assert.Equal(.2, player.PositionSeconds, 6);
+            Assert.Equal((9600L, 0, 1L), player.QueueSample);
+            Assert.Equal(.2, player.PositionSeconds, 6);
+            Assert.Equal((9600L, 0, 1L), player.QueueSample);
+        }
+        finally
+        {
+            resume.Set();
+            player.Stop();
+        }
+        Assert.Null(player.QueueSample);
+    }
+
+    [Fact]
     public async Task CustomReadersStartAtTheRequestedFrameAndStopAtTheExactDeviceBoundary()
     {
         const int FIRST = 1357;

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
@@ -22,6 +23,7 @@ internal sealed class SkiaFrameView : Control
         }
     };
     private Action<SKCanvas, GRContext?>? renderFrame;
+    private PreviewSample? unbufferedSample;
     private SKSizeI size;
     private event Action? presented;
 
@@ -51,10 +53,11 @@ internal sealed class SkiaFrameView : Control
         }
     }
 
-    public void Present(SKSizeI dimensions, Action<SKCanvas, GRContext?> draw)
+    public void Present(SKSizeI dimensions, Action<SKCanvas, GRContext?> draw, PreviewSample? sample = null)
     {
         size = dimensions;
         renderFrame = draw;
+        unbufferedSample = sample;
         RefreshFrame();
     }
 
@@ -103,6 +106,11 @@ internal sealed class SkiaFrameView : Control
             var scale = Math.Min(Bounds.Width / size.Width, Bounds.Height / size.Height);
             var bounds = new Rect(Bounds.Size).CenterRect(new Rect(0, 0, size.Width * scale, size.Height * scale));
             context.FillRectangle(grid ? checker : background, bounds);
+        }
+        if (unbufferedSample is { } sample)
+        {
+            sample.UiRecorded = Stopwatch.GetTimestamp();
+            unbufferedSample = null;
         }
         context.Custom(new SkiaFrameOperation(new(Bounds.Size), size, GpuCacheMiB, renderFrame));
     }

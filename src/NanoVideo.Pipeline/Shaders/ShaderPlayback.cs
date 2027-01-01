@@ -24,6 +24,7 @@ internal sealed class ShaderPlayback(ComponentHistory<ShaderPlayback, ShaderChec
     internal Action<SKCanvas>? Picture { get; private set; }
     internal SKPicture? Recorded { get; private set; }
     internal CompositionFrameResults? Results { get; private set; }
+    internal int RestoredCheckpoints { get; private set; }
 
     public void Prepare(FramePreview? snapshot, FrameContext mapped, bool reduced, bool alpha)
     {
@@ -89,6 +90,7 @@ internal sealed class ShaderPlayback(ComponentHistory<ShaderPlayback, ShaderChec
             }
             history.Restore(snapshot);
         }
+        RestoredCheckpoints++;
         return snapshotAt.Tick + 1;
     }
 
@@ -151,7 +153,7 @@ internal sealed class ShaderPlayback(ComponentHistory<ShaderPlayback, ShaderChec
             {
                 scrubSeconds = seconds;
             }
-            var stride = ScrubStride(interval, checkpointBytes, checkpoints.ByteBudget, scrubSeconds);
+            var stride = ScrubStride(interval, checkpointBytes, checkpoints.ByteBudget, scrubSeconds, index / interval);
             nearTarget = seconds <= scrubSeconds && index % interval % stride == 0;
         }
         if (histories.Count == 0 || index % interval != 0 && !nearTarget)
@@ -169,12 +171,20 @@ internal sealed class ShaderPlayback(ComponentHistory<ShaderPlayback, ShaderChec
         }
     }
 
-    internal static long ScrubStride(long interval, long bytes, long budget, long sweepSeconds = 2)
+    internal static long ScrubStride(long interval, long bytes, long budget, long sweepSeconds = 2, long second = 0)
     {
         // Use at most half the budget per second so a direction reversal can cross a second boundary.
         // Large feedback buffers need wider spacing than small ones under the same tree-wide budget.
         var slots = bytes > 0 ? budget / bytes : 0;
-        var count = Math.Clamp((sweepSeconds > 2 ? slots - 1 : slots) / sweepSeconds, 1, 10);
+        var available = sweepSeconds > 2 ? slots - 1 : slots;
+        var count = available / sweepSeconds;
+        // Spread the remainder over the sweep rather than leaving whole texture slots idle.
+        // Anchor by timeline second, so reversing over the same stretch never adds a second grid.
+        if (sweepSeconds > 2 && second % sweepSeconds >= sweepSeconds - available % sweepSeconds)
+        {
+            count++;
+        }
+        count = Math.Clamp(count, 1, 10);
         return (interval + count - 1) / count;
     }
 

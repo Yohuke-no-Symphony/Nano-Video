@@ -69,16 +69,38 @@ public sealed partial class ProjectScripts
         return new(compilation.GetSemanticModel(tree), source, 0);
     }
 
-    internal static ScriptArtifact BuildAssembly(ScriptCompileRequest request) =>
-        new ProjectScripts(request).Artifact;
+    internal static async Task<ScriptArtifact> BuildAssemblyAsync(ScriptCompileRequest request)
+    {
+        // Both phases use the same immutable source and references inside the isolated compiler process.
+        // Nothing is published before diagnostics succeed. Drain the SDK even on analyzer failure.
+        var sources = ScriptClassSource.UpgradeForProject(request.Scripts);
+        var emission = request.OverlapEmission ? Task.Run(() => ScriptSdk.Emit(request, sources)) : null;
+        try
+        {
+            var analysis = new ProjectScripts(request, sources);
+            if (!analysis.Success)
+            {
+                return analysis.Artifact;
+            }
+            var (image, symbols) = emission is null
+                ? ScriptSdk.Emit(request, sources) : await emission.ConfigureAwait(false);
+            return analysis.Artifact with { Image = image, Symbols = symbols };
+        }
+        finally
+        {
+            if (emission is not null)
+            {
+                await ((Task)emission).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            }
+        }
+    }
 
-    private ProjectScripts(ScriptCompileRequest request)
+    private ProjectScripts(ScriptCompileRequest request, string[] sources)
     {
         var token = CancellationToken.None;
         var scripts = request.Scripts;
         editorOnly = request.EditorOnly;
-        Scripts = scripts;
-        var sources = ScriptClassSource.UpgradeForProject(scripts);
+        Scripts = [.. scripts];
         for (var index = 0; index < scripts.Length; index++)
         {
             var asset = scripts[index];
@@ -221,18 +243,13 @@ public sealed partial class ProjectScripts
                     editorTools.GetValueOrDefault(asset.Id)?.MenuPath));
             }
         }
-        byte[] image = [], symbols = [];
-        if (Success)
-        {
-            (image, symbols) = ScriptSdk.Emit(request, sources);
-        }
         var build = new ScriptBuild(key, entries, Diagnostics)
         {
             Inspectors = [.. registrations], Windows = [.. windows.Values],
             Assemblies = entries.Keys.ToDictionary(id => id, _ => request.Name)
         };
         SaveExtensions(ref build);
-        Artifact = new(build, image, symbols);
+        Artifact = new(build, [], []);
     }
 
     private static NodePort[] NodePorts(ScriptAnalysis? analysis) =>

@@ -54,7 +54,7 @@ internal static class VideoExport
     {
         token.ThrowIfCancellationRequested();
         var (started, frozen, fromCache) = snapshot.Preparation;
-        var preparation = new ExportPreparation(started, frozen, Stopwatch.GetTimestamp(), fromCache);
+        var preparation = new ExportPreparation(started, frozen, Stopwatch.GetTimestamp(), fromCache, snapshot.FreezeProfile);
         snapshot.Verify();
         var file = snapshot.File;
         // Each job removes its own directory on completion. Keep output out of every other job's temporary directory too.
@@ -63,8 +63,11 @@ internal static class VideoExport
             throw new InvalidDataException(LanguageCatalog.Get("ExportInvalidPath"));
         }
         var document = settings is null ? file.Document : TimelineFiles.Capture(file.Document with { Export = settings });
+        // A current render snapshot has already resolved the exact active dependency closure.
+        // Editable and historical designs can contain additional fonts retained for editing.
+        var activeOnly = started != 0 && snapshot.VersionId is null;
         var fonts = document.Resources.Where(r => !r.Missing && r.IsFont &&
-                ResourceReferences.IsReferenced(document, r.Id))
+                (activeOnly || ResourceReferences.IsReferenced(document, r.Id)))
             .ToDictionary(r => r.Id, r => AssetDisk.Resolve(file.DirectoryPath, r.Path));
         var inputs = document.Assets.Select(asset => AssetCatalog.Resolve(file, asset)).Concat(fonts.Values);
         return ExportClient.RunAsync(document, file.Path, inputs, output, trusted, overwrite, Report, token, enterCommit,

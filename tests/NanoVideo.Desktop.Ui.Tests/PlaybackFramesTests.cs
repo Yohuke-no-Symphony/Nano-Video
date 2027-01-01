@@ -240,6 +240,50 @@ public sealed class PlaybackFramesTests : IDisposable
     }
 
     [Fact]
+    public async Task ANewFutureFrameWakesTheWindowIfAnEarlierQueuedFrameIsNowDue()
+    {
+        var frames = new PlaybackFrames();
+        using var bitmap = new SKBitmap(8, 8);
+        using var canvas = new SKCanvas(bitmap);
+        var rate = new FrameRate(60);
+        var document = new ProjectDocument("Wake", 8, 8, rate);
+        using var pipeline = await FramePipeline.LoadAsync(ProjectCreationService.Create(folder.FullName, document),
+            TestContext.Current.CancellationToken);
+        PreviewSample Add(int index, double position, out bool wake)
+        {
+            var profile = new PreviewRender();
+            var sample = new PreviewSample(index, profile);
+            var request = new PreviewRequest(pipeline, new(index, rate), default, 1, profile, sample, 1, false);
+            using var recorder = new SKPictureRecorder();
+            recorder.BeginRecording(SKRect.Create(8, 8)).Clear(SKColors.Blue);
+            wake = frames.Enqueue(request, recorder.EndRecording(), position);
+            return sample;
+        }
+        try
+        {
+            Add(0, 0, out _);
+            frames.Draw(canvas, null, 1, () => 0);
+            var missed = Add(1, 0, out var early);
+            Assert.False(early);
+            var due = Add(2, 0, out _);
+            var future = Add(6, .040, out var wake);
+            Assert.True(wake);
+            Assert.Equal((2L, 1), frames.Snapshot());
+            Assert.Equal("expired", missed.DiscardReason);
+            frames.Draw(canvas, null, 1, () => .040);
+            Assert.Equal(1, due.Draws);
+            Assert.Equal(0, future.Draws);
+            frames.Clear();
+            Assert.Equal("cleared", future.DiscardReason);
+            Assert.Null(due.DiscardReason);
+        }
+        finally
+        {
+            frames.Clear();
+        }
+    }
+
+    [Fact]
     public async Task LastDueFrameRefreshesAndRetiresPreviousPictureAfterDrawing()
     {
         var token = TestContext.Current.CancellationToken;

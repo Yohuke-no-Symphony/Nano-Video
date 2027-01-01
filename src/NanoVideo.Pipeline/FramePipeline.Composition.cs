@@ -252,6 +252,11 @@ internal sealed partial class FramePipeline
                     if (renderRequest.Value is { } profile)
                     {
                         profile.OmittedHistoryLayers++;
+                        if (track.Track.Effects.Any(effect => effect.Role == EffectRole.VisualEffect) ||
+                            track.Clips[0].Clip.Effects.Any(effect => effect.Role == EffectRole.VisualEffect))
+                        {
+                            profile.OmittedParticleLayers++;
+                        }
                     }
                     continue;
                 }
@@ -269,7 +274,12 @@ internal sealed partial class FramePipeline
                         backdrop = Compose(children.ToArray());
                         children.Clear();
                     }
-                    picture = await Endpoint(track.Clips[0], backdrop, frame, sample, token, instances).ConfigureAwait(false);
+                    var terminal = independent && parent is null && track is
+                    {
+                        Track: { Kind: TrackKind.Standard, Effects.Length: 0 },
+                        Transition: null, Clips: [{ Clip: { Generator: not null, Effects.Length: 0 } }]
+                    };
+                    picture = await Endpoint(track.Clips[0], backdrop, frame, sample, token, instances, terminal).ConfigureAwait(false);
                     if (track.Transition is { } cut && track.Clips.Length == 2)
                     {
                         var next = await Endpoint(track.Clips[1], backdrop, frame, sample, token, instances).ConfigureAwait(false);
@@ -292,11 +302,11 @@ internal sealed partial class FramePipeline
     }
 
     private async ValueTask<Action<SKCanvas>> Endpoint(ClipSample clip, Action<SKCanvas>? backdrop, FrameContext frame,
-        TimelineSample sample, CancellationToken token, Dictionary<Guid, CompositionFrameResults>? instances)
+        TimelineSample sample, CancellationToken token, Dictionary<Guid, CompositionFrameResults>? instances, bool terminal = false)
     {
         if (backdrop is null || clip.Clip.Kind != ClipKind.Adjustment || clip.Clip.ContentDisabled)
         {
-            var picture = await Picture(clip, frame, sample, token, instances).ConfigureAwait(false);
+            var picture = await Picture(clip, frame, sample, token, instances, terminal).ConfigureAwait(false);
             return backdrop is null ? picture : Compose([backdrop, picture]);
         }
         frame = frame with { ClipSeconds = clip.LocalSeconds + clip.Clip.LocalOffset, ClipSourceSeconds = clip.SourceSeconds };
@@ -350,7 +360,7 @@ internal sealed partial class FramePipeline
     }
 
     private async ValueTask<Action<SKCanvas>> Picture(ClipSample clip, FrameContext frame, TimelineSample sample,
-        CancellationToken token, Dictionary<Guid, CompositionFrameResults>? instances)
+        CancellationToken token, Dictionary<Guid, CompositionFrameResults>? instances, bool terminal)
     {
         frame = frame with { ClipSeconds = clip.LocalSeconds + clip.Clip.LocalOffset, ClipSourceSeconds = clip.SourceSeconds };
         Action<SKCanvas> draw = emptyLayer;
@@ -395,7 +405,8 @@ internal sealed partial class FramePipeline
         }
         else if (clip.Clip.Generator is { } generator)
         {
-            draw = await RunGraph(generator, frame, sample, clip.LocalSeconds, draw, token).ConfigureAwait(false);
+            draw = await RunGraph(generator, frame, sample, clip.LocalSeconds, draw, token,
+                historyOnly: terminal && layer.Effects.Length == 0).ConfigureAwait(false);
         }
         else if (clip.Clip.AssetId is { } id)
         {

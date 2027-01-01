@@ -57,6 +57,27 @@ public sealed class PreviewSchedulerTests
     }
 
     [Fact]
+    public void AudioClockCanRefillTheLeadBeforeTheNextUiTickWithoutConsumingTheTick()
+    {
+        var scheduler = new PreviewScheduler();
+        scheduler.Configure(PreviewCadence.Create(new(60), 0, 0, 1), true);
+        for (var i = 0; i <= 6; i++)
+        {
+            Assert.Equal(i, scheduler.Select(0, PreviewQuality.Full, false, false, 0, out _)?.Slot.Index);
+        }
+        Assert.False(scheduler.NeedsRefill(0));
+        Assert.True(scheduler.NeedsRefill(.019));
+        var refill = scheduler.Select(.019, PreviewQuality.Full, false, false, 0, out var updated, refill: true);
+        Assert.Equal(7, refill?.Slot.Index);
+        Assert.False(updated);
+        Assert.Equal(0, scheduler.Due);
+        Assert.False(scheduler.NeedsRefill(.019));
+        Assert.Null(scheduler.Select(.019, PreviewQuality.Full, false, false, 0, out var tick));
+        Assert.True(tick);
+        Assert.Equal(1, scheduler.Due);
+    }
+
+    [Fact]
     public void FullPlaybackCanAbsorbAFrameTakingLongerThanTheInitialQueue()
     {
         var scheduler = new PreviewScheduler();

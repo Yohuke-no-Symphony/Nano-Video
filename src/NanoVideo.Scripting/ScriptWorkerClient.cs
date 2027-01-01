@@ -40,10 +40,12 @@ public sealed partial class ScriptWorkerClient : IAsyncDisposable
     private long sentRevision = -1;
     private long componentRequestCount;
     private long workerStartCount;
+    private int workerProcessId;
 
     public event Action<ScriptLog>? ScriptLogged;
     public long ComponentRequestCount => Interlocked.Read(ref componentRequestCount);
     public long WorkerStartCount => Interlocked.Read(ref workerStartCount);
+    public int? WorkerProcessId => Volatile.Read(ref workerProcessId) is var id && id > 0 ? id : null;
 
     public void SetProject(IEnumerable<ScriptAsset> scripts) => SetProject(ProjectScripts.Compile(scripts));
 
@@ -194,8 +196,15 @@ public sealed partial class ScriptWorkerClient : IAsyncDisposable
             cancellationToken, series, scriptId, vectors, onLog, vectors3);
     }
 
-    public async Task<ScriptResult> ExecuteAsync(string source, FrameContext frame, IReadOnlyDictionary<string, double> inputs, TimeSpan timeout,
+    public Task<ScriptResult> ExecuteAsync(string source, FrameContext frame, IReadOnlyDictionary<string, double> inputs, TimeSpan timeout,
         CancellationToken cancellationToken = default, IReadOnlyDictionary<string, float[]>? series = null, Guid? scriptId = null,
+        IReadOnlyDictionary<string, Vector2>? vectors = null, Action<ScriptLog>? onLog = null,
+        IReadOnlyDictionary<string, Vector3>? vectors3 = null) =>
+        ExecuteGraphAsync(source, frame, inputs, timeout, cancellationToken, false, series, scriptId, vectors, onLog, vectors3);
+
+    /// <summary>Evaluate every script normally. For unused history layers, send only outputs that can affect subsequent frames.</summary>
+    public async Task<ScriptResult> ExecuteGraphAsync(string source, FrameContext frame, IReadOnlyDictionary<string, double> inputs, TimeSpan timeout,
+        CancellationToken cancellationToken, bool historyOnly, IReadOnlyDictionary<string, float[]>? series = null, Guid? scriptId = null,
         IReadOnlyDictionary<string, Vector2>? vectors = null, Action<ScriptLog>? onLog = null,
         IReadOnlyDictionary<string, Vector3>? vectors3 = null)
     {
@@ -233,7 +242,7 @@ public sealed partial class ScriptWorkerClient : IAsyncDisposable
             }
             message = new ScriptRequest(entry is null ? source : "", frame, snapshot.GetValueOrDefault("energy"), snapshot, samples,
                 entry is null ? null : project, entry is null ? null : scriptId, revision, LanguageCatalog.Current, vectorSnapshot,
-                Vectors3: triples);
+                Vectors3: triples) { HistoryOnly = historyOnly };
         }
         return await SendAsync(message, timeout, cancellationToken, onLog).ConfigureAwait(false);
     }
@@ -317,9 +326,11 @@ public sealed partial class ScriptWorkerClient : IAsyncDisposable
         var cancellationToken = deadline.Token;
         if (worker is null || worker.HasExited)
         {
+            Volatile.Write(ref workerProcessId, 0);
             worker?.Dispose();
             worker = null;
             worker = StartWorker();
+            Volatile.Write(ref workerProcessId, worker.Id);
             Interlocked.Increment(ref workerStartCount);
             sentRevision = -1;
             sentAssets = null;
@@ -473,6 +484,7 @@ public sealed partial class ScriptWorkerClient : IAsyncDisposable
     {
         if (worker is { } process)
         {
+            Volatile.Write(ref workerProcessId, 0);
             worker = null;
             using (process)
             {

@@ -63,6 +63,7 @@ internal sealed partial class FramePipeline
             return null;
         }
         var final = origin + target;
+        var request = renderRequest.Value;
         var lastTick = checked((long)Math.Floor(Math.BitIncrement(target * stepsPerSecond)));
         var history = new Dictionary<long, PropertyFrame>();
         for (var tick = firstSampleTick; tick <= lastTick; tick++)
@@ -80,9 +81,17 @@ internal sealed partial class FramePipeline
         {
             // Supersession stops between complete script samples. Only the lifetime token may interrupt the worker.
             simulationToken.ThrowIfCancellationRequested();
+            if (request is not null)
+            {
+                request.ParticleInputSamples++;
+            }
             if ((previewRecording.Value?.WarmupComponents ?? inputs.Latest) is { } current &&
                 Math.Abs(source - current.Time) < 1e-10)
             {
+                if (request is not null)
+                {
+                    request.ParticleInputReuses++;
+                }
                 return ValueTask.FromResult(inputs.Read(current, ScriptFrame(source), token, window));
             }
             return EvaluatePropertiesAsync(inputs, ScriptFrame(source), token, publish: false, eventWindow: window);

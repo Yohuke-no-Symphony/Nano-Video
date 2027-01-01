@@ -51,6 +51,14 @@ internal sealed class PlaybackFrames
 
     private double DrawLead => Math.Max(0, drawSeconds - 2 * drawDeviation);
 
+    internal (long? Active, int Queued) Snapshot()
+    {
+        lock (gate)
+        {
+            return (active?.Request.Slot.Index, pending.Count);
+        }
+    }
+
     internal bool NeedsRefresh(double position, bool limited)
     {
         lock (gate)
@@ -64,9 +72,10 @@ internal sealed class PlaybackFrames
         }
     }
 
-    internal void Enqueue(PreviewRequest request, SKPicture picture, double position, GpuTexture? texture = null)
+    internal bool Enqueue(PreviewRequest request, SKPicture picture, double position, GpuTexture? texture = null)
     {
         PlaybackFrame? retired;
+        bool due;
         lock (gate)
         {
             if (request.Generation != generation)
@@ -79,8 +88,11 @@ internal sealed class PlaybackFrames
             pending.Enqueue(entry);
             compositor?.Submit(entry, position);
             retired = Advance(position);
+            // Advancing can expose a previously queued frame even when this submission is far ahead.
+            due = active is { Drawn: false } && active.Request.Slot.Seconds <= position;
         }
         retired?.Release();
+        return due;
     }
 
     private PlaybackFrame? Advance(double deadline)
@@ -89,6 +101,7 @@ internal sealed class PlaybackFrames
         // Hold the last due frame when an intermediate frame is missing to avoid showing a future frame early.
         while (pending.TryPeek(out var next) && next.Request.Slot.Seconds <= deadline)
         {
+            active?.Request.Sample?.MarkDiscarded("expired");
             if (retired is null)
             {
                 retired = active;
@@ -199,10 +212,12 @@ internal sealed class PlaybackFrames
         {
             compositor?.Stop();
             compositor = null;
+            active?.Request.Sample?.MarkDiscarded("cleared");
             active?.Release();
             active = null;
             while (pending.TryDequeue(out var entry))
             {
+                entry.Request.Sample?.MarkDiscarded("cleared");
                 entry.Release();
             }
             reported = null;

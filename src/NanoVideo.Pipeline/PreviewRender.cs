@@ -30,6 +30,20 @@ internal sealed class PreviewRender
     internal long ReplayedFrames { get; set; }
     internal long OmittedHistoryLayers { get; set; }
     internal long CheckpointBytes { get; set; }
+    internal int FeedbackRestores { get; set; }
+    internal long FeedbackSteps { get; set; }
+    internal TimeSpan FeedbackReplay { get; set; }
+    internal TimeSpan FeedbackScripts { get; set; }
+    internal int FeedbackScriptCalls { get; set; }
+    internal int OmittedDrawCommands { get; set; }
+    internal int OmittedParticleLayers { get; set; }
+    internal int ScriptCalls { get; private set; }
+    internal TimeSpan ParticleInputs { get; set; }
+    internal int ParticleInputSamples { get; set; }
+    internal int ParticleInputReuses { get; set; }
+    internal long ParticleSteps { get; set; }
+    internal int ParticleRestores { get; set; }
+    internal long ParticlePeakCheckpointBytes { get; set; }
     internal TimeSpan Video { get; set; }
     internal TimeSpan ScrubPrefetch { get; set; }
     internal TimeSpan Simulation { get; set; }
@@ -85,7 +99,11 @@ internal sealed class PreviewRender
     }
 
     internal void BeginScript() => scriptStart = Stopwatch.GetTimestamp();
-    internal void EndScript() => Script += Stopwatch.GetElapsedTime(scriptStart);
+    internal void EndScript()
+    {
+        Script += Stopwatch.GetElapsedTime(scriptStart);
+        ScriptCalls++;
+    }
     internal void BeginShader() => shaderStart = Stopwatch.GetTimestamp();
 
     internal void EndShader(ShaderBackend? backend = null)

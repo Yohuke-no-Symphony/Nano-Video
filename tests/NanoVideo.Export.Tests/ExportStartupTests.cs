@@ -11,10 +11,43 @@ namespace NanoVideo.Export.Tests;
 [Collection(nameof(ExportLocalizationCollection))]
 public sealed class ExportStartupTests
 {
+    [Fact]
+    public async Task CanceledMusicPreparationDrainsReaderBeforeReturning()
+    {
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var finished = false;
+        var preparation = new FrameLoadPreparation();
+        preparation.StartMusic(async token =>
+        {
+            entered.SetResult();
+            try
+            {
+                await Task.Delay(Timeout.Infinite, token);
+                throw new InvalidOperationException();
+            }
+            finally
+            {
+                await release.Task.WaitAsync(TimeSpan.FromSeconds(8));
+                finished = true;
+            }
+        }, stop.Token);
+        await entered.Task.WaitAsync(stop.Token);
+        await stop.CancelAsync();
+        var drain = preparation.DrainAsync();
+        Assert.False(drain.IsCompleted);
+        release.SetResult();
+        await drain.WaitAsync(TimeSpan.FromSeconds(8));
+        Assert.True(finished);
+    }
+
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task AudioPreparationDrainsTheOtherReaderBeforePropagatingFailure(bool mixFails)
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task ParallelPreparationDrainsTheOtherReaderBeforePropagatingFailure(bool assets, bool firstFails)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -37,8 +70,11 @@ public sealed class ExportStartupTests
             throw new InvalidDataException("Reader failed");
         }
         var preparation = new FrameLoadPreparation();
-        var error = await Assert.ThrowsAsync<InvalidDataException>(() => preparation.PrepareAudioAsync(
-            mixFails ? FailAsync : WaitAsync, mixFails ? WaitAsync : FailAsync, timeout.Token));
+        Func<CancellationToken, Task> first = firstFails ? FailAsync : WaitAsync;
+        Func<CancellationToken, Task> second = firstFails ? WaitAsync : FailAsync;
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => assets
+            ? preparation.PrepareAssetsAsync(first, second, timeout.Token)
+            : preparation.PrepareAudioAsync(first, second, timeout.Token));
         Assert.Equal("Reader failed", error.Message);
         Assert.True(drained);
     }
@@ -193,6 +229,17 @@ public sealed class ExportStartupTests
             using var trace = JsonDocument.Parse(await File.ReadAllBytesAsync(path));
             var data = trace.RootElement;
             Assert.True(data.GetProperty("freezeMs").GetDouble() > 0);
+            var freeze = data.GetProperty("freeze");
+            Assert.True(freeze.GetProperty("DependenciesMs").GetDouble() > 0);
+            Assert.True(freeze.GetProperty("SerializeMs").GetDouble() > 0);
+            Assert.True(freeze.GetProperty("VerifyMs").GetDouble() > 0);
+            Assert.True(freeze.GetProperty("ClonedFiles").GetInt32() + freeze.GetProperty("CopiedFiles").GetInt32() > 0);
+            Assert.False(freeze.GetProperty("RuntimeOverlapped").GetBoolean());
+            Assert.Equal(0d, freeze.GetProperty("RuntimeCompileMs").GetDouble());
+            Assert.True(data.GetProperty("firstEvaluateMs").GetDouble() > 0);
+            Assert.True(data.GetProperty("firstDrawMs").GetDouble() >= 0);
+            Assert.True(data.GetProperty("afterLoadToSubmitMs").GetDouble() > 0);
+            Assert.True(data.GetProperty("firstFrameStartMs").GetDouble() >= data.GetProperty("framesStartMs").GetDouble());
             Assert.True(data.GetProperty("queueMs").GetDouble() >= 0);
             Assert.True(data.GetProperty("processStartMs").GetDouble() > 0);
             Assert.True(data.GetProperty("commitMs").GetDouble() > 0);

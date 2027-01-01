@@ -30,6 +30,9 @@ internal sealed class ExportProfile(string directory)
     internal TimeSpan Transfer { get; set; }
     internal TimeSpan Device { get; set; }
     private long firstFrame;
+    private long firstStart;
+    private long firstEvaluated;
+    private long firstDrawn;
     internal long? FirstPacketTimestamp { get; set; }
     internal TimeSpan Load { get; set; }
     internal TimeSpan Audio { get; set; }
@@ -89,11 +92,18 @@ internal sealed class ExportProfile(string directory)
         Interlocked.Add(ref fenceTicks, fence.Ticks);
     }
 
-    internal void Rendered(long start, long evaluated)
+    internal void Rendered(long start, long evaluated, bool first = false)
     {
         // Concurrent renderers can report from different threads. Their durations overlap.
+        var drawn = Stopwatch.GetTimestamp();
+        if (first)
+        {
+            firstStart = start;
+            firstEvaluated = evaluated;
+            firstDrawn = drawn;
+        }
         Interlocked.Add(ref evaluationTicks, evaluated - start);
-        Interlocked.Add(ref drawTicks, Stopwatch.GetTimestamp() - evaluated);
+        Interlocked.Add(ref drawTicks, drawn - evaluated);
     }
 
     internal void Rasterized(long start) => Interlocked.Add(ref rasterTicks, Stopwatch.GetTimestamp() - start);
@@ -155,6 +165,9 @@ internal sealed class ExportProfile(string directory)
                 restoredMs = At(Restored), loadStartMs = At(LoadStarted), deviceMs = Device.TotalMilliseconds,
                 transferStartMs = At(TransferStarted), transferPrepared = TransferPrepared, transferPrepareMs = Transfer.TotalMilliseconds,
                 pipelineLoad = PipelineLoad, audioStartMs = At(AudioStarted), encoderOpenStartMs = At(OpenStarted), framesStartMs = At(FramesStarted),
+                firstFrameStartMs = At(firstStart), firstEvaluateMs = At(firstEvaluated) - At(firstStart),
+                firstDrawMs = At(firstDrawn) - At(firstEvaluated), firstDrawToSubmitMs = At(firstFrame) - At(firstDrawn),
+                afterLoadToSubmitMs = At(firstFrame) - At(LoadStarted) - Load.TotalMilliseconds,
                 workerFirstFrameSubmittedMs = At(firstFrame), workerFirstPacketMs = At(FirstPacketTimestamp ?? 0),
                 workerMs = elapsed.TotalMilliseconds, workerFps = writtenFrames / elapsed.TotalSeconds,
                 framesFps = Frames > TimeSpan.Zero ? writtenFrames / Frames.TotalSeconds : 0,

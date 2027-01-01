@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using NanoVideo.Core.Projects;
 using NanoVideo.Localization;
 
@@ -9,9 +10,10 @@ public sealed partial class ProjectVersions
     public async Task<VersionSnapshot> OpenAsync(string versionId, CancellationToken token = default)
     {
         token.ThrowIfCancellationRequested();
+        var started = Stopwatch.GetTimestamp();
         using var access = Access(write: false);
         var manifest = await ReadManifestAsync(versionId, token).ConfigureAwait(false);
-        return await MaterializeAsync(manifest.Restore(), versionId, manifest.Dependencies, token).ConfigureAwait(false);
+        return await MaterializeAsync(manifest.Restore(), versionId, manifest.Dependencies, started, token).ConfigureAwait(false);
     }
 
     /// <summary>Resolves the active design and its dependencies without writing a snapshot.</summary>
@@ -24,7 +26,8 @@ public sealed partial class ProjectVersions
     public Task<VersionSnapshot> FreezeAsync(CancellationToken token = default)
     {
         token.ThrowIfCancellationRequested();
-        return MaterializeAsync(ActiveDocument(token), null, null, token);
+        var started = Stopwatch.GetTimestamp();
+        return MaterializeAsync(ActiveDocument(token), null, null, started, token);
     }
 
     /// <summary>Freezes queue snapshots using the renderer's texture dependencies for active material variants.</summary>
@@ -32,12 +35,15 @@ public sealed partial class ProjectVersions
         CancellationToken token)
     {
         token.ThrowIfCancellationRequested();
-        return MaterializeAsync(VersionScope.Capture(project, activeTextures, token).Document, null, null, token);
+        var started = Stopwatch.GetTimestamp();
+        return MaterializeAsync(VersionScope.Capture(project, activeTextures, token).Document, null, null, started, token);
     }
 
     private async Task<VersionSnapshot> MaterializeAsync(ProjectDocument document, string? versionId,
-        VersionDependency[]? dependencies, CancellationToken token)
+        VersionDependency[]? dependencies, long started, CancellationToken token)
     {
+        var captured = Stopwatch.GetTimestamp();
+        var profile = new VersionFreezeProfile { DependenciesMs = Stopwatch.GetElapsedTime(started, captured).TotalMilliseconds };
         document = LegacyRigAssets.Restore(document);
         var stored = dependencies?.ToDictionary(item => item.Id);
         var directory = Checked(Path.Combine(Folder("queue"), Guid.NewGuid().ToString("N")));
@@ -53,7 +59,9 @@ public sealed partial class ProjectVersions
                 {
                     if (stored is not null)
                     {
+                        var verify = Stopwatch.GetTimestamp();
                         await CheckAsync(stored[item.Id], StoredPath(stored[item.Id]), token).ConfigureAwait(false);
+                        profile.VerifyMs += Stopwatch.GetElapsedTime(verify).TotalMilliseconds;
                     }
                     continue;
                 }
@@ -61,9 +69,11 @@ public sealed partial class ProjectVersions
                 var destination = AssetDisk.Resolve(directory, relative);
                 Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
                 inputs.Add(AssetDisk.Resolve(project.DirectoryPath, item.Path));
+                var transfer = Stopwatch.GetTimestamp();
+                bool? cloned;
                 if (stored is null)
                 {
-                    await item.SaveAsync(project.DirectoryPath, destination, project.Document, token).ConfigureAwait(false);
+                    cloned = await item.SaveAsync(project.DirectoryPath, destination, project.Document, token).ConfigureAwait(false);
                 }
                 else
                 {
@@ -75,8 +85,23 @@ public sealed partial class ProjectVersions
                             "VersionIntegrity", item.Path));
                     }
                     // Check the bytes that the queued task actually owns.
-                    await Task.Run(() => AssetCopy.Create(source, destination, token), token).ConfigureAwait(false);
-                    await CheckAsync(dependency, destination, token).ConfigureAwait(false);
+                    cloned = await Task.Run(() => AssetCopy.Create(source, destination, token), token).ConfigureAwait(false);
+                }
+                if (cloned == true)
+                {
+                    profile.ClonedFiles++;
+                    profile.CloneMs += Stopwatch.GetElapsedTime(transfer).TotalMilliseconds;
+                }
+                else if (cloned == false)
+                {
+                    profile.CopiedFiles++;
+                    profile.CopyMs += Stopwatch.GetElapsedTime(transfer).TotalMilliseconds;
+                }
+                if (stored is not null)
+                {
+                    var verify = Stopwatch.GetTimestamp();
+                    await CheckAsync(stored[item.Id], destination, token).ConfigureAwait(false);
+                    profile.VerifyMs += Stopwatch.GetElapsedTime(verify).TotalMilliseconds;
                 }
             }
             var assets = document.Assets.Select(asset => asset with
@@ -84,10 +109,18 @@ public sealed partial class ProjectVersions
                 Fingerprint = AssetDisk.Stamp(AssetDisk.Resolve(directory, asset.Path))
             }).ToArray();
             var snapshot = new ProjectFile(Path.Combine(directory, "snapshot.nvproj"), document with { Assets = assets }).WithSnapshotCache();
+            var collected = Stopwatch.GetTimestamp();
             AssetDatabase.ValidateIndex(snapshot, checkDisk: false);
             token.ThrowIfCancellationRequested();
+            var serialize = Stopwatch.GetTimestamp();
             JsonFile.Write(snapshot.Path, snapshot.Document, overwrite: false);
-            return new(snapshot, [.. inputs], versionId, project with { Document = document });
+            var written = Stopwatch.GetTimestamp();
+            var result = new VersionSnapshot(snapshot, [.. inputs], versionId, project with { Document = document }, profile);
+            profile.MaterializeMs = Stopwatch.GetElapsedTime(captured, collected).TotalMilliseconds - profile.VerifyMs;
+            profile.SerializeMs = Stopwatch.GetElapsedTime(serialize, written).TotalMilliseconds;
+            profile.VerifyMs += Stopwatch.GetElapsedTime(collected, serialize).TotalMilliseconds +
+                Stopwatch.GetElapsedTime(written).TotalMilliseconds;
+            return result;
         }
         catch
         {

@@ -55,7 +55,7 @@ internal sealed record VersionSource(Guid Id, string Kind, string Path, object? 
         return Path.Length == 0 && Content is not null ? null : AssetDisk.Resolve(directory, Path);
     }
 
-    internal async Task SaveAsync(string directory, string destination, ProjectDocument? working, CancellationToken token)
+    internal async Task<bool?> SaveAsync(string directory, string destination, ProjectDocument? working, CancellationToken token)
     {
         var original = Original(directory, working);
         if (Content is null)
@@ -64,13 +64,13 @@ internal sealed record VersionSource(Guid Id, string Kind, string Path, object? 
             {
                 throw VersionScope.Missing(Path);
             }
-            await Task.Run(() => AssetCopy.Create(original, destination, token), token).ConfigureAwait(false);
-            return;
+            return await Task.Run(() => AssetCopy.Create(original, destination, token), token).ConfigureAwait(false);
         }
         var bytes = await BytesAsync(original, token).ConfigureAwait(false);
         await using var stream = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None,
             bufferSize: 4096, useAsync: true);
         await stream.WriteAsync(bytes, token).ConfigureAwait(false);
+        return null;
     }
 
     // In-memory designs can include unsaved keyframes and source code. If the disk copy matches, preserve its encoding, BOM and indentation.

@@ -11,6 +11,7 @@ internal sealed class FrameLoadPreparation
 {
     private long previous = Stopwatch.GetTimestamp();
     private Task<VideoSource>? videoProbe;
+    private Task<MusicSignals>? music;
     private Guid? firstVideo;
     private Task<ProjectScripts>? scripts;
 
@@ -27,6 +28,26 @@ internal sealed class FrameLoadPreparation
     }
 
     internal Task<ProjectScripts>? Scripts => scripts;
+
+    internal void StartMusic(Func<CancellationToken, Task<MusicSignals>> load, CancellationToken token)
+    {
+        music = Task.Run(async () =>
+        {
+            var start = Stopwatch.GetTimestamp();
+            var result = await load(token).ConfigureAwait(false);
+            MusicMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+            return result;
+        }, token);
+    }
+
+    internal async Task<MusicSignals> TakeMusicAsync()
+    {
+        var start = Stopwatch.GetTimestamp();
+        var result = await music!.ConfigureAwait(false);
+        music = null;
+        MusicWaitMs = Stopwatch.GetElapsedTime(start).TotalMilliseconds;
+        return result;
+    }
 
     internal void ProbeFirstVideo(ProjectFile file, HashSet<Guid> referenced, HardwareMode mode, CancellationToken token)
     {
@@ -70,6 +91,14 @@ internal sealed class FrameLoadPreparation
 
     internal async Task DrainAsync()
     {
+        if (music is not null)
+        {
+            await ((Task)music).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            if (music.IsCompletedSuccessfully)
+            {
+                music.Result.Dispose();
+            }
+        }
         if (scripts is not null)
         {
             await ((Task)scripts).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
@@ -95,12 +124,15 @@ internal sealed class FrameLoadPreparation
     }
 
     public double GraphMs { get; private set; }
+    public double MusicMs { get; private set; }
+    public double MusicWaitMs { get; private set; }
     public double ProbeMs { get; private set; }
     public double ProbeWaitMs { get; private set; }
     public double ScriptMs { get; private set; }
     public double ScriptWaitMs { get; private set; }
     public bool? ScriptCacheHit { get; private set; }
     public double BindingsMs { get; private set; }
+    public double ImagesMs { get; private set; }
     public double AssetsMs { get; private set; }
     public double AudioMixMs { get; private set; }
     public double AnalysisMs { get; private set; }
@@ -117,18 +149,28 @@ internal sealed class FrameLoadPreparation
 
     internal void BindingsReady() => BindingsMs = Split();
     internal void AssetsReady() => AssetsMs = Split();
+    internal async Task PrepareAssetsAsync(Func<CancellationToken, Task> images, Func<CancellationToken, Task> sources,
+        CancellationToken token)
+    {
+        (ImagesMs, _) = await RunPairAsync(images, sources, token).ConfigureAwait(false);
+    }
+
     internal async Task PrepareAudioAsync(Func<CancellationToken, Task> mix, Func<CancellationToken, Task> analyze,
         CancellationToken token)
     {
-        // Both operations use the completed track index and independent PCM handles. Drain both
-        // before the caller disposes a failed pipeline, including any partially built mixes.
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
-        var stereo = Task.Run(() => MeasureAsync(mix), stop.Token);
-        var inputs = MeasureAsync(analyze);
-        await Task.WhenAll(stereo, inputs).ConfigureAwait(false);
-        AudioMixMs = stereo.Result;
-        AnalysisMs = inputs.Result;
+        (AudioMixMs, AnalysisMs) = await RunPairAsync(mix, analyze, token).ConfigureAwait(false);
         previous = Stopwatch.GetTimestamp();
+    }
+
+    private static async Task<(double, double)> RunPairAsync(Func<CancellationToken, Task> background,
+        Func<CancellationToken, Task> foreground, CancellationToken token)
+    {
+        // Each operation owns its output. Drain both before disposing partially loaded resources.
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var first = Task.Run(() => MeasureAsync(background), stop.Token);
+        var second = MeasureAsync(foreground);
+        await Task.WhenAll(first, second).ConfigureAwait(false);
+        return (first.Result, second.Result);
 
         async Task<double> MeasureAsync(Func<CancellationToken, Task> prepare)
         {

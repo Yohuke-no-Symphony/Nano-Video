@@ -108,6 +108,9 @@ internal sealed partial class StudioController
         var key = trusted && scripts?.Importers.Count > 0 ? scripts.CacheKey : null;
         var doc = file.Document;
         var incremental = force is null && importedInputs is not null && importerBuild == key && importTrust == trust.Generation;
+        // Opening can finish rendering before initial imports publish their children. Let TryRefreshFrame
+        // check dependencies in that case too. Explicit reimports and importer/trust changes still reload.
+        var reusePreview = incremental || force is null && importedInputs is null;
         if (incremental && SameImportInputs(importedInputs!, doc))
         {
             return;
@@ -171,7 +174,7 @@ internal sealed partial class StudioController
                 {
                     historyNeedsRebase = true;
                     importedInputs = updated;
-                    Apply(updated, reusePreview: incremental, switching: true);
+                    Apply(updated, reusePreview: reusePreview, switching: true);
                 }
                 else if (rebuilt is not null && currentVersion == rebuilt)
                 {

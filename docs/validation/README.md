@@ -4,6 +4,8 @@ English · [简体中文](README.zh-CN.md)
 
 ## 2027-01-01 · GPU preview and hardware export
 
+[Export startup, sustained playback and particle scrubbing](gpu-playback-startup.md) compares the new preparation and scheduling paths with `08f711a` and describes how to repeat the tests.
+
 [GPU pipeline checks](gpu-pipeline.md) covers the native window and Worker on Apple and Intel GPUs, scrubbing, timed exports, known limits and reruns on NVIDIA and AMD hardware.
 
 ## 2026-12-30 · Rendering pipeline

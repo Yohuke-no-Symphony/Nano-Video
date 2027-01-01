@@ -24,25 +24,32 @@ internal static partial class PlaybackProbe
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args is ["--prepare-mixed", var videoPath, var destination])
+        {
+            return PrepareMixedAsync(videoPath, destination).GetAwaiter().GetResult();
+        }
         var previewFps = 0;
         var sourceEnd = 0d;
         var gpuVideo = args is ["--gpu-video", _, "1080" or "2160"];
         var silentClock = args.Contains("--silent-clock");
+        var coldOnly = args.Contains("--cold-only");
+        var warmOnly = args.Contains("--warm-only");
         var rounds = args.Contains("--full") ? 30 : SCRUB_ROUNDS;
         var scrub = args is ["--trusted-case", "--scrub", ..] &&
             args.Skip(2).All(option => option is "--no-wait" or "--resume");
         var rangeProbe = args is ["--trusted-case" or "--uhd", "--scrub-range", _, ..] &&
             double.TryParse(args[2], NumberStyles.Float, CultureInfo.InvariantCulture, out sourceEnd) && double.IsFinite(sourceEnd) &&
-            args.Skip(3).All(arg => arg is "--full" or "--no-wait" or "--particles" ||
+            args.Skip(3).All(arg => arg is "--full" or "--no-wait" or "--particles" or "--feedback" ||
                 arg.StartsWith("--rounds=", StringComparison.Ordinal) && int.TryParse(arg.AsSpan(9), out rounds) && rounds > 0);
         if (!gpuVideo && !rangeProbe && !scrub && args is not (["--quality-check"] or ["--quality-menu", _] or ["--trusted-case", "--profile" or "--compare-cache"]) &&
-            (!TryReadFrameRate(args, out previewFps) ||
+            (coldOnly && warmOnly || !TryReadFrameRate(args, out previewFps) ||
                 silentClock && (!args.Contains("--uhd") || !args.Contains("--sequential") || args.Contains("--trusted-case")) ||
                 args.Any(arg => !arg.StartsWith("--fps=", StringComparison.Ordinal) && arg is not ("--quick" or
                     "--export" or "--half" or "--quarter" or "--full" or "--auto" or "--uhd" or "--long" or
-                    "--no-wait" or "--trusted-case" or "--sequential" or "--silent-clock"))))
+                    "--cold-only" or "--warm-only" or "--no-wait" or "--trusted-case" or "--sequential" or "--silent-clock"))))
         {
-            Console.Error.WriteLine("PlaybackProbe [--quick|--long] [--export] [--uhd|--trusted-case] [--sequential] [--silent-clock (generated UHD sequential only)] [--no-wait] [--full|--half|--quarter|--auto] [--fps=0|15|24|25|30|50|60] | --trusted-case [--profile|--compare-cache|--scrub [--no-wait] [--resume]] | (--trusted-case|--uhd) --scrub-range <sourceSeconds> [--full] [--rounds=N] [--particles] [--no-wait] | --quality-check | --quality-menu <directory>");
+            Console.Error.WriteLine("PlaybackProbe [--quick|--long] [--cold-only|--warm-only] [--export] [--uhd|--trusted-case] [--sequential] [--silent-clock (generated UHD sequential only)] [--no-wait] [--full|--half|--quarter|--auto] [--fps=0|15|24|25|30|50|60] | --trusted-case [--profile|--compare-cache|--scrub [--no-wait] [--resume]] | (--trusted-case|--uhd) --scrub-range <sourceSeconds> [--full] [--rounds=N] [--particles] [--feedback] [--no-wait] | --quality-check | --quality-menu <directory>");
+            Console.Error.WriteLine("PlaybackProbe --prepare-mixed <4K60 video> <new directory> (requires NANOVIDEO_TRUSTED_CASE)");
             return 2;
         }
         var root = Directory.CreateTempSubdirectory("nv-playback-");
@@ -79,6 +86,10 @@ internal static partial class PlaybackProbe
             var project = gpuVideo ? PrepareVideo(root.FullName, args[1], int.Parse(args[2], CultureInfo.InvariantCulture)) :
                 external ? CopyReviewedCase(root.FullName, seconds) :
                 Prepare(root.FullName, args.Contains("--uhd") ? 3 : 0, Math.Max(32, seconds + 2), silentClock);
+            if (rangeProbe && args.Contains("--feedback"))
+            {
+                project = AddFeedbackStress(project);
+            }
             if (rangeProbe && args.Contains("--particles"))
             {
                 project = AddParticleStress(project);
@@ -142,7 +153,8 @@ internal static partial class PlaybackProbe
                             args.Contains("--half") ? PreviewQuality.Half : args.Contains("--auto") ? PreviewQuality.Auto :
                             args.Contains("--full") ? PreviewQuality.Full : null;
                         await MeasureAsync(window, studio, project.Path, args.Contains("--quick"), args.Contains("--export"),
-                            quality, seconds, !args.Contains("--no-wait"), args.Contains("--sequential"), external, previewFps, timeout.Token);
+                            quality, seconds, !args.Contains("--no-wait"), args.Contains("--sequential"), external, previewFps,
+                            coldOnly, warmOnly, timeout.Token);
                     }
                     result = 0;
                 }
@@ -172,7 +184,7 @@ internal static partial class PlaybackProbe
 
     private static async Task MeasureAsync(MainWindow window, StudioController studio, string path, bool quick,
         bool export, PreviewQuality? selected, int playSeconds, bool waitForGpu, bool sequential, bool external,
-        int previewFps, CancellationToken token)
+        int previewFps, bool coldOnly, bool warmOnly, CancellationToken token)
     {
         var panel = (PreviewPanel)window.Workbench.Tools.Single(tool => tool.Panel == WorkbenchPanel.Preview).Body.Content!;
         var transport = (PlaybackViewModel)panel.DataContext!;
@@ -197,6 +209,7 @@ internal static partial class PlaybackProbe
         var target = -1L;
         long cacheLimit = 0;
         long cachePeak = 0;
+        long cacheUsage = -1;
         string? backend = null;
         var inspect = false;
         TaskCompletionSource<PreviewSample>? completion = null;
@@ -213,6 +226,7 @@ internal static partial class PlaybackProbe
                         cacheLimit = context.GetResourceCacheLimit();
                         context.GetResourceCacheUsage(out _, out var bytes);
                         cachePeak = Math.Max(cachePeak, bytes);
+                        Volatile.Write(ref cacheUsage, bytes);
                     }
                 };
             }
@@ -267,15 +281,27 @@ internal static partial class PlaybackProbe
         }
 
         var count = sequential ? 0 : quick ? 5 : SEEK_COUNT;
-        foreach (var phase in new[] { "cold", "warm" })
+        foreach (var (phase, duration, reportPhase) in PlaybackWindow.Runs(playSeconds, coldOnly, warmOnly))
         {
             cachePeak = 0;
+            Volatile.Write(ref cacheUsage, -1);
             using var memory = new PreviewBenchmarkMemory();
+            frames.Clear();
             var start = Stopwatch.GetTimestamp();
             var file = ProjectStore.Open(path);
             var opened = Stopwatch.GetTimestamp();
             var first = await WaitForFrame(0, () => studio.Attach(file));
             var firstFrameMs = Milliseconds(start, first.Completed);
+            var firstPipeline = transport.Editor.Pipeline;
+            var stable = await WaitForStablePreviewAsync(studio, transport, frames, token);
+            var startupState = new
+            {
+                stableFrameMs = Milliseconds(start, stable.Completed),
+                readyMs = Milliseconds(start, Stopwatch.GetTimestamp()),
+                attempts = frames.Count,
+                firstFrameReplaced = first != stable,
+                pipelineReplaced = firstPipeline != transport.Editor.Pipeline
+            };
             var originalDuration = transport.Range.Duration;
             if (previewFps != 0)
             {
@@ -314,19 +340,27 @@ internal static partial class PlaybackProbe
             }
             frames.Clear();
             var workingSet = new List<long>();
+            var cacheSamples = new List<long?>();
+            var componentMemory = new List<Task<long?>>();
+            var evidence = Environment.GetEnvironmentVariable("NANOVIDEO_PLAYBACK_EVIDENCE");
+            using var trace = reportPhase && !string.IsNullOrWhiteSpace(evidence)
+                ? new PlaybackProbeTrace(studio, duration)
+                : null;
             const int MEMORY_INTERVAL_SECONDS = 10;
             var allocated = GC.GetTotalAllocatedBytes();
             var fullCollections = GC.CollectionCount(GC.MaxGeneration);
             var initialRequests = transport.Editor.Pipeline?.ComponentRequestCount ?? 0;
             var playing = Stopwatch.GetTimestamp();
             transport.Toggle();
-            var duration = phase == "cold" ? Math.Min(playSeconds, 30) : playSeconds;
-            var evidence = Environment.GetEnvironmentVariable("NANOVIDEO_PLAYBACK_EVIDENCE");
             while (transport.Position < 1 + duration + .15)
             {
                 if (transport.Position >= 1 + workingSet.Count * MEMORY_INTERVAL_SECONDS)
                 {
                     workingSet.Add(Environment.WorkingSet);
+                    var cache = Volatile.Read(ref cacheUsage);
+                    cacheSamples.Add(cache < 0 ? null : cache);
+                    var pid = transport.Editor.Pipeline?.ComponentWorkerProcessId;
+                    componentMemory.Add(pid.HasValue ? Task.Run(() => PlaybackProbeTrace.WorkerMemory(pid.Value), token) : Task.FromResult<long?>(null));
                 }
                 if (!transport.Playing || Stopwatch.GetElapsedTime(playing).TotalSeconds > duration + 15)
                 {
@@ -336,6 +370,8 @@ internal static partial class PlaybackProbe
             }
             var elapsed = Stopwatch.GetElapsedTime(playing).TotalSeconds;
             var reached = transport.Position;
+            var audioEmptyTransitions = studio.AudioEmptyTransitions;
+            trace?.Dispose();
             if (!transport.Playing || !PlaybackWindow.CompletedRun(duration, elapsed, reached))
             {
                 var covered = (int)Math.Floor(Math.Min(elapsed, reached)) - 1;
@@ -343,12 +379,14 @@ internal static partial class PlaybackProbe
                 {
                     WriteFrameEvidence(evidence, quality, phase + "-partial", frames.ToArray(),
                         Math.Min(covered, duration), playing, cadence);
+                    trace?.Write(evidence, quality, phase + "-partial", frames, playing, cadence);
                 }
                 studio.FlushConsole();
                 var error = studio.ConsoleModel.Latest is { Error: true } latest ? latest.Message : transport.Status;
                 throw new InvalidOperationException(
                     $"Incomplete {phase} playback. Target {duration}s after warmup, position {reached:F3}s, " +
-                    $"elapsed {elapsed:F3}s, playing {transport.Playing}. {error}");
+                    $"elapsed {elapsed:F3}s, playing {transport.Playing}, first frame {firstFrameMs:F1}ms, " +
+                    $"startup {startupState}, preparing {studio.PreparingPreview}. {error}");
             }
             var playbackRequests = frames.Count;
             var allocatedBytes = GC.GetTotalAllocatedBytes() - allocated;
@@ -357,6 +395,11 @@ internal static partial class PlaybackProbe
             transport.Toggle();
             var stopped = transport.Position;
             await Task.Delay(150, token);
+            if (!reportPhase)
+            {
+                continue;
+            }
+            var startup = frames.Take(playbackRequests).Where(sample => sample.Index >= 0 && sample.Index < FPS).ToArray();
             var measured = frames.Take(playbackRequests)
                 .Where(frame => frame.Index >= FPS && frame.Index < FPS * (1 + duration)).ToArray();
             var rendered = measured.Where(frame => frame.Completed > 0).DistinctBy(frame => frame.Index).ToArray();
@@ -374,11 +417,12 @@ internal static partial class PlaybackProbe
             var frameGaps = rendered.Zip(rendered.Skip(1),
                 (a, b) => (b.Completed - a.Completed) * 1000d / Stopwatch.Frequency).ToArray();
             var onTime = rendered.Where((_, i) => statuses[i] == "on-time")
-                .Select(sample => SlotOf(sample.Index, cadence)).Order().Prepend(cadence - 1L).Append(cadence * (1L + duration)).ToArray();
+                .Select(sample => SlotOf(sample.Index, cadence)).Order().ToArray();
             var peak = memory.Report();
             if (evidence is { Length: > 0 })
             {
                 WriteFrameEvidence(evidence, quality, phase, measured, duration, playing, cadence);
+                trace?.Write(evidence, quality, phase, frames.Take(playbackRequests), playing, cadence);
             }
             var controls = previewFps == 0 ? null : await VerifyFrameRateControlsAsync(panel, studio, file, frames,
                 playbackRequests, stopped, previewFps, originalDuration, quality, WaitForFrame, token);
@@ -424,6 +468,7 @@ internal static partial class PlaybackProbe
                 pausedScale = 1d / transport.PreviewDivisor,
                 projectOpenMs = Milliseconds(start, opened),
                 firstFrameMs,
+                startupState,
                 scrubReleaseMs = Distribution(seeks),
                 playback = new
                 {
@@ -435,12 +480,19 @@ internal static partial class PlaybackProbe
                     fullCollections = collections,
                     componentRequests,
                     workingSetBytes = workingSet,
+                    componentWorkerWorkingSetBytes = await Task.WhenAll(componentMemory),
+                    windowGpuResourceCacheBytes = cacheSamples,
+                    audioEmptyTransitions,
+                    traceEnabled = trace is not null,
                     workingSetIntervalSeconds = MEMORY_INTERVAL_SECONDS,
                     timelineFps = FPS,
                     previewFps = cadence,
                     expected = cadence * duration,
                     missedDeadlines = cadence * duration - onTimeCount,
-                    mostConsecutiveMisses = onTime.Zip(onTime.Skip(1), (a, b) => b - a - 1).Max(),
+                    mostConsecutiveMisses = PlaybackWindow.LongestMiss(cadence, cadence * (1L + duration), onTime),
+                    startupSecond = SummarizePeriod(startup, cadence, 0, 1, playing),
+                    minutes = Enumerable.Range(0, (duration + 59) / 60).Select(minute =>
+                        SummarizePeriod(measured, cadence, 1 + minute * 60, Math.Min(60, duration - minute * 60), playing)).ToArray(),
                     timing = SummarizeTiming(measured, cadence, duration),
                     preparedTextures = rendered.Count(frame => frame.PreparedTextureUsed),
                     reusedTextures = measured.Count(frame => frame.ReusedTexture),

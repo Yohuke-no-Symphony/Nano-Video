@@ -11,6 +11,34 @@ namespace NanoVideo.Export.Tests;
 public sealed class MusicSignalsTests
 {
     [Fact]
+    public async Task ParallelExportMatchesSerialSpectrumAcrossBlocksAndReleaseTail()
+    {
+        using var input = new AudioFixture(12);
+        var asset = new ProjectAsset(Guid.NewGuid(), AssetKind.Audio, input.Path);
+        var tone = new MusicController(Guid.NewGuid(), "频带") { AssetId = asset.Id, LowHz = 850, HighHz = 1100 };
+        var file = Project(input, new() { Controllers = [tone] }, asset);
+        var drivers = new[]
+        {
+            Driver(tone, MusicOutput.Peak),
+            Driver(tone, MusicOutput.Energy),
+            Driver(tone, MusicOutput.BandPeak),
+            Driver(tone, MusicOutput.BandRms) with { Mapping = new() { Attack = .01, Release = .3 } }
+        };
+        using var serial = await MusicSignals.LoadAsync(file, drivers, default);
+        Directory.Delete(Path.Combine(input.DirectoryPath, "Caches", "TimelineAudio"), recursive: true);
+        using var parallel = await MusicSignals.LoadAsync(file, drivers, default, parallelSpectrum: true);
+        for (var i = 0; i < 12 * 48000; i += TimelineAudioBlock.HOP)
+        {
+            var time = i / 48000d;
+            foreach (var driver in drivers)
+            {
+                Assert.Equal(At(serial, driver, time), At(parallel, driver, time));
+            }
+        }
+        Assert.Empty(Directory.EnumerateFiles(input.DirectoryPath, "*.lock", SearchOption.AllDirectories));
+    }
+
+    [Fact]
     public async Task SilentRoutingDoesNotMuteAnalysisAndSamplingNeverReopensMediaOrUsesTheLastFrame()
     {
         using var input = new AudioFixture();

@@ -9,6 +9,7 @@ public sealed class VfxSimulation : IComponentState<VfxSnapshot>
 {
     public const int STEPS_PER_SECOND = 120;
     private const double STEP = 1d / STEPS_PER_SECOND;
+    private const int SCRUB_INTERVAL = STEPS_PER_SECOND / 8;
     private ComponentHistory<VfxSimulation, VfxSnapshot>? checkpoints;
     private List<VfxParticle> particles = [];
     private List<VfxParticle> scratch = [];
@@ -20,6 +21,9 @@ public sealed class VfxSimulation : IComponentState<VfxSnapshot>
 
     /// <summary>Bounds reclaimable snapshots in memory while preserving the renderable frame range, particle count and simulation precision.</summary>
     public long CheckpointBudget { get; init; } = 16 * 1024 * 1024;
+    public long RetainedCheckpointBytes => checkpoints?.RetainedBytes ?? 0;
+    public long AdvancedSteps { get; private set; }
+    public long RestoredCheckpoints { get; private set; }
 
     public VfxSnapshot Capture() => new(tick, emitted, rateRemainder, [.. particles], [.. trails]);
 
@@ -60,10 +64,12 @@ public sealed class VfxSimulation : IComponentState<VfxSnapshot>
     private static long Bytes(int count, int segments) =>
         128L + (long)count * Unsafe.SizeOf<VfxParticle>() + (long)segments * Unsafe.SizeOf<VfxTrail>();
 
-    private void Save()
+    private void Save(bool intermediate)
     {
         var bytes = Bytes(particles.Count, trails.Count);
-        if (bytes <= CheckpointBudget)
+        // Keep at least half the budget available for whole seconds. A hot snapshot must
+        // never evict a long-range point just because the playhead reversed direction.
+        if (bytes <= CheckpointBudget && (!intermediate || bytes <= CheckpointBudget / 2 - RetainedCheckpointBytes))
         {
             checkpoints ??= new(CheckpointBudget);
             checkpoints.Capture(this, tick, this, bytes);
@@ -94,7 +100,11 @@ public sealed class VfxSimulation : IComponentState<VfxSnapshot>
     }
 
     /// <summary>Sample historical parameters at simulation time. Use fractional final steps only for drawing to preserve the next full step's starting state.</summary>
-    public VfxFrame Seek(VideoTime seconds, Func<double, VfxSettings> sample, CancellationToken token = default)
+    public VfxFrame Seek(VideoTime seconds, Func<double, VfxSettings> sample, CancellationToken token = default) =>
+        Seek(seconds, sample, token, false);
+
+    /// <summary>Scrubbing can retain more complete steps near the target within the same memory budget.</summary>
+    public VfxFrame Seek(VideoTime seconds, Func<double, VfxSettings> sample, CancellationToken token, bool scrubbing)
     {
         var target = TickAt(seconds);
         token.ThrowIfCancellationRequested();
@@ -102,6 +112,10 @@ public sealed class VfxSimulation : IComponentState<VfxSnapshot>
         if (target < tick || earlier is not null)
         {
             Rewind(earlier);
+            if (earlier is not null)
+            {
+                RestoredCheckpoints++;
+            }
         }
         VfxSettings? settings = null;
         while (tick < target)
@@ -112,13 +126,15 @@ public sealed class VfxSimulation : IComponentState<VfxSnapshot>
             var next = Advance(time, tick < 0 ? 0 : STEP, settings, token);
             token.ThrowIfCancellationRequested();
             tick++;
+            AdvancedSteps++;
             emitted = next.Emitted;
             rateRemainder = next.RateRemainder;
             (particles, scratch) = (scratch, particles);
             (trails, segments) = (segments, trails);
-            if (tick % STEPS_PER_SECOND == 0)
+            var regular = tick % STEPS_PER_SECOND == 0;
+            if (regular || scrubbing && target - tick < STEPS_PER_SECOND && tick % SCRUB_INTERVAL == 0)
             {
-                Save();
+                Save(!regular);
             }
         }
         var remaining = seconds - tick / (double)STEPS_PER_SECOND;

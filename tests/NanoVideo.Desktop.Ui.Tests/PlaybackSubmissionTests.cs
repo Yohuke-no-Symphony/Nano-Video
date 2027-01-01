@@ -51,12 +51,14 @@ public sealed class PlaybackSubmissionTests
             });
         }
         Assert.Empty(visible);
+        Assert.Equal(capacity, submissions.InFlight);
         Assert.False(space.IsCompleted);
         Assert.False(submissions.Completion.IsCompleted);
         first.SetResult();
         await space.WaitAsync(TestContext.Current.CancellationToken);
         await submissions.Completion.WaitAsync(TestContext.Current.CancellationToken);
         Assert.Equal(Enumerable.Range(0, capacity), visible);
+        Assert.Equal(0, submissions.InFlight);
     }
 
     [Fact]

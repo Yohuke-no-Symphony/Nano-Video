@@ -13,6 +13,9 @@ internal sealed record ScriptRequest(string Source, FrameContext Frame, double E
     EditorSnapshot? Editor = null, EditorSelection? Selection = null, SimulationBatch? Simulation = null,
     IReadOnlyDictionary<string, Vector3>? Vectors3 = null, InspectorRequest? Inspector = null)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool HistoryOnly { get; init; }
+
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public AssetImportRequest? Import { get; init; }
 

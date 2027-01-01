@@ -76,7 +76,7 @@ internal static class ScriptCompilerProcess
             var request = await JsonSerializer.DeserializeAsync<ScriptCompileRequest>(Console.OpenStandardInput())
                 ?? throw new InvalidDataException();
             LanguageCatalog.Use(request.Language);
-            var artifact = ProjectScripts.BuildAssembly(request);
+            var artifact = await ProjectScripts.BuildAssemblyAsync(request).ConfigureAwait(false);
             await JsonSerializer.SerializeAsync(Console.OpenStandardOutput(), artifact);
             return 0;
         }

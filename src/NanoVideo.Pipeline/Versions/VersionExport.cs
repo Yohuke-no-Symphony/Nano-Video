@@ -46,7 +46,8 @@ internal static class VersionExport
         }
     }
 
-    private static async Task<ProjectFile> RefreshOutputsAsync(ProjectFile project, bool trusted, CancellationToken token)
+    private static async Task<(ProjectFile Project, double CompileMs, bool? CacheHit)> RefreshOutputsAsync(
+        ProjectFile project, bool trusted, CancellationToken token)
     {
         var document = project.Document;
         var editor = trusted && document.Scripts.Any(s => s.IsEditorOnly || s.Kind != "Shader" &&
@@ -55,15 +56,17 @@ internal static class VersionExport
             !a.Path.EndsWith(".nvasset", StringComparison.OrdinalIgnoreCase));
         if (!editor && !midi)
         {
-            return project;
+            return (project, 0, null);
         }
+        var start = Stopwatch.GetTimestamp();
         var build = editor ? await Task.Run(() => ProjectScripts.CompileProject(document.Scripts, document.Resources,
             item => File.ReadAllBytes(AssetDisk.Resolve(project.DirectoryPath, item.Path)), false, token,
-            project.CacheProjectDirectory), token)
+            project.CacheProjectDirectory, overlapEmission: true), token)
             .ConfigureAwait(false) : null;
+        var compileMs = editor ? Stopwatch.GetElapsedTime(start).TotalMilliseconds : 0;
         if (!midi && build?.Importers.Count is not > 0)
         {
-            return project;
+            return (project, compileMs, build?.FromCache);
         }
         var imports = await ProjectImports.PrepareAsync(project, build, trusted, token, warmMedia: false).ConfigureAwait(false);
         if (imports.Errors.Count > 0)
@@ -75,7 +78,7 @@ internal static class VersionExport
                 throw new InvalidDataException(string.Join("\n", imports.Errors));
             }
         }
-        return project with { Document = imports.Apply(document) };
+        return (project with { Document = imports.Apply(document) }, compileMs, build?.FromCache);
     }
 
     /// <summary>Freeze sources when queueing a job. The version store retains only design data and can neither store nor inherit script trust.</summary>
@@ -85,10 +88,18 @@ internal static class VersionExport
         token.ThrowIfCancellationRequested();
         var started = Stopwatch.GetTimestamp();
         CheckTrust(project.Document);
+        await using var runtime = new ExportScriptPreparation(project, trusted && versionId is null, token);
+        var refreshMs = 0d;
+        var editorMs = 0d;
+        var variantsMs = 0d;
+        bool? editorCached = null;
         if (versionId is null)
         {
             // Only rebuild current sources. Historical snapshots already contain their selected outputs.
-            project = await RefreshOutputsAsync(project, trusted, token).ConfigureAwait(false);
+            var refresh = Stopwatch.GetTimestamp();
+            (project, editorMs, editorCached) = await RefreshOutputsAsync(project, trusted, token).ConfigureAwait(false);
+            var variants = Stopwatch.GetTimestamp();
+            refreshMs = Stopwatch.GetElapsedTime(refresh, variants).TotalMilliseconds;
             var output = await CompositionVariants.RefreshOutputAsync(project, token).ConfigureAwait(false);
             output.ThrowIfFailed();
             if (output.Conflicts.Length > 0)
@@ -96,6 +107,7 @@ internal static class VersionExport
                 throw new OutputConflictException(output.Conflicts);
             }
             project = project with { Document = output.Document };
+            variantsMs = Stopwatch.GetElapsedTime(variants).TotalMilliseconds;
         }
         var snapshot = await (versionId is null ? FreezeDesignAsync(project, token) :
                 new ProjectVersions(project).OpenAsync(versionId, token))
@@ -108,21 +120,11 @@ internal static class VersionExport
                 throw new InvalidDataException(LanguageCatalog.Format("VersionWrongTimeline", versionId));
             }
             CheckTrust(snapshot.File.Document);
-            bool? fromCache = null;
-            var scripts = snapshot.File.Document.Scripts.Where(script => !script.IsEditorOnly).ToArray();
-            if (scripts.Any(script => script.Kind != "Shader"))
-            {
-                var compiled = await Task.Run(() => ProjectScripts.CompileProject(scripts,
-                    snapshot.File.Document.Resources,
-                    resource => File.ReadAllBytes(AssetDisk.Resolve(snapshot.File.DirectoryPath, resource.Path)), true, token,
-                    snapshot.File.CacheProjectDirectory),
-                    token).ConfigureAwait(false);
-                fromCache = compiled.FromCache;
-                if (!compiled.Success)
-                {
-                    throw new InvalidDataException(compiled.Message);
-                }
-            }
+            snapshot.FreezeProfile.RefreshMs = refreshMs;
+            snapshot.FreezeProfile.EditorCompileMs = editorMs;
+            snapshot.FreezeProfile.EditorCacheHit = editorCached;
+            snapshot.FreezeProfile.VariantsMs = variantsMs;
+            var fromCache = await runtime.ValidateAsync(snapshot, token).ConfigureAwait(false);
             snapshot.RecordPreparation(started, fromCache);
             return snapshot;
         }

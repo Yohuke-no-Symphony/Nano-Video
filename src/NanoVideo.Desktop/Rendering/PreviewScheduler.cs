@@ -34,6 +34,7 @@ internal sealed class PreviewScheduler
         last = Due = -1;
         fullPlayback = false;
         previousCost = 0;
+        Pending?.Sample?.MarkDiscarded("invalidated");
         Pending = null;
     }
 
@@ -49,11 +50,16 @@ internal sealed class PreviewScheduler
     internal void ResetQuality() => adaptive.Reset();
 
     internal PreviewPlan? Select(double position, PreviewQuality quality, bool scrubbing, bool simplified,
-        double recovery, out bool dueChanged, bool priming = false)
+        double recovery, out bool dueChanged, bool priming = false, bool refill = false)
     {
         var due = cadence.SlotAt(position);
-        dueChanged = Buffered && due != Due;
-        Due = due;
+        // A producer can advance the lead using a newer audio reading before the next UI tick.
+        // Leave that tick's position and editor notifications for the normal display path.
+        dueChanged = Buffered && !refill && due != Due;
+        if (!refill)
+        {
+            Due = due;
+        }
         var next = due;
         fullPlayback = Buffered && !priming && !scrubbing && !simplified && quality == PreviewQuality.Full;
         if (Buffered)
@@ -106,6 +112,7 @@ internal sealed class PreviewScheduler
             return null;
         }
         // Replace only pending requests. The pipeline advances state at the source frame rate.
+        Pending?.Sample?.MarkDiscarded("recovery");
         Pending = null;
         last = slot.Index;
         return delay;

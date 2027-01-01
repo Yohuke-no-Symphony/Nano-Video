@@ -77,6 +77,40 @@ public sealed class VfxSimulationTests
     }
 
     [Fact]
+    public void ScrubReusesNearbyFullStepsWithoutChangingFractionalSamplesOrEvictingWholeSeconds()
+    {
+        var settings = new VfxSettings
+        {
+            Seed = 92, Rate = 15.25, Lifetime = 2.3, TrailSeconds = .15, Noise = .1, VelocitySpread = new(.3, .2)
+        };
+        VfxSettings Sample(double time) => settings with { Wind = new(.1, .02 * Math.Sin(time)) };
+        var dense = new VfxSimulation();
+        var reference = new VfxSimulation { CheckpointBudget = 0 };
+        dense.Seek(4, Sample, default, scrubbing: true);
+        Assert.Equal(241, dense.FirstSampleTick(2.4));
+        var previous = dense.AdvancedSteps;
+        for (var i = 0; i <= 60; i++)
+        {
+            var time = 3.942 + i / 60d;
+            var exact = reference.Seek(time, Sample);
+            var actual = dense.Seek(time, Sample, default, scrubbing: true);
+            Assert.Equal(exact.Particles, actual.Particles);
+            Assert.Equal(exact.Trails, actual.Trails);
+            var prior = reference.Capture();
+            var copied = dense.Capture();
+            Assert.Equal(prior.Emitted, copied.Emitted);
+            Assert.Equal(prior.RateRemainder, copied.RateRemainder);
+            Assert.Equal(prior.Tick, copied.Tick);
+            if (i == 0)
+            {
+                Assert.InRange(dense.AdvancedSteps - previous, 1, 14);
+                Assert.True(dense.RestoredCheckpoints > 0);
+            }
+            Assert.True(dense.RetainedCheckpointBytes <= dense.CheckpointBudget);
+        }
+    }
+
+    [Fact]
     public void ScrubAndFollowingFrameRetainMaskedParticlesTrailsAndFractionalEmission()
     {
         var settings = new VfxSettings

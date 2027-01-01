@@ -187,7 +187,7 @@ internal static class OfflineRenderer
                         timings.Transfers.UploadedBytes, timings.Transfers.ReadbackBytes, timings.Transfers.FenceWait);
                 }
             }
-            profile?.Rendered(start, evaluated);
+            profile?.Rendered(start, evaluated, frame.FrameIndex == 0);
         }
     }
 

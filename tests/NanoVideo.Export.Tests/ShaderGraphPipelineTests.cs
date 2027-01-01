@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Frames;
@@ -217,6 +218,10 @@ public sealed class ShaderGraphPipelineTests
         var stride = ShaderPlayback.ScrubStride(60, BYTES, BUDGET, 4);
         Assert.Equal(20, stride);
         Assert.True((240 / stride + 1) * BYTES <= BUDGET);
+        var strides = Enumerable.Range(0, 4)
+            .Select(second => ShaderPlayback.ScrubStride(60, BYTES, BUDGET, 4, second)).ToArray();
+        Assert.Equal([20L, 15, 15, 15], strides);
+        Assert.Equal(BUDGET / BYTES, strides.Sum(step => 60 / step) + 1);
     }
 
     [Theory]
@@ -334,15 +339,21 @@ public sealed class ShaderGraphPipelineTests
             using var pipeline = await FramePipeline.LoadAsync(file, default, true, shaderCache: cache);
             using var reference = await FramePipeline.LoadAsync(file, default, true);
             var expected = new List<SKColor[]>();
-            for (var index = 0; index <= 17; index++)
+            const int LANDING = 16;
+            const int FOLLOWING = 60;
+            for (var index = 0; index <= LANDING + FOLLOWING; index++)
             {
                 expected.Add(Pixels(await reference.EvaluateAsync(new(index, document.FrameRate), default)));
             }
             var background = file with { Document = document with { Sequence = source.Sequence } };
             using var withoutParticles = await FramePipeline.LoadAsync(background, default, true);
             Assert.NotEqual(expected[16], Pixels(await withoutParticles.EvaluateAsync(new(16, document.FrameRate), default)));
-            using var initial = await pipeline.RecordPreviewAsync(new(58, document.FrameRate), default, new() { Exact = true },
+            var cold = new PreviewRender { Exact = true };
+            using var initial = await pipeline.RecordPreviewAsync(new(58, document.FrameRate), default, cold,
                 seek: CancellationToken.None);
+            Assert.Equal(58, cold.OmittedParticleLayers);
+            Assert.Equal(117, cold.ParticleSteps);
+            Assert.Equal(cache.RetainedBytes, cold.CheckpointBytes);
             // Four snapshots fit in half the budget. Seeking to 16 can resume at 15, but drawing 15 itself needs an older state.
             await Check(16, 0);
             await Check(16, 0);
@@ -351,21 +362,35 @@ public sealed class ShaderGraphPipelineTests
             await Check(16, 0);
             Assert.Equal(4, cache.Count);
             Assert.Equal(4 * frameBytes, cache.RetainedBytes);
+            for (var index = LANDING + 1; index <= LANDING + FOLLOWING; index++)
+            {
+                await Check(index, 0);
+            }
 
             if (Environment.GetEnvironmentVariable("NANOVIDEO_TEST_GPU_TEXTURES") == "1")
             {
                 using var straight = await FramePipeline.LoadAsync(file, default, true);
                 using var seek = await FramePipeline.LoadAsync(file, default, true);
                 var frames = new List<SKColor[]>();
-                for (var index = 0; index <= 17; index++)
+                for (var index = 0; index <= LANDING + FOLLOWING; index++)
                 {
                     frames.Add(await Display(straight, index));
                 }
                 await Display(seek, 58);
-                foreach (var index in new[] { 16, 17, 15, 16 })
+                foreach (var index in new[] { 16, 17, 15, 16 }.Concat(Enumerable.Range(LANDING + 1, FOLLOWING)))
                 {
                     Assert.Equal(frames[index], await Display(seek, index));
                 }
+                // Keep transparency fixed so changing the render context alone invalidates a recorded picture.
+                using var cpu = await pipeline.RecordPreviewAsync(new(LANDING, document.FrameRate),
+                    default, new() { Exact = true }, seek: CancellationToken.None, transparent: true);
+                Assert.Equal(frames[LANDING], await Display(pipeline, LANDING));
+                var back = new PreviewRender { Exact = true };
+                using var restored = await pipeline.RecordPreviewAsync(new(LANDING, document.FrameRate),
+                    default, back, seek: CancellationToken.None, transparent: true);
+                Assert.Equal(1, back.FeedbackRestores);
+                Assert.Equal(0, back.ReplayedFrames);
+                Assert.Equal(Pixels(canvas => canvas.DrawPicture(cpu)), Pixels(canvas => canvas.DrawPicture(restored)));
             }
 
             async Task<SKColor[]> Display(FramePipeline producer, int index)
@@ -395,6 +420,85 @@ public sealed class ShaderGraphPipelineTests
                 using var canvas = new SKCanvas(bitmap);
                 draw(canvas);
                 return bitmap.Pixels;
+            }
+        }
+        finally
+        {
+            directory.Delete(true);
+        }
+    }
+
+    [UhdScrubFact]
+    public async Task FullResolutionParticleScrubMatchesEveryPixelOfTheLandingAndNextSixtyFrames()
+    {
+        const int LANDING = 83;
+        const int FOLLOWING = 60;
+        const long BUDGET = 2L * 1024 * 1024 * 1024;
+        var directory = Directory.CreateTempSubdirectory("nv-uhd-history-");
+        try
+        {
+            var source = Document(true, decay: true);
+            var feedback = source.Sequence.Tracks.Single();
+            var particles = new Track(new("55710a82-61ce-4423-ac4a-3d09cbddd9fd"), "Particles", TrackKind.Standard)
+            {
+                Clips = [new Clip(new("cf1244a2-3561-4a9c-8b2f-1cfc674ba4fe"), "Stars", ClipKind.Empty, 0, 5)
+                {
+                    Effects = [new(new("bc3882bc-9496-446b-9bba-b903b82ee27e"), VfxPresets.All[2].Id)
+                    {
+                        Role = EffectRole.VisualEffect
+                    }]
+                }]
+            };
+            var document = source with
+            {
+                Width = 3840, Height = 2160, FrameRate = new(60),
+                Sequence = source.Sequence with
+                {
+                    Tracks = [particles, feedback with { Clips = [feedback.Clips.Single() with { Duration = 5 }] }]
+                }
+            };
+            var file = ProjectCreationService.Create(directory.FullName, document);
+            // Hash every byte so the reference run need not retain sixty-one 4K bitmaps during the seek.
+            var expected = new List<string>();
+            using (var reference = await FramePipeline.LoadAsync(file, default, true))
+            {
+                for (var index = 0; index <= LANDING + FOLLOWING; index++)
+                {
+                    if (await Display(reference, index, null) is { } hash)
+                    {
+                        expected.Add(hash);
+                    }
+                }
+            }
+            Assert.Equal(FOLLOWING + 1, expected.Distinct().Count());
+            using var cache = new ComponentHistory<ShaderPlayback, ShaderCheckpoint>(BUDGET);
+            using var scrub = await FramePipeline.LoadAsync(file, default, true, shaderCache: cache);
+            await Display(scrub, 240, CancellationToken.None);
+            for (var index = LANDING; index <= LANDING + FOLLOWING; index++)
+            {
+                var hash = await Display(scrub, index, CancellationToken.None);
+                Assert.Equal(expected[index - LANDING], hash);
+                Assert.InRange(cache.RetainedBytes, 1, BUDGET);
+            }
+
+            async Task<string?> Display(FramePipeline producer, int index, CancellationToken? seek)
+            {
+                var profile = new PreviewRender { Exact = true };
+                var (commands, frame) = await producer.PrepareDisplayAsync(new(index, document.FrameRate),
+                    default, profile, null, seek);
+                using var picture = commands;
+                using var texture = frame;
+                Assert.NotNull(texture);
+                Assert.Equal(1, profile.OutputDivisor);
+                Assert.False(profile.Simplified);
+                if (index < LANDING || index > LANDING + FOLLOWING)
+                {
+                    return null;
+                }
+                using var image = texture.Readback();
+                using var bitmap = SKBitmap.FromImage(image);
+                Assert.Equal((document.Width, document.Height), (bitmap.Width, bitmap.Height));
+                return Convert.ToHexString(SHA256.HashData(bitmap.GetPixelSpan()));
             }
         }
         finally
@@ -684,6 +788,188 @@ public sealed class ShaderGraphPipelineTests
     }
 
     [Fact]
+    public async Task CancelingStatefulDrivenParticlesKeepsCompleteFeedbackAndInvalidatesEditedSeeds()
+    {
+        var directory = Directory.CreateTempSubdirectory("nv-history-driven-");
+        try
+        {
+            var code = new ScriptAsset(Guid.NewGuid(), "Code", "Emission", """
+                using System;
+                using NanoVideo.Core.Frames;
+                using NanoVideo.Core.Scripting;
+                using NanoVideo.Scripting;
+
+                [AddComponentMenu("Timing/Emission")]
+                [SimulationRate(120)]
+                public sealed class Emission : IStatefulComponent
+                {
+                    private int tick;
+                    [Output("rate", "Rate")]
+                    public double Rate { get; private set; }
+
+                    public void Initialize(FrameContext frame, ComponentInputs inputs) => tick = 0;
+                    public void Advance(FrameContext frame, ComponentInputs inputs, double deltaSeconds) => tick++;
+                    public byte[] CaptureState() => BitConverter.GetBytes(tick);
+                    public void RestoreState(ReadOnlySpan<byte> state) => tick = BitConverter.ToInt32(state);
+                    public void Evaluate(FrameContext frame, ComponentInputs inputs)
+                    {
+                        Rate = 60 + tick % 23;
+                        if (tick == 8)
+                        {
+                            Debug.Log("cancel");
+                        }
+                    }
+                }
+                """, []) { Path = "Assets/Emission.cs" };
+            var component = new ScriptComponent(Guid.NewGuid(), code.Id);
+            var graph = VfxPresets.All[2];
+            var ports = Subgraphs.Ports(graph);
+            var rate = ports.Single(port => VfxPresets.PortId(graph, port) == "VfxRate");
+            var seed = ports.Single(port => VfxPresets.PortId(graph, port) == "VfxSeed");
+            var effect = new EffectInstance(Guid.NewGuid(), graph.Id)
+            {
+                Role = EffectRole.VisualEffect,
+                Drivers = new()
+                {
+                    [rate.Id] = [new(Guid.NewGuid(), DriverOperation.Replace) { ControllerId = component.Id, Output = "rate" }]
+                }
+            };
+            var clip = new Clip(Guid.NewGuid(), "Particles", ClipKind.Empty, 0, 3)
+            {
+                Components = [component], Effects = [effect]
+            };
+            var layer = new Track(Guid.NewGuid(), "FX", TrackKind.Standard) { Clips = [clip] };
+            var source = Document(false);
+            var document = source with
+            {
+                FrameRate = new(60), Width = 160, Height = 90, Scripts = [code],
+                Sequence = source.Sequence with { Tracks = [layer, .. source.Sequence.Tracks] }
+            };
+            var file = ProjectCreationService.Create(directory.FullName, document);
+            using var seek = await FramePipeline.LoadAsync(file, default, true);
+            using var cancellation = new CancellationTokenSource();
+            seek.ScriptLogged += log =>
+            {
+                if (log.Message == "cancel")
+                {
+                    cancellation.Cancel();
+                }
+            };
+            var canceled = new PreviewRender { Exact = true };
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => seek.RecordPreviewAsync(
+                new(90, document.FrameRate), default, canceled, seek: cancellation.Token));
+            Assert.InRange(canceled.FeedbackSteps, 1, 89);
+            Assert.Equal(0, canceled.OmittedParticleLayers);
+            Assert.True(canceled.ParticleInputSamples > 0);
+            Assert.True(canceled.ParticleInputReuses > 0);
+            var cold = new PreviewRender { Exact = true };
+            using var before = await seek.RecordPreviewAsync(new(90, document.FrameRate), default, cold,
+                seek: CancellationToken.None);
+            Assert.Equal(0, cold.OmittedParticleLayers);
+            Assert.Equal(181, canceled.ParticleSteps + cold.ParticleSteps);
+            using var reference = await FramePipeline.LoadAsync(file, default, true);
+            for (var i = 0; i <= 90; i++)
+            {
+                using var sequential = await reference.RecordPreviewAsync(new(i, document.FrameRate), default, null);
+                if (i >= 30)
+                {
+                    using var actual = await seek.RecordPreviewAsync(new(i, document.FrameRate), default,
+                        new() { Exact = true }, seek: CancellationToken.None);
+                    Assert.Equal(Pixels(sequential), Pixels(actual));
+                }
+            }
+            Assert.Equal(1, seek.ComponentWorkerStarts);
+            var updated = TimelineProperties.ChangeEffect(file.Document.Sequence, effect.Id,
+                item => item with { Parameters = new() { [seed.Id] = 569 } });
+            var edited = file.Document with { Sequence = updated };
+            Assert.True(seek.TryUpdateVisuals(edited));
+            using var fresh = await FramePipeline.LoadAsync(file with { Document = edited }, default, true);
+            using var expected = await fresh.RecordPreviewAsync(new(90, document.FrameRate), default, null);
+            var changed = new PreviewRender { Exact = true };
+            using var revised = await seek.RecordPreviewAsync(new(90, document.FrameRate), default, changed,
+                seek: CancellationToken.None);
+            Assert.Equal(0, changed.FeedbackRestores);
+            Assert.Equal(0, changed.ParticleRestores);
+            Assert.Equal(Pixels(expected), Pixels(revised));
+            Assert.NotEqual(Pixels(before), Pixels(revised));
+
+            byte[] Pixels(SKPicture picture)
+            {
+                using var bitmap = new SKBitmap(document.Width, document.Height);
+                using var canvas = new SKCanvas(bitmap);
+                canvas.DrawPicture(picture);
+                return bitmap.Bytes;
+            }
+        }
+        finally
+        {
+            directory.Delete(true);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WarmupTransmitsDynamicMaterialsButElidesUnusedDrawCommandsWithoutSkippingScripts(bool consumesLayer)
+    {
+        var directory = Directory.CreateTempSubdirectory("nv-history-command-");
+        try
+        {
+            var doc = Document(true);
+            var material = doc.Resources.Single().Id;
+            var draw = NodeCatalog.Create("Draw", 0, 0) with
+            {
+                Source = $$"""
+                    if (frame.FrameIndex >= 2 && frame.FrameIndex <= 4)
+                    {
+                        var paint = frame.Materials.CreateInstance(Guid.Parse("{{material}}"));
+                        return new DrawCommand(0, 0, 16, 16, 0xFFFFFFFF) { Material = paint };
+                    }
+                    return new DrawCommand(0, 0, 16, 16, 0xFF00FF00);
+                    """
+            };
+            var output = Subgraphs.Port(false, "Output", "Layer", 0, 0);
+            var graph = new GraphAsset(Guid.NewGuid(), "Script layer", new([draw, output],
+                [new(draw.Id, "layer", output.Id, "value")])) { Kind = GraphKind.Generator };
+            var clip = new Clip(Guid.NewGuid(), "Generator", ClipKind.Effect, 0, 3)
+            {
+                Generator = new(Guid.NewGuid(), graph.Id),
+                Effects = consumesLayer
+                    ? [doc.Sequence.Tracks[0].Clips[0].Effects[0] with { Id = Guid.NewGuid() }]
+                    : []
+            };
+            var track = new Track(Guid.NewGuid(), "Script", TrackKind.Standard) { Clips = [clip] };
+            doc = doc with
+            {
+                Graphs = [.. doc.Graphs, graph],
+                Sequence = doc.Sequence with { Tracks = [track, .. doc.Sequence.Tracks] }
+            };
+            var file = ProjectCreationService.Create(directory.FullName, doc);
+            using var sequential = await FramePipeline.LoadAsync(file, default, true);
+            using var scrub = await FramePipeline.LoadAsync(file, default, true);
+            var expected = new List<SKColor>();
+            for (var i = 0; i <= 5; ++i)
+            {
+                expected.Add(Pixel(await sequential.EvaluateAsync(new(i, doc.FrameRate), default)));
+            }
+            var request = new PreviewRender { Exact = true };
+            using var reached = await scrub.RecordPreviewAsync(new(4, doc.FrameRate), default, request, seek: CancellationToken.None);
+            Assert.Equal(expected[4], Pixel(canvas => canvas.DrawPicture(reached)));
+            Assert.Equal(4, request.FeedbackScriptCalls);
+            Assert.Equal(consumesLayer ? 0 : 2, request.OmittedDrawCommands);
+            var next = new PreviewRender { Exact = true };
+            using var following = await scrub.RecordPreviewAsync(new(5, doc.FrameRate), default, next, seek: CancellationToken.None);
+            Assert.Equal(expected[5], Pixel(canvas => canvas.DrawPicture(following)));
+            Assert.Equal(!consumesLayer, expected[5] == SKColors.Lime);
+            Assert.Equal(0, next.OmittedDrawCommands);
+        }
+        finally
+        {
+            directory.Delete(true);
+        }
+    }
+
+    [Fact]
     public async Task FirstSeekIntoDrawCommandHistoryMatchesSequentialAndIndependentWorker()
     {
         var dir = Directory.CreateTempSubdirectory("nv-draw-history-");
@@ -737,7 +1023,7 @@ public sealed class ShaderGraphPipelineTests
         return bitmap.GetPixel(8, 8);
     }
 
-    private static ProjectDocument Document(bool linked)
+    private static ProjectDocument Document(bool linked, bool decay = false)
     {
         var old = ShaderGraphs.CreateNode("ShaderHistory", 0, 0);
         var history = ShaderGraphs.CreateNode("ShaderSample", 0, 0);
@@ -745,7 +1031,12 @@ public sealed class ShaderGraphPipelineTests
         var source = ShaderGraphs.CreateNode("ShaderSample", 0, 0);
         var amount = ShaderGraphs.Property("Amount", "Number", 0, 0);
         var clock = ShaderGraphs.CreateNode("ShaderTime", 0, 0);
-        var entry = ShaderGraphs.Function(ShaderGraphs.CreateNode("ShaderFunction", 0, 0), """
+        var entry = ShaderGraphs.Function(ShaderGraphs.CreateNode("ShaderFunction", 0, 0), decay ? """
+            float4 Trail(float4 before, float4 layerColor, float gain, float t)
+            {
+                return float4(before.r * 0.9 + layerColor.r * gain, before.g * 0.8 + (t + 1) / 32, before.b * 0.95 + 0.03125, 1);
+            }
+            """ : """
             float4 Trail(float4 before, float4 layerColor, float gain, float t)
             {
                 return float4(before.r + layerColor.r * gain, before.g + (t + 1) / 32, before.b + 0.03125, 1);

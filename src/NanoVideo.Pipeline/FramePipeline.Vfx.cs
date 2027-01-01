@@ -80,9 +80,14 @@ internal sealed partial class FramePipeline
                 };
                 vfxInstances[key] = state;
             }
+            var sampling = request is null ? 0 : Stopwatch.GetTimestamp();
             var history = effect.Drivers.Count == 0 && state.Source is null ? null :
                 await SampleComponentHistoryAsync(origin, target, VfxSimulation.STEPS_PER_SECOND, token, simulationToken,
                     state.Simulation.FirstSampleTick(target)).ConfigureAwait(false);
+            if (request is not null && history is not null)
+            {
+                request.ParticleInputs += Stopwatch.GetElapsedTime(sampling);
+            }
 
             var definitions = revision?.Properties ?? propertySet;
             PropertyFrame? Properties(double time)
@@ -157,10 +162,17 @@ internal sealed partial class FramePipeline
             };
             simulationToken.ThrowIfCancellationRequested();
             var started = request is null ? 0 : Stopwatch.GetTimestamp();
-            result = state.Simulation.Seek(target, state.Program.Bind(inputs), simulationToken);
+            var steps = state.Simulation.AdvancedSteps;
+            var restores = state.Simulation.RestoredCheckpoints;
+            result = state.Simulation.Seek(target, state.Program.Bind(inputs), simulationToken,
+                scrubbing: previewRecording.Value?.Seek is not null);
             if (request is not null)
             {
                 request.Simulation += Stopwatch.GetElapsedTime(started);
+                request.ParticleSteps += state.Simulation.AdvancedSteps - steps;
+                request.ParticleRestores += (int)(state.Simulation.RestoredCheckpoints - restores);
+                request.ParticlePeakCheckpointBytes = Math.Max(request.ParticlePeakCheckpointBytes,
+                    state.Simulation.RetainedCheckpointBytes);
             }
             if (result.Settings.Content is not null || result.Settings.Force is not null)
             {

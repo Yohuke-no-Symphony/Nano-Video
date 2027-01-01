@@ -2,6 +2,31 @@ namespace NanoVideo.Desktop.Ui.Tests;
 
 internal static class PlaybackWindow
 {
+    internal static IEnumerable<(string Phase, int Seconds, bool Report)> Runs(int seconds, bool coldOnly, bool warmOnly)
+    {
+        yield return ("cold", coldOnly ? seconds : Math.Min(seconds, 30), !warmOnly);
+        if (!coldOnly)
+        {
+            yield return ("warm", seconds, true);
+        }
+    }
+
+    internal static long LongestMiss(long first, long end, IEnumerable<long> onTime)
+    {
+        var next = first;
+        var longest = 0L;
+        foreach (var slot in onTime)
+        {
+            if (slot < next || slot >= end)
+            {
+                continue;
+            }
+            longest = Math.Max(longest, slot - next);
+            next = slot + 1;
+        }
+        return Math.Max(longest, end - next);
+    }
+
     internal static string Status(long slot, int fps, double audioSeconds)
     {
         // Subtracting the start before converting to milliseconds can round across the next boundary.

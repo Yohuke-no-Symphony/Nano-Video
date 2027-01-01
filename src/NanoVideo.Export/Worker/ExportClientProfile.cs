@@ -33,6 +33,7 @@ internal sealed class ExportClientProfile(ExportProfile profile, ExportPreparati
             if (preparation.Started != 0)
             {
                 sample["freezeMs"] = Ms(beginning, preparation.Frozen);
+                sample["freeze"] = JsonSerializer.SerializeToNode(preparation.Freeze);
                 sample["queueMs"] = Ms(preparation.Frozen, preparation.Dequeued);
                 sample["frozenInputCheckMs"] = Ms(preparation.Dequeued, started);
                 sample["freezeScriptCacheHit"] = preparation.ScriptCacheHit;

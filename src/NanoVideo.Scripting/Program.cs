@@ -75,6 +75,10 @@ internal static class Program
                         current = next;
                     }
                     result = Execute(request, project, current, writer, assets);
+                    if (request.HistoryOnly)
+                    {
+                        result = result.ForHistory();
+                    }
                 }
                 catch (Exception exception)
                 {

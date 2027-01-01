@@ -30,16 +30,62 @@ internal static partial class PlaybackProbe
         var document = project.Document;
         var sequence = document.Sequence;
         var duration = sequence.Tracks.SelectMany(t => t.Clips).Max(c => c.End);
-        var particles = new Track(Guid.NewGuid(), "Particle stress", TrackKind.Standard)
+        // Keep the same simulation instance IDs and preset seed in every comparison.
+        var particles = new Track(new("55710a82-61ce-4423-ac4a-3d09cbddd9fd"), "Particle stress", TrackKind.Standard)
         {
-            Clips = [new Clip(Guid.NewGuid(), "Stars", ClipKind.Empty, 0, duration)
+            Clips = [new Clip(new("cf1244a2-3561-4a9c-8b2f-1cfc674ba4fe"), "Stars", ClipKind.Empty, 0, duration)
             {
-                Effects = [new(Guid.NewGuid(), VfxPresets.All[2].Id) { Role = EffectRole.VisualEffect }]
+                Effects = [new(new("bc3882bc-9496-446b-9bba-b903b82ee27e"), VfxPresets.All[2].Id) { Role = EffectRole.VisualEffect }]
             }]
         };
         return project with
         {
             Document = document with { Sequence = sequence with { Tracks = [particles, .. sequence.Tracks] } }
+        };
+    }
+
+    private static ProjectFile AddFeedbackStress(ProjectFile project)
+    {
+        var document = project.Document;
+        var sequence = document.Sequence;
+        var duration = sequence.Tracks.SelectMany(t => t.Clips).Max(c => c.End);
+        var old = ShaderGraphs.CreateNode("ShaderHistory", 0, 0);
+        var history = ShaderGraphs.CreateNode("ShaderSample", 0, 0);
+        var clock = ShaderGraphs.CreateNode("ShaderTime", 0, 0);
+        var entry = ShaderGraphs.Function(ShaderGraphs.CreateNode("ShaderFunction", 0, 0), """
+            float4 Trail(float4 before, float t)
+            {
+                return float4(before.r * 0.9 + 0.05 * (1 + sin(t)), 0.1, 0.2, 0.15);
+            }
+            """, "Trail");
+        var compute = ShaderGraphs.CreateNode("ShaderCompute", 0, 0);
+        var sample = ShaderGraphs.CreateNode("ShaderSample", 0, 0);
+        var pixel = ShaderGraphs.CreateNode("ShaderPixel", 0, 0);
+        var graph = new GraphAsset(new("7a5232cc-dc56-411b-a0ab-75854fbd876c"), "Feedback stress", new(
+            [old, history, clock, entry, compute, sample, pixel],
+            [
+                new(old.Id, "texture", history.Id, "texture"),
+                new(history.Id, "value", entry.Id, "before"),
+                new(clock.Id, "time", entry.Id, "t"),
+                new(entry.Id, "value", compute.Id, "color"),
+                new(compute.Id, "texture", sample.Id, "texture"),
+                new(sample.Id, "value", pixel.Id, "color")
+            ])) { Kind = GraphKind.Shader };
+        var track = new Track(new("f4bc196a-f545-42f2-88a7-ee8a93cb1d5e"), "Feedback stress", TrackKind.Standard)
+        {
+            Clips = [new Clip(new("f3b91598-9512-4488-8494-046e6a7b7efa"), "Trail", ClipKind.Shape, 0, duration)
+            {
+                Shape = new(),
+                Effects = [new(new("64e05236-e3ba-4cab-bbfd-e948bf22f89b"), graph.Id) { Role = EffectRole.ShaderGraph }]
+            }]
+        };
+        return project with
+        {
+            Document = document with
+            {
+                Graphs = [.. document.Graphs, graph],
+                Sequence = sequence with { Tracks = [track, .. sequence.Tracks] }
+            }
         };
     }
 

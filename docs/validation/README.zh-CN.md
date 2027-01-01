@@ -4,6 +4,8 @@
 
 ## 2027-01-01 · GPU 预览与硬件导出
 
+[导出启动、长时间播放与粒子拖动](gpu-playback-startup.zh-CN.md)记录与 `08f711a` 的对照数据及复测步骤。
+
 [GPU 管线验收](gpu-pipeline.zh-CN.md)记录 Apple 和 Intel 显卡的原生窗口、独立导出、拖动和导出计时、已知限制，以及在 NVIDIA 和 AMD 设备上的复测步骤。
 
 ## 2026-12-30 · 渲染管线
