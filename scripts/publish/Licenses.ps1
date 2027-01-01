@@ -74,6 +74,13 @@ function Copy-NanoVideoLicenses
 {
     param([object] $Environment, [string] $Destination, [string] $ManagedDirectory)
     $notices = [IO.Directory]::CreateDirectory("$Destination/licenses").FullName
+    if ($IsWindows)
+    {
+        foreach ($name in 'LICENSE','third-party-programs.txt')
+        {
+            Assert-NonemptyFile "$notices/onevpl/$name"
+        }
+    }
     foreach ($name in 'LICENSE','THIRD-PARTY-NOTICES.md','THIRD-PARTY-NOTICES.zh-CN.md','native/sdk-dependencies.json','native/ffmpeg-toolchain.json')
     {
         $source = "$script:RepositoryRoot/$name"

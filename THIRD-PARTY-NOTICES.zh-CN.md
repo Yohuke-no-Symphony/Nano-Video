@@ -6,6 +6,10 @@
 
 [Noto Sans SC 2.004](Fonts/NotoSansSC/OFL.txt) 和 [Noto Serif SC 2.003](Fonts/NotoSerifSC/OFL.txt) 是未经修改的可变字体，按 SIL Open Font License 1.1 分发。字体文件和各自的版权及许可文本位于应用的 `Fonts/` 目录。向他人分发字体时请一并保留对应的许可文本。
 
+## Intel oneVPL
+
+Windows 版本链接 [Intel oneVPL dispatcher 2.17.0](https://github.com/intel/libvpl/releases/tag/v2.17.0) 来建立 Quick Sync 硬件会话。Copyright (c) 2020 Intel Corporation，采用 MIT 许可。许可与第三方声明见 `licenses/onevpl/`。
+
 ## AegiNext
 
 NanoVideo 的原生媒体、依赖准备和安装器参考或改编自 [AegiNext](https://github.com/Yohuke-no-Symphony/Aegisub-NEXT/tree/dc09609d4965f10d496a780c859d26b3b7b3d2c0)，基准提交为 `dc09609d4965f10d496a780c859d26b3b7b3d2c0`。原作由 AegiNext 项目贡献者编写，随附 [GNU GPL v3](LICENSE)。

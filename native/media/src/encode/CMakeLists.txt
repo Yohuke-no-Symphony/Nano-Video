@@ -1,1 +1,12 @@
 target_sources(nanovideo_media PRIVATE encoder.cpp backend.cpp muxer.cpp)
+if(APPLE)
+    target_sources(nanovideo_media PRIVATE metal_encoder.mm)
+    set_property(SOURCE metal_encoder.mm TARGET_DIRECTORY nanovideo_media APPEND PROPERTY COMPILE_OPTIONS -fobjc-arc)
+    target_link_libraries(nanovideo_media PRIVATE
+        "-framework Metal" "-framework Foundation" "-framework CoreVideo" "-framework IOSurface")
+elseif(WIN32)
+    include(onevpl.cmake)
+    nv_add_onevpl()
+    target_sources(nanovideo_media PRIVATE d3d_encoder.cpp qsv_device.cpp)
+    target_link_libraries(nanovideo_media PRIVATE d3d11 dxgi d3dcompiler VPL ole32 gdi32 uuid)
+endif()

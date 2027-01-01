@@ -49,6 +49,9 @@ typedef struct nv_encode_config
 /* Paths and titles are UTF-8. The caller owns both output paths, including cleanup on failure. */
 NV_API int32_t nv_encoder_create(const nv_encode_config *config, const char *video_path, nv_encoder **encoder,
     char *error, int32_t capacity);
+/* Same-device hardware frames only. The session retains the MTLDevice or ID3D11Device. */
+NV_API int32_t nv_encoder_create_gpu(const nv_encode_config *config, const char *video_path, void *device,
+    nv_encoder **encoder, char *error, int32_t capacity);
 NV_API const char *nv_encoder_name(const nv_encoder *encoder);
 NV_API const char *nv_encoder_fallback(const nv_encoder *encoder);
 NV_API const char *nv_encoder_error(const nv_encoder *encoder);
@@ -56,6 +59,8 @@ NV_API int32_t nv_encoder_chapter(nv_encoder *encoder, int64_t start_ms, int64_t
 /* BGRA is borrowed for this call only. Alpha, when enabled, requires straight BGRA.
    Frame indices start at zero and increase by one. */
 NV_API int32_t nv_encoder_push(nv_encoder *encoder, const uint8_t *bgra, uint64_t bytes, int32_t stride, int64_t index);
+/* Borrow a completed single-sample BGRA8Unorm MTLTexture or ID3D11Texture2D for this call only. */
+NV_API int32_t nv_encoder_push_gpu(nv_encoder *encoder, void *texture, int64_t index);
 /* Flushes and closes the video, then muxes the optional first audio stream into the chosen container. */
 NV_API int32_t nv_encoder_mux(nv_encoder *encoder, const char *output_path, const char *audio_path);
 /* Only cancellation can run concurrently. Destroy after all calls have returned. */

@@ -2,14 +2,18 @@
 #include "nv_encode.h"
 
 #include <atomic>
+#include <deque>
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <vector>
 
 extern "C" {
 #include <libavcodec/avcodec.h>
+#include <libavcodec/bsf.h>
 #include <libavformat/avformat.h>
+#include <libavutil/hwcontext.h>
 #include <libavutil/opt.h>
 #include <libswscale/swscale.h>
 }
@@ -70,18 +74,39 @@ struct CodecDeleter
 };
 using Codec = std::unique_ptr<AVCodecContext, CodecDeleter>;
 
+struct FrameDeleter
+{
+    void operator()(AVFrame *frame) const { av_frame_free(&frame); }
+};
+
+struct GpuConverter
+{
+    virtual ~GpuConverter() = default;
+    virtual void Convert(void *texture, AVFrame *frame) = 0;
+};
+
+std::unique_ptr<GpuConverter> CreateGpuConverter(void *device, AVCodecContext *codec, std::string_view backend);
+#if defined(_WIN32)
+void FilterGpuEncoders(void *device, std::vector<const char *> &candidates);
+void BindIntelSession(void *device, uint32_t deviceId, AVCodecContext *codec);
+void OpenIntelUploadSession(AVCodecContext *codec);
+#endif
 int Interrupt(void *opaque);
-Codec OpenCodec(const nv_encode_config &config, std::string &failures);
+Codec OpenCodec(const nv_encode_config &config, std::string &failures, void *device,
+    std::unique_ptr<GpuConverter> &converter);
 }
 
 struct nv_encoder
 {
     std::atomic<bool> cancelled{false};
+    std::unique_ptr<nv::encode::GpuConverter> converter;
+    std::deque<std::unique_ptr<AVFrame, nv::encode::FrameDeleter>> inFlight;
     nv::encode::Codec codec;
     nv::encode::Output video;
     AVFrame *frame = nullptr;
     AVFrame *staging = nullptr;
     AVPacket *packet = nullptr;
+    AVBSFContext *colorMetadata = nullptr;
     SwsContext *scale = nullptr;
     std::vector<nv::encode::Chapter> chapters;
     std::string videoPath;
@@ -91,10 +116,14 @@ struct nv_encoder
     int64_t submitted = 0;
     int64_t written = 0;
     bool finished = false;
+    bool retainFrames = false;
 
     ~nv_encoder();
-    void Open(const nv_encode_config &config, const char *path);
+    void Open(const nv_encode_config &config, const char *path, void *device);
+    void SetFrameProperties();
     void Push(const uint8_t *pixels, uint64_t length, int32_t stride, int64_t index);
+    void PushGpu(void *texture, int64_t index);
+    void Submit(int64_t index);
     void Receive(bool draining);
     void Mux(const char *outputPath, const char *audioPath);
     void CheckCancel() const;

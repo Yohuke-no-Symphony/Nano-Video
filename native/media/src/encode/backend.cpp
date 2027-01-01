@@ -128,10 +128,20 @@ void HardwareOptions(const nv_encode_config &config, AVCodecContext *context, Di
     }
     else if (backend.ends_with("_qsv"))
     {
-        Dictionary device;
-        device.Set("child_device_type", "d3d11va");
-        Check(av_hwdevice_ctx_create(&context->hw_device_ctx, AV_HWDEVICE_TYPE_QSV, "hw_any", device.value, 0),
-            "Open hardware QSV device");
+        if (!context->hw_frames_ctx)
+        {
+            Dictionary device;
+            device.Set("child_device_type", "d3d11va");
+            const auto result = av_hwdevice_ctx_create(&context->hw_device_ctx, AV_HWDEVICE_TYPE_QSV, "hw_any", device.value, 0);
+#ifdef _WIN32
+            if (result < 0)
+            {
+                OpenIntelUploadSession(context);
+            }
+#else
+            Check(result, "Open hardware QSV device");
+#endif
+        }
         options.Set("preset", speed < 5 ? "fast" : speed > 5 ? "slow" : "medium");
         for (const auto *key : {"look_ahead", "vcm", "low_delay_brc"})
         {
@@ -146,9 +156,15 @@ void HardwareOptions(const nv_encode_config &config, AVCodecContext *context, Di
         options.Set("quality", speed < 5 ? "speed" : speed > 5 ? "quality" : "balanced");
         options.Set("rc", cbr ? "cbr" : "vbr_peak");
     }
+    else if (backend.ends_with("_mf"))
+    {
+        options.Set("hw_encoding", "1");
+        options.Set("rate_control", cbr ? "cbr" : "pc_vbr");
+    }
 }
 
-Codec TryCodec(const nv_encode_config &config, const char *name, bool software)
+Codec TryCodec(const nv_encode_config &config, const char *name, bool software, void *device,
+    std::unique_ptr<GpuConverter> &converter)
 {
     const AVCodec *encoder = avcodec_find_encoder_by_name(name);
     Require(encoder, "Encoder not present in the FFmpeg SDK");
@@ -171,6 +187,7 @@ Codec TryCodec(const nv_encode_config &config, const char *name, bool software)
     context->color_trc = AVCOL_TRC_BT709;
     context->chroma_sample_location = AVCHROMA_LOC_LEFT;
     context->pix_fmt = software ? AV_PIX_FMT_YUV420P : AV_PIX_FMT_NV12;
+    auto candidate = device ? CreateGpuConverter(device, context.get(), name) : nullptr;
     if (config.codec >= NV_ENCODE_PRORES_4444)
     {
         context->pix_fmt = config.alpha ? AV_PIX_FMT_YUVA444P10LE : AV_PIX_FMT_YUV444P10LE;
@@ -220,11 +237,13 @@ Codec TryCodec(const nv_encode_config &config, const char *name, bool software)
                 "Encoder did not preserve bitrate control parameters");
         }
     }
+    converter = std::move(candidate);
     return context;
 }
 }
 
-Codec OpenCodec(const nv_encode_config &config, std::string &failures)
+Codec OpenCodec(const nv_encode_config &config, std::string &failures, void *device,
+    std::unique_ptr<GpuConverter> &converter)
 {
     std::vector<const char *> candidates;
     if (config.mode != NV_ENCODE_CPU && config.rate_control != NV_RATE_QUALITY)
@@ -242,13 +261,24 @@ Codec OpenCodec(const nv_encode_config &config, std::string &failures)
             case NV_ENCODE_VP9: candidates = {"vp9_qsv"}; break;
             case NV_ENCODE_AV1: candidates = {"av1_nvenc", "av1_qsv", "av1_amf"}; break;
         }
+        if (device && config.mode == NV_ENCODE_AUTO &&
+            (config.codec == NV_ENCODE_H264 || config.codec == NV_ENCODE_HEVC))
+        {
+            // The Intel hardware MFT accepts direct D3D11 input even when the
+            // oneVPL dispatcher cannot match this adapter to a QSV session.
+            candidates.push_back(config.codec == NV_ENCODE_H264 ? "h264_mf" : "hevc_mf");
+        }
+        if (device)
+        {
+            FilterGpuEncoders(device, candidates);
+        }
 #endif
-        if (candidates.empty() && config.mode == NV_ENCODE_GPU)
+        if (candidates.empty() && (config.mode == NV_ENCODE_GPU || device))
         {
             throw Error(NV_ENCODE_UNAVAILABLE, "No hardware encoders supported for this codec on this platform");
         }
     }
-    if (config.mode != NV_ENCODE_GPU)
+    if (!device && config.mode != NV_ENCODE_GPU)
     {
         candidates.push_back(SOFTWARE[config.codec]);
     }
@@ -256,7 +286,7 @@ Codec OpenCodec(const nv_encode_config &config, std::string &failures)
     {
         try
         {
-            return TryCodec(config, name, std::string_view(name) == SOFTWARE[config.codec]);
+            return TryCodec(config, name, std::string_view(name) == SOFTWARE[config.codec], device, converter);
         }
         catch (const Error &problem)
         {

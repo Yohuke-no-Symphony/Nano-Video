@@ -51,6 +51,7 @@ void Output::Finish()
 
 nv_encoder::~nv_encoder()
 {
+    av_bsf_free(&colorMetadata);
     av_packet_free(&packet);
     av_frame_free(&frame);
     av_frame_free(&staging);
@@ -65,7 +66,7 @@ void nv_encoder::CheckCancel() const
     }
 }
 
-void nv_encoder::Open(const nv_encode_config &config, const char *path)
+void nv_encoder::Open(const nv_encode_config &config, const char *path, void *device)
 {
     Require(nv_media_check_runtime() == 0, "FFmpeg runtime mismatch");
     Require(config.codec >= NV_ENCODE_H264 && config.codec <= NV_ENCODE_PRORES_4444_XQ, "Invalid video codec");
@@ -93,10 +94,12 @@ void nv_encoder::Open(const nv_encode_config &config, const char *path)
     Require(config.width > 0 && config.height > 0 && config.width <= std::numeric_limits<int32_t>::max() / 4 &&
         config.width % 2 == 0 && config.height % 2 == 0, "Expected an even canvas");
     Require(config.fps_num > 0 && config.fps_den > 0, "Invalid frame rate");
+    Require(!device || (config.mode != NV_ENCODE_CPU && !prores && config.rate_control != NV_RATE_QUALITY),
+        "Texture input requires a hardware encoder");
     container = config.container;
     video.Create(path, "nut", cancelled);
     videoPath = path;
-    codec = OpenCodec(config, fallback);
+    codec = OpenCodec(config, fallback, device, converter);
     AVStream *stream = avformat_new_stream(video.format, nullptr);
     frame = av_frame_alloc();
     packet = av_packet_alloc();
@@ -107,17 +110,39 @@ void nv_encoder::Open(const nv_encode_config &config, const char *path)
     stream->time_base = codec->time_base;
     stream->avg_frame_rate = stream->r_frame_rate = codec->framerate;
     Check(avcodec_parameters_from_context(stream->codecpar, codec.get()), "Read encoder parameters");
-    frame->width = codec->width;
-    frame->height = codec->height;
-    frame->format = codec->pix_fmt;
-    frame->time_base = codec->time_base;
-    frame->sample_aspect_ratio = codec->sample_aspect_ratio;
-    frame->color_range = codec->color_range;
-    frame->colorspace = codec->colorspace;
-    frame->color_primaries = codec->color_primaries;
-    frame->color_trc = codec->color_trc;
-    frame->chroma_location = codec->chroma_sample_location;
-    frame->alpha_mode = codec->alpha_mode;
+    if (converter)
+    {
+        retainFrames = std::string_view(codec->codec->name).ends_with("_mf");
+        const bool vp9 = codec->codec_id == AV_CODEC_ID_VP9;
+        if (vp9 || (retainFrames && codec->codec_id == AV_CODEC_ID_HEVC))
+        {
+            // Hardware VP9 and some HEVC MFTs emit unspecified colors in the
+            // bitstream, overriding the container's BT.709 metadata on decode.
+            const auto *filter = av_bsf_get_by_name(vp9 ? "vp9_metadata" : "hevc_metadata");
+            Require(filter, "Missing color metadata filter");
+            Check(av_bsf_alloc(filter, &colorMetadata), "Allocate color metadata filter");
+            Check(avcodec_parameters_copy(colorMetadata->par_in, stream->codecpar), "Read video parameters");
+            colorMetadata->time_base_in = codec->time_base;
+            if (vp9)
+            {
+                Check(av_opt_set(colorMetadata->priv_data, "color_space", "bt709", 0), "Set VP9 matrix");
+                Check(av_opt_set(colorMetadata->priv_data, "color_range", "tv", 0), "Set VP9 range");
+            }
+            else
+            {
+                for (const auto *key : {"colour_primaries", "transfer_characteristics", "matrix_coefficients"})
+                {
+                    Check(av_opt_set_int(colorMetadata->priv_data, key, 1, 0), key);
+                }
+                Check(av_opt_set_int(colorMetadata->priv_data, "video_full_range_flag", 0, 0), "Set HEVC video range");
+            }
+            Check(av_bsf_init(colorMetadata), "Initialize color metadata filter");
+            Check(avcodec_parameters_copy(stream->codecpar, colorMetadata->par_out), "Set video parameters");
+        }
+        video.Begin(path, nullptr);
+        return;
+    }
+    SetFrameProperties();
     Check(av_frame_get_buffer(frame, 0), "Allocate encoder frame");
     scale = sws_getContext(config.width, config.height, AV_PIX_FMT_BGRA, config.width, config.height,
         codec->pix_fmt, SWS_BICUBIC, nullptr, nullptr, nullptr);
@@ -131,6 +156,21 @@ void nv_encoder::Open(const nv_encode_config &config, const char *path)
     video.Begin(path, nullptr);
 }
 
+void nv_encoder::SetFrameProperties()
+{
+    frame->width = codec->width;
+    frame->height = codec->height;
+    frame->format = codec->pix_fmt;
+    frame->time_base = codec->time_base;
+    frame->sample_aspect_ratio = codec->sample_aspect_ratio;
+    frame->color_range = codec->color_range;
+    frame->colorspace = codec->colorspace;
+    frame->color_primaries = codec->color_primaries;
+    frame->color_trc = codec->color_trc;
+    frame->chroma_location = codec->chroma_sample_location;
+    frame->alpha_mode = codec->alpha_mode;
+}
+
 void nv_encoder::Receive(bool draining)
 {
     for (;;)
@@ -142,17 +182,27 @@ void nv_encoder::Receive(bool draining)
             return;
         }
         Check(status, "Receive encoded frame");
+        if (colorMetadata)
+        {
+            Check(av_bsf_send_packet(colorMetadata, packet), "Set color metadata");
+            Check(av_bsf_receive_packet(colorMetadata, packet), "Receive video packet");
+        }
         Require(packet->pts == written, "Encoder did not preserve ordered frame timestamps");
         packet->duration = 1;
         av_packet_rescale_ts(packet, codec->time_base, video.format->streams[0]->time_base);
         packet->stream_index = 0;
         Check(av_interleaved_write_frame(video.format, packet), "Write encoded video");
+        if (!inFlight.empty())
+        {
+            inFlight.pop_front();
+        }
         ++written;
     }
 }
 
 void nv_encoder::Push(const uint8_t *pixels, uint64_t length, int32_t stride, int64_t index)
 {
+    Require(!converter, "Texture input session cannot accept CPU frames");
     Require(!finished && index == submitted && index < INT64_MAX, "Frame index out of order");
     const int row = codec->width * 4;
     Require(pixels && stride >= row, "Invalid BGRA stride");
@@ -183,8 +233,36 @@ void nv_encoder::Push(const uint8_t *pixels, uint64_t length, int32_t stride, in
     const int lines = sws_scale(scale, source, strides, 0, codec->height, frame->data, frame->linesize);
     Check(lines, "Convert BGRA frame");
     Require(lines == codec->height, "Incomplete BGRA conversion");
+    Submit(index);
+}
+
+void nv_encoder::PushGpu(void *texture, int64_t index)
+{
+    Require(converter && texture, "Missing GPU encoder or input texture");
+    Require(!finished && index == submitted && index < INT64_MAX, "Frame index out of order");
+    av_frame_unref(frame);
+    Check(av_hwframe_get_buffer(codec->hw_frames_ctx, frame, 0), "Acquire hardware encoder frame");
+    SetFrameProperties();
+    converter->Convert(texture, frame);
+    CheckCancel();
+    Submit(index);
+}
+
+void nv_encoder::Submit(int64_t index)
+{
     frame->pts = index;
     frame->duration = 1;
+    if (retainFrames)
+    {
+        // Media Foundation retains the D3D11 texture, not the AVBufferRef
+        // that controls FFmpeg's pool. Hold the lease until its packet arrives.
+        std::unique_ptr<AVFrame, FrameDeleter> lease(av_frame_clone(frame));
+        if (!lease)
+        {
+            throw std::bad_alloc();
+        }
+        inFlight.push_back(std::move(lease));
+    }
     Check(avcodec_send_frame(codec.get(), frame), "Submit video frame");
     ++submitted;
     Receive(false);
@@ -246,8 +324,8 @@ int32_t Invoke(nv_encoder *encoder, Action action) noexcept
 }
 }
 
-int32_t nv_encoder_create(const nv_encode_config *config, const char *path, nv_encoder **encoder,
-    char *error, int32_t capacity)
+static int32_t CreateEncoder(const nv_encode_config *config, const char *path, nv_encoder **encoder,
+    char *error, int32_t capacity, bool gpu, void *device)
 {
     if (encoder)
     {
@@ -256,10 +334,23 @@ int32_t nv_encoder_create(const nv_encode_config *config, const char *path, nv_e
     return Guard(error, capacity, [&]()
     {
         Require(config && config->size == sizeof(nv_encode_config) && encoder, "Invalid encoder configuration");
+        Require(!gpu || device, "Missing GPU encoding device");
         auto created = std::make_unique<nv_encoder>();
-        created->Open(*config, path);
+        created->Open(*config, path, device);
         *encoder = created.release();
     });
+}
+
+int32_t nv_encoder_create(const nv_encode_config *config, const char *path, nv_encoder **encoder,
+    char *error, int32_t capacity)
+{
+    return CreateEncoder(config, path, encoder, error, capacity, false, nullptr);
+}
+
+int32_t nv_encoder_create_gpu(const nv_encode_config *config, const char *path, void *device,
+    nv_encoder **encoder, char *error, int32_t capacity)
+{
+    return CreateEncoder(config, path, encoder, error, capacity, true, device);
 }
 
 const char *nv_encoder_name(const nv_encoder *encoder)
@@ -290,6 +381,11 @@ int32_t nv_encoder_chapter(nv_encoder *encoder, int64_t start, int64_t end, cons
 int32_t nv_encoder_push(nv_encoder *encoder, const uint8_t *bgra, uint64_t bytes, int32_t stride, int64_t index)
 {
     return Invoke(encoder, [&]() { encoder->Push(bgra, bytes, stride, index); });
+}
+
+int32_t nv_encoder_push_gpu(nv_encoder *encoder, void *texture, int64_t index)
+{
+    return Invoke(encoder, [&]() { encoder->PushGpu(texture, index); });
 }
 
 int32_t nv_encoder_mux(nv_encoder *encoder, const char *outputPath, const char *audioPath)

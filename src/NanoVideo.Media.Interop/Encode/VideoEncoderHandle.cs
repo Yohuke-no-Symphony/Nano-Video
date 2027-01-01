@@ -22,18 +22,34 @@ public sealed class VideoEncoderHandle : SafeHandleZeroOrMinusOneIsInvalid
         int fpsDenominator, bool hevc, int mode) =>
         Open(videoPath, width, height, fpsNumerator, fpsDenominator, hevc ? 1 : 0, mode, 0, 0, 17, 0, 2, false);
 
+    /// <summary>Open an H.264 or HEVC texture input session on an MTLDevice or ID3D11Device.</summary>
+    public static VideoEncoderHandle OpenGpu(string videoPath, int width, int height, int fpsNumerator,
+        int fpsDenominator, bool hevc, int mode, nint device) =>
+        OpenGpu(videoPath, width, height, fpsNumerator, fpsDenominator, hevc ? 1 : 0, mode, 0, 0, 17, 0, 2, false, device);
+
     /// <summary>Create a session for the codec, container and rate control. Alpha input uses straight BGRA.</summary>
-    public static unsafe VideoEncoderHandle Open(string path, int width, int height, int fpsNumerator, int fpsDenominator,
-        int codec, int mode, int container, int rateControl, int quality, int videoBitrate, int speed, bool alpha)
+    public static VideoEncoderHandle Open(string path, int width, int height, int fpsNumerator, int fpsDenominator,
+        int codec, int mode, int container, int rateControl, int quality, int videoBitrate, int speed, bool alpha) =>
+        Create(path, new(width, height, fpsNumerator, fpsDenominator, codec, mode, container,
+            rateControl, quality, videoBitrate, speed, alpha), null);
+
+    /// <summary>Open a hardware-only texture input session on an MTLDevice or ID3D11Device.</summary>
+    public static VideoEncoderHandle OpenGpu(string path, int width, int height, int fpsNumerator, int fpsDenominator,
+        int codec, int mode, int container, int rateControl, int quality, int videoBitrate, int speed, bool alpha,
+        nint device) =>
+        Create(path, new(width, height, fpsNumerator, fpsDenominator, codec, mode, container,
+            rateControl, quality, videoBitrate, speed, alpha), device);
+
+    private static unsafe VideoEncoderHandle Create(string path, EncoderConfig config, nint? device)
     {
         MediaRuntime.EnsureLoaded();
-        var config = new EncoderConfig(width, height, fpsNumerator, fpsDenominator, codec, mode, container,
-            rateControl, quality, videoBitrate, speed, alpha);
         var session = new VideoEncoderHandle();
         try
         {
             byte* error = stackalloc byte[ERROR_CAPACITY];
-            var status = NativeMethods.EncoderCreate(in config, path, out var pointer, error, ERROR_CAPACITY);
+            var status = device is { } gpu
+                ? NativeMethods.EncoderCreateGpu(in config, path, gpu, out var pointer, error, ERROR_CAPACITY)
+                : NativeMethods.EncoderCreate(in config, path, out pointer, error, ERROR_CAPACITY);
             session.SetHandle(pointer);
             if (status != 0)
             {
@@ -65,6 +81,12 @@ public sealed class VideoEncoderHandle : SafeHandleZeroOrMinusOneIsInvalid
         {
             Check(NativeMethods.EncoderPush(this, bytes, (ulong)pixels.Length, stride, index));
         }
+    }
+
+    /// <summary>Consume a completed BGRA8 texture on the session device. It may be reused on return.</summary>
+    public void WriteGpu(nint texture, long frameIndex)
+    {
+        Check(NativeMethods.EncoderPushGpu(this, texture, frameIndex));
     }
 
     /// <summary>Drain the encoder, attach a compatible audio track if supplied and finalize the temporary output.</summary>
