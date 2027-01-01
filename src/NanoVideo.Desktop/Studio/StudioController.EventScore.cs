@@ -19,7 +19,8 @@ internal sealed partial class StudioController
         {
             ItemsSource = score.Notes,
             MaxHeight = 180,
-            ItemTemplate = new FuncDataTemplate<NoteEvent>((note, _) => new TextBlock
+            // A virtualized row can lose its content while the inspector switches assets.
+            ItemTemplate = new FuncDataTemplate<NoteEvent>((note, _) => note is null ? null : new TextBlock
             {
                 Text = $"{note.Start.FormatClock(compact: true)} – {note.End.FormatClock(compact: true)}    ·    {note.Pitch}    ·    {note.Velocity:0.##}",
                 FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis
