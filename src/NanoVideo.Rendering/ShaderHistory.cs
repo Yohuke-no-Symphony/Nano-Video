@@ -63,7 +63,7 @@ public sealed class ShaderHistory : IComponentState<ShaderSnapshot>, IDisposable
         }
     }
 
-    internal SKImage? Execute(long index, bool retain, ShaderBackend backend, Func<nint, ShaderBackend, SKImageInfo?> record,
+    internal SKImage? Execute(long index, bool retain, ShaderBackend backend, Func<ShaderBatch, ShaderBackend, SKImageInfo?> record,
         ShaderTransfers? transfers = null)
     {
         lock (gate)
@@ -89,35 +89,25 @@ public sealed class ShaderHistory : IComponentState<ShaderSnapshot>, IDisposable
 
         SKImage? Submit(ShaderBackend selected)
         {
-            var batch = ShaderNative.BeginFrame(storage, !retain ? 0 : frame == index ? 2 : 1);
-            if (batch == 0)
+            using var batch = new ShaderBatch(storage, !retain ? 0 : frame == index ? 2 : 1);
+            batch.Connect(selected);
+            var target = record(batch, selected);
+            if (ShaderNative.Submit(batch.Handle, out var image) == 0)
             {
-                throw new OutOfMemoryException();
+                image.Dispose();
+                throw new InvalidOperationException($"{selected} HLSL: {ShaderNative.Error(storage)}");
             }
-            try
+            frame = retain ? index : null;
+            nextFrameOnly = false;
+            Backend = selected;
+            batch.IncludeTransfers(transfers);
+            if (target is null || batch.HasOutput)
             {
-                var target = record(batch, selected);
-                if (ShaderNative.Submit(batch, out var image) == 0)
-                {
-                    image.Dispose();
-                    throw new InvalidOperationException($"{selected} HLSL: {ShaderNative.Error(storage)}");
-                }
-                frame = retain ? index : null;
-                nextFrameOnly = false;
-                Backend = selected;
-                if (target is not { } info)
-                {
-                    image.Dispose();
-                    transfers?.Include(batch);
-                    return null;
-                }
-                return image.Take(info, transfers);
+                image.Dispose();
+                transfers?.Include(batch.Handle);
+                return batch.TakeOutput();
             }
-            finally
-            {
-                ShaderNative.EndFrame(batch);
-                GC.KeepAlive(storage);
-            }
+            return image.Take(target.Value, transfers);
         }
     }
 

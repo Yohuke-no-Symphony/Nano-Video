@@ -30,6 +30,10 @@ if(NOT EXISTS "${vulkan}/vulkan/vulkan_raii.hpp")
 endif()
 
 add_library(nanovideo_rendering SHARED compiler.cpp renderer.cpp "${headers}/spirv_reflect.c")
+if(WIN32)
+    target_sources(nanovideo_rendering PRIVATE d3d_surface.cpp)
+    target_link_libraries(nanovideo_rendering PRIVATE d3d11 dxgi)
+endif()
 target_compile_features(nanovideo_rendering PRIVATE cxx_std_20 c_std_23)
 target_include_directories(nanovideo_rendering SYSTEM PRIVATE "${headers}" "${vulkan}")
 set_target_properties(nanovideo_rendering PROPERTIES CXX_VISIBILITY_PRESET hidden C_VISIBILITY_PRESET hidden

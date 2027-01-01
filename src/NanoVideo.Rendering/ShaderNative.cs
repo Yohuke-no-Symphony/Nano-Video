@@ -9,11 +9,13 @@ internal static partial class ShaderNative
     private const string TRANSFERS = "nv_hlsl_image_transfers";
     private const string VERSIONED_IMAGE = "nv_hlsl_set_image_versioned";
     private const string HISTORY_CHECKPOINT = "nv_hlsl_history_checkpoint";
+    private const string SHARE_DEVICE = "nv_hlsl_share_device";
     private static readonly Lazy<nint> rendering = new(() => Open(LIBRARY));
     private static readonly Lazy<bool> hasStaging = new(() => NativeLibrary.TryGetExport(rendering.Value, INPUT_STAGING, out _));
     private static readonly Lazy<bool> hasTransfers = new(() => NativeLibrary.TryGetExport(rendering.Value, TRANSFERS, out _));
     private static readonly Lazy<bool> hasImageVersions = new(() => NativeLibrary.TryGetExport(rendering.Value, VERSIONED_IMAGE, out _));
     private static readonly Lazy<bool> hasHistoryCheckpoint = new(() => NativeLibrary.TryGetExport(rendering.Value, HISTORY_CHECKPOINT, out _));
+    private static readonly Lazy<bool> hasTextureSharing = new(() => NativeLibrary.TryGetExport(rendering.Value, SHARE_DEVICE, out _));
     private static readonly Lazy<nint> compiler = new(() => Load("dxcompiler", "DxcCreateInstance"));
     private static readonly Lazy<nint> cpu = new(() => Load("vk_swiftshader", "vkGetInstanceProcAddr"));
     private static readonly Lazy<nint> gpu = new(() => Load(OperatingSystem.IsMacOS() ? "MoltenVK" : "vulkan-1",
@@ -30,6 +32,7 @@ internal static partial class ShaderNative
     internal static bool HasTransfers => hasTransfers.Value;
     internal static bool HasImageVersions => hasImageVersions.Value;
     internal static bool HasHistoryCheckpoint => hasHistoryCheckpoint.Value;
+    internal static bool HasTextureSharing => hasTextureSharing.Value;
     internal static nint Driver(ShaderBackend backend) => backend == ShaderBackend.Cpu ? cpu.Value : gpu.Value;
 
     private static nint Load(string name, string entry, bool system = false)
@@ -113,6 +116,12 @@ internal static partial class ShaderNative
 
     [LibraryImport(LIBRARY, EntryPoint = "nv_hlsl_begin_frame")]
     internal static partial nint BeginFrame(ShaderStorage history, int mode);
+
+    [LibraryImport(LIBRARY, EntryPoint = SHARE_DEVICE)]
+    internal static partial int ShareDevice(nint batch, nint driver, nint device);
+
+    [LibraryImport(LIBRARY, EntryPoint = "nv_hlsl_share_texture", StringMarshalling = StringMarshalling.Utf8)]
+    internal static partial int ShareTexture(nint batch, int index, string name, nint texture, int width, int height, int format);
 
     [LibraryImport(LIBRARY, EntryPoint = "nv_hlsl_record")]
     internal static partial int Record(ShaderHandle handle, nint batch, nint driver, int width, int height, int index, int readback);

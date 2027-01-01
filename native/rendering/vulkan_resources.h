@@ -5,6 +5,19 @@
 #include <vulkan/vulkan_raii.hpp>
 #include "effect.h"
 #include <map>
+#if defined(__APPLE__)
+#include <vulkan/vulkan_metal.h>
+#elif defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <d3d11.h>
+#include <dxgi1_2.h>
+#include <vulkan/vulkan_win32.h>
+#ifdef MemoryBarrier
+#undef MemoryBarrier
+#endif
+#endif
 
 
 namespace nv
@@ -17,8 +30,36 @@ namespace nv
         constexpr vk::ImageSubresourceRange color(vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1);
         constexpr auto hostMemory = vk::MemoryPropertyFlagBits::eHostVisible | vk::MemoryPropertyFlagBits::eHostCoherent;
 
+#ifdef _WIN32
+        uint64_t adapterId(ID3D11Device* graphics)
+        {
+            IDXGIDevice* device = nullptr;
+            if (FAILED(graphics->QueryInterface(__uuidof(IDXGIDevice), reinterpret_cast<void**>(&device))))
+            {
+                return 0;
+            }
+            IDXGIAdapter* adapter = nullptr;
+            const auto result = device->GetAdapter(&adapter);
+            device->Release();
+            if (FAILED(result))
+            {
+                return 0;
+            }
+            DXGI_ADAPTER_DESC desc{};
+            const auto status = adapter->GetDesc(&desc);
+            adapter->Release();
+            uint64_t id = 0;
+            if (SUCCEEDED(status))
+            {
+                std::memcpy(&id, &desc.AdapterLuid, sizeof(id));
+            }
+            return id;
+        }
+#endif
+
         struct Device
         {
+            PFN_vkGetInstanceProcAddr driver;
             raii::Context context;
             raii::Instance instance{nullptr};
             raii::PhysicalDevice physical{nullptr};
@@ -28,11 +69,40 @@ namespace nv
             vk::PhysicalDeviceFeatures features;
             uint32_t family = 0;
             std::mutex submit;
+            uint64_t adapter = 0;
 
-            explicit Device(PFN_vkGetInstanceProcAddr getProc) : context(getProc)
+            explicit Device(PFN_vkGetInstanceProcAddr getProc, uint64_t requested) : driver(getProc), context(getProc)
             {
                 vk::ApplicationInfo app("NanoVideo", 1, nullptr, 0, VK_API_VERSION_1_1);
-                instance = context.createInstance(vk::InstanceCreateInfo({}, &app));
+                vk::InstanceCreateInfo create({}, &app);
+#if defined(__APPLE__)
+                // Metal argument buffers can retain stale texture references when a long history
+                // replay is followed by a different set of imported images. Bind resources directly
+                // in this MoltenVK instance without changing the host's environment or Skia device.
+                const VkBool32 useArgumentBuffers = VK_FALSE;
+                const VkLayerSettingEXT setting{"MoltenVK", "MVK_CONFIG_USE_METAL_ARGUMENT_BUFFERS",
+                    VK_LAYER_SETTING_TYPE_BOOL32_EXT, 1, &useArgumentBuffers};
+                const VkLayerSettingsCreateInfoEXT settings{VK_STRUCTURE_TYPE_LAYER_SETTINGS_CREATE_INFO_EXT,
+                    nullptr, 1, &setting};
+                VkExportMetalObjectCreateInfoEXT request{VK_STRUCTURE_TYPE_EXPORT_METAL_OBJECT_CREATE_INFO_EXT,
+                    nullptr, VK_EXPORT_METAL_OBJECT_TYPE_METAL_DEVICE_BIT_EXT};
+                const char* layerSettings = VK_EXT_LAYER_SETTINGS_EXTENSION_NAME;
+                // Do not send Metal-only structures to the software Vulkan driver.
+                for (const auto& ext : context.enumerateInstanceExtensionProperties())
+                {
+                    if (!std::strcmp(ext.extensionName, "VK_MVK_moltenvk"))
+                    {
+                        create.pNext = &request;
+                    }
+                    if (!std::strcmp(ext.extensionName, layerSettings))
+                    {
+                        request.pNext = &settings;
+                        create.enabledExtensionCount = 1;
+                        create.ppEnabledExtensionNames = &layerSettings;
+                    }
+                }
+#endif
+                instance = context.createInstance(create);
                 auto flags = vk::QueueFlagBits::eGraphics | vk::QueueFlagBits::eCompute;
                 for (auto& candidate : instance.enumeratePhysicalDevices())
                 {
@@ -40,6 +110,19 @@ namespace nv
                     {
                         continue;
                     }
+#ifdef _WIN32
+                    uint64_t luid = 0;
+                    const auto properties2 = candidate.getProperties2<vk::PhysicalDeviceProperties2, vk::PhysicalDeviceIDProperties>();
+                    const auto& ids = properties2.get<vk::PhysicalDeviceIDProperties>();
+                    if (ids.deviceLUIDValid)
+                    {
+                        std::memcpy(&luid, ids.deviceLUID.data(), sizeof(luid));
+                    }
+                    if (requested && requested != luid)
+                    {
+                        continue;
+                    }
+#endif
                     for (auto& properties : candidate.getQueueFamilyProperties())
                     {
                         if ((properties.queueFlags & flags) == flags)
@@ -53,15 +136,39 @@ namespace nv
                             features.fullDrawIndexUint32 = physical.getFeatures().fullDrawIndexUint32;
                             info.setPEnabledFeatures(&features);
                             const char* subset = "VK_KHR_portability_subset";
+                            std::vector<const char*> extensions;
                             for (auto& ext : physical.enumerateDeviceExtensionProperties())
                             {
                                 if (!std::strcmp(ext.extensionName, subset))
                                 {
-                                    info.setPEnabledExtensionNames(subset);
+                                    extensions.push_back(subset);
                                 }
+#if defined(__APPLE__)
+                                if (!std::strcmp(ext.extensionName, VK_EXT_METAL_OBJECTS_EXTENSION_NAME))
+                                {
+                                    extensions.push_back(VK_EXT_METAL_OBJECTS_EXTENSION_NAME);
+                                }
+#elif defined(_WIN32)
+                                if (!std::strcmp(ext.extensionName, VK_KHR_EXTERNAL_MEMORY_WIN32_EXTENSION_NAME))
+                                {
+                                    extensions.push_back(VK_KHR_EXTERNAL_MEMORY_WIN32_EXTENSION_NAME);
+                                    adapter = luid;
+                                }
+#endif
                             }
+                            info.setPEnabledExtensionNames(extensions);
                             device = physical.createDevice(info);
                             queue = device.getQueue(family, 0);
+#if defined(__APPLE__)
+                            auto exportObjects = reinterpret_cast<PFN_vkExportMetalObjectsEXT>(device.getProcAddr("vkExportMetalObjectsEXT"));
+                            if (create.pNext && exportObjects)
+                            {
+                                VkExportMetalDeviceInfoEXT metal{VK_STRUCTURE_TYPE_EXPORT_METAL_DEVICE_INFO_EXT};
+                                VkExportMetalObjectsInfoEXT objects{VK_STRUCTURE_TYPE_EXPORT_METAL_OBJECTS_INFO_EXT, &metal};
+                                exportObjects(*device, &objects);
+                                adapter = reinterpret_cast<uint64_t>(metal.mtlDevice);
+                            }
+#endif
                             return;
                         }
                         ++family;
@@ -86,16 +193,30 @@ namespace nv
             }
         };
 
-        std::shared_ptr<Device> getDevice(PFN_vkGetInstanceProcAddr proc)
+        std::shared_ptr<Device> getDevice(PFN_vkGetInstanceProcAddr proc, uint64_t adapter = 0)
         {
             static std::mutex lock;
-            static std::map<PFN_vkGetInstanceProcAddr, std::weak_ptr<Device>> devices;
+            static std::map<std::pair<PFN_vkGetInstanceProcAddr, uint64_t>, std::weak_ptr<Device>> devices;
             std::lock_guard guard(lock);
-            auto& item = devices[proc];
+            auto& item = devices[{proc, adapter}];
             auto result = item.lock();
             if (!result)
             {
-                result = std::make_shared<Device>(proc);
+                result = std::make_shared<Device>(proc, adapter);
+                if (!adapter && result->adapter)
+                {
+                    // A compositor can initialize the same adapter before a regular
+                    // pass. Reuse that logical device so history remains compatible.
+                    auto& selected = devices[{proc, result->adapter}];
+                    if (auto previous = selected.lock())
+                    {
+                        result = std::move(previous);
+                    }
+                    else
+                    {
+                        selected = result;
+                    }
+                }
                 item = result;
             }
             return result;

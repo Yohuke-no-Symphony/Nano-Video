@@ -1,5 +1,5 @@
 #pragma once
-#include "vulkan_resources.h"
+#include "shared_texture.h"
 #include <array>
 #include <chrono>
 
@@ -266,6 +266,8 @@ namespace nv
             std::shared_ptr<Device> device;
             std::vector<std::shared_ptr<Pipeline>> programs;
             std::vector<vk::CommandBuffer> commands;
+            std::map<int, SharedBindings> shared;
+            void* graphics = nullptr;
             std::map<int, Texture*> outputs;
             ImageLease readback;
             Transfers transfers;

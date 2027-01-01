@@ -23,8 +23,8 @@ namespace nv
         raii::Framebuffer framebuffer{nullptr};
         std::vector<Resource> resources;
 
-        Pipeline(PFN_vkGetInstanceProcAddr proc, const Effect& effect)
-            : gpu(getDevice(proc)), driver(proc), compute(effect.stages.front().kind == VK_SHADER_STAGE_COMPUTE_BIT),
+        Pipeline(PFN_vkGetInstanceProcAddr proc, const Effect& effect, const std::shared_ptr<Device>& selected)
+            : gpu(selected ? selected : getDevice(proc)), driver(proc), compute(effect.stages.front().kind == VK_SHADER_STAGE_COMPUTE_BIT),
               producesImage(!compute || std::any_of(effect.bindings.begin(), effect.bindings.end(),
                   [](const Binding& binding) { return binding.name == "outputLayer"; })),
               targetFormat(compute || effect.highPrecision ? rgba32 : rgba8),
@@ -151,7 +151,7 @@ namespace nv
                 &raster, &multisample, nullptr, &colorBlend, &dynamic, *pipelineLayout, *renderPass});
         }
 
-        void bind(uint32_t index, const Binding& binding, Batch& batch, uint32_t elementCount)
+        void bind(uint32_t index, const Binding& binding, Batch& batch, uint32_t elementCount, const SharedBindings* shared)
         {
             auto& device = gpu->device;
             auto& resource = resources[index];
@@ -171,6 +171,12 @@ namespace nv
                     uniform = vk::DescriptorBufferInfo(*state.buffer->buffer, 0, state.buffer->capacity);
                     write.setBufferInfo(uniform);
                 }
+            }
+            else if (shared && shared->inputs.contains(binding.name))
+            {
+                auto* texture = shared->inputs.at(binding.name);
+                image = vk::DescriptorImageInfo({}, *texture->view, vk::ImageLayout::eShaderReadOnlyOptimal);
+                write.setImageInfo(image);
             }
             else if (binding.source >= 0)
             {
@@ -302,6 +308,15 @@ namespace nv
 
             cmd.reset();
             cmd.begin({vk::CommandBufferUsageFlagBits::eOneTimeSubmit});
+            auto slot = batch.shared.find(index);
+            auto* shared = slot == batch.shared.end() ? nullptr : &slot->second;
+            if (shared)
+            {
+                for (const auto& texture : shared->textures)
+                {
+                    texture->transfer(cmd, false, true);
+                }
+            }
             const auto elements = effect.elementCount ? effect.elementCount : width * height;
             if (compute)
             {
@@ -318,7 +333,7 @@ namespace nv
             }
             for (uint32_t i = 0; i < effect.bindings.size(); ++i)
             {
-                bind(i, effect.bindings[i], batch, elements);
+                bind(i, effect.bindings[i], batch, elements, shared);
             }
             if (compute || !batch.next.empty())
             {
@@ -375,18 +390,42 @@ namespace nv
                     readback ? vk::AccessFlagBits::eTransferRead : vk::AccessFlagBits::eShaderRead);
                 if (readback)
                 {
-                    if (!outputs)
+                    if (shared && shared->output)
                     {
-                        outputs = std::make_shared<ReadbackPool>();
+                        const auto& result = *shared->output;
+                        if (result.extent != target->extent || result.format != target->format)
+                        {
+                            throw std::invalid_argument("Shared output and shader target differ.");
+                        }
+                        result.transfer(cmd, true, true);
+                        const vk::ImageSubresourceLayers plane(vk::ImageAspectFlagBits::eColor, 0, 0, 1);
+                        const vk::ImageCopy copy(plane, {}, plane, {}, result.extent);
+                        cmd.copyImage(*target->image, vk::ImageLayout::eTransferSrcOptimal,
+                            *result.image, vk::ImageLayout::eTransferDstOptimal, copy);
+                        result.transfer(cmd, true, false);
                     }
-                    batch.readback = outputs->acquire(gpu, target->size);
-                    cmd.copyImageToBuffer(*target->image, vk::ImageLayout::eTransferSrcOptimal,
-                        *batch.readback->pixels.buffer, target->region());
+                    else
+                    {
+                        if (!outputs)
+                        {
+                            outputs = std::make_shared<ReadbackPool>();
+                        }
+                        batch.readback = outputs->acquire(gpu, target->size);
+                        cmd.copyImageToBuffer(*target->image, vk::ImageLayout::eTransferSrcOptimal,
+                            *batch.readback->pixels.buffer, target->region());
+                    }
                     target->barrier(cmd, vk::ImageLayout::eTransferSrcOptimal, vk::ImageLayout::eShaderReadOnlyOptimal,
                         vk::PipelineStageFlagBits::eTransfer, vk::PipelineStageFlagBits::eAllCommands,
                         vk::AccessFlagBits::eTransferRead, vk::AccessFlagBits::eShaderRead);
                 }
                 batch.outputs.emplace(index, target.get());
+            }
+            if (shared)
+            {
+                for (const auto& texture : shared->textures)
+                {
+                    texture->transfer(cmd, false, false);
+                }
             }
             cmd.end();
             batch.commands.push_back(*cmd);
@@ -403,9 +442,14 @@ namespace
         {
             throw std::invalid_argument("Missing Vulkan driver or HLSL program.");
         }
-        if (!effect.pipeline || effect.pipeline->driver != proc)
+        if (batch.device && batch.device->driver != proc)
         {
-            effect.pipeline = std::make_shared<nv::Pipeline>(proc, effect);
+            throw std::invalid_argument("A shader frame must use one Vulkan driver.");
+        }
+        if (!effect.pipeline || effect.pipeline->driver != proc ||
+            (batch.graphics && batch.device != effect.pipeline->gpu))
+        {
+            effect.pipeline = std::make_shared<nv::Pipeline>(proc, effect, batch.device);
         }
         if (batch.device && batch.device != effect.pipeline->gpu)
         {
@@ -561,6 +605,74 @@ NV_API int nv_hlsl_record(nv::Effect* effect, nv::Batch* batch, PFN_vkGetInstanc
     {
         record(*effect, *batch, proc, width, height, index, readback != 0);
     });
+}
+
+// Negotiate before recording any passes, including history-only producers. A
+// retained history is tied to its original device even when a window moves.
+NV_API int nv_hlsl_share_device(nv::Batch* batch, PFN_vkGetInstanceProcAddr proc, void* graphics)
+{
+    if (!batch || !proc || !graphics || batch->device || !batch->commands.empty())
+    {
+        return 0;
+    }
+    try
+    {
+        const auto adapter = nv::graphicsAdapter(graphics);
+        if (!adapter)
+        {
+            return 0;
+        }
+        if (!batch->prior.empty())
+        {
+            const auto& previous = batch->prior.begin()->second->device;
+            if (previous->driver != proc || previous->adapter != adapter)
+            {
+                return 0;
+            }
+            batch->device = previous;
+        }
+        else
+        {
+#ifdef _WIN32
+            batch->device = nv::getDevice(proc, adapter);
+#else
+            batch->device = nv::getDevice(proc);
+#endif
+        }
+        if (batch->device->adapter != adapter)
+        {
+            batch->device.reset();
+            return 0;
+        }
+        batch->graphics = graphics;
+        return 1;
+    }
+    catch (const std::exception&)
+    {
+        return 0;
+    }
+}
+
+NV_API int nv_hlsl_share_texture(nv::Batch* batch, int index, const char* name, void* texture,
+    uint32_t width, uint32_t height, int format)
+{
+    if (!batch || !batch->graphics || !name || !texture || !width || !height || format < 0 || format > 2)
+    {
+        return 0;
+    }
+    try
+    {
+        const auto type = format == 1 ? nv::rgba32 : format == 2 ? vk::Format::eB8G8R8A8Unorm : nv::rgba8;
+        batch->shared[index].bind(*batch->device, batch->graphics, name, texture, width, height, type);
+        return 1;
+    }
+    catch (const std::exception& error)
+    {
+        // Binding occurs before recording. Incompatible surfaces can still take
+        // the normal pixel path without replaying a pass or updating history.
+        batch->history.error = error.what();
+        return 0;
+    }
 }
 
 NV_API int nv_hlsl_submit(nv::Batch* batch, void* output)

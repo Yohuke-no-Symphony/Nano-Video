@@ -6,6 +6,9 @@ public sealed class ShaderTransfers
     public long UploadedBytes { get; private set; }
     public long ReusedBytes { get; private set; }
     public long ReadbackBytes { get; private set; }
+    public long SharedInputBytes { get; internal set; }
+    public long SharedOutputBytes { get; internal set; }
+    public string? TextureFallbackReason { get; internal set; }
     public TimeSpan UploadPreparation { get; private set; }
     public TimeSpan FenceWait { get; private set; }
 
@@ -14,9 +17,14 @@ public sealed class ShaderTransfers
         UploadedBytes += other.UploadedBytes;
         ReusedBytes += other.ReusedBytes;
         ReadbackBytes += other.ReadbackBytes;
+        SharedInputBytes += other.SharedInputBytes;
+        SharedOutputBytes += other.SharedOutputBytes;
+        TextureFallbackReason ??= other.TextureFallbackReason;
         UploadPreparation += other.UploadPreparation;
         FenceWait += other.FenceWait;
     }
+
+    internal void TextureReadback(long bytes) => ReadbackBytes += bytes;
 
     internal void Include(ShaderImage image)
     {

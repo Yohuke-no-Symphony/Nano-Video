@@ -207,6 +207,21 @@ public sealed class RuntimeEffectPass : IDisposable
         lock (gate)
         {
             ObjectDisposedException.ThrowIf(effect.IsClosed, this);
+            // Route a single stage through the same interop transaction as a multi-pass
+            // material. An automatic retry must rebind any GPU inputs for SwiftShader.
+            if (recording is null && GpuRenderSession.Current is not null)
+            {
+                var storage = scratch ??= new();
+                var output = storage.Execute(frame.FrameIndex, false, automatic ? ShaderBackend.Auto : Backend,
+                    (batch, backend) =>
+                    {
+                        RenderImage(size, frame, energy, input, score, motion, tint, bands, inputB, progress,
+                            vectors, values, textures, samplers, instanceCount, new(batch, backend, 0, ProducesImage, resources));
+                        return ProducesImage ? CreateTarget(size) : null;
+                    }, transfers);
+                FallbackReason = storage.FallbackReason;
+                return output;
+            }
             if (instanceCount != instances)
             {
                 if (IsCompute)
@@ -250,7 +265,11 @@ public sealed class RuntimeEffectPass : IDisposable
                             "score" => score ?? throw new ArgumentNullException(nameof(score)),
                             _ => textures?.GetValueOrDefault(name)
                         };
-                        BindTexture(name, image, images, driver, ref conversion);
+                        if (image is null || recording is null || !recording.Batch.TrySample(recording.Index, name, image))
+                        {
+                            // A different GPU adapter may replace the previous pass's staging buffer.
+                            BindTexture(name, image, images, GpuRenderSession.Current is null ? driver : 0, ref conversion);
+                        }
                     }
                     else if (type.StartsWith("StructuredBuffer<", StringComparison.Ordinal))
                     {
@@ -316,7 +335,11 @@ public sealed class RuntimeEffectPass : IDisposable
                 }
                 if (recording is not null)
                 {
-                    if (ShaderNative.Record(effect, recording.Batch, driver, size.Width, size.Height, recording.Index,
+                    if (recording.Readback)
+                    {
+                        recording.Batch.PrepareOutput(recording.Index, CreateTarget(size));
+                    }
+                    if (ShaderNative.Record(effect, recording.Batch.Handle, driver, size.Width, size.Height, recording.Index,
                         recording.Readback ? 1 : 0) == 0)
                     {
                         throw new InvalidOperationException($"{recording.Backend} HLSL: {ShaderNative.Error(effect)}");
@@ -475,7 +498,10 @@ public sealed class RuntimeEffectPass : IDisposable
             bitmap = new(info);
             images.Add((null, bitmap));
         }
-        if (!image.ReadPixels(bitmap.Info, bitmap.GetPixels(), bitmap.RowBytes, 0, 0))
+        var copied = image.IsTextureBacked && GpuRenderSession.Current is { } session
+            ? session.Run(() => image.ReadPixels(bitmap.Info, bitmap.GetPixels(), bitmap.RowBytes, 0, 0))
+            : image.ReadPixels(bitmap.Info, bitmap.GetPixels(), bitmap.RowBytes, 0, 0);
+        if (!copied)
         {
             throw new InvalidOperationException(LanguageCatalog.Get("RenderShaderFailed"));
         }

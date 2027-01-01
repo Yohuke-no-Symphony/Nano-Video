@@ -303,7 +303,7 @@ public sealed class MaterialProgram : IDisposable
         SKSizeI Target(MaterialPass pass) => new(Math.Max(1, checked((int)Math.Round(size.Width * pass.Scale))),
             Math.Max(1, checked((int)Math.Round(size.Height * pass.Scale))));
 
-        SKImageInfo? Record(nint batch, ShaderBackend backend)
+        SKImageInfo? Record(ShaderBatch batch, ShaderBackend backend)
         {
             var sourceIndex = -1;
             var readback = canvas is not null ? lastImage : -1;

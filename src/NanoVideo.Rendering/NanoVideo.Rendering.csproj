@@ -9,6 +9,7 @@
     <InternalsVisibleTo Include="NanoVideo.Rendering.Tests" />
     <ProjectReference Include="../NanoVideo.Core/NanoVideo.Core.csproj" />
     <PackageReference Include="SkiaSharp" />
+    <PackageReference Include="Avalonia.Angle.Windows.Natives" Condition="'$(ShaderRid)' == 'win-x64'" />
     <PackageReference Include="SkiaSharp.HarfBuzz" />
     <PackageReference Include="MonoGame.Tool.Dxc" GeneratePathProperty="true" PrivateAssets="all" ExcludeAssets="all" />
     <PackageReference Include="Silk.NET.Vulkan.SwiftShader.Native" GeneratePathProperty="true" PrivateAssets="all" ExcludeAssets="all" />
