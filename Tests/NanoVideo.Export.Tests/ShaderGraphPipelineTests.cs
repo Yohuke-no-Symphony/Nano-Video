@@ -209,6 +209,16 @@ public sealed class ShaderGraphPipelineTests
         Assert.Equal(stride, ShaderPlayback.ScrubStride(interval, bytes, budget));
     }
 
+    [Fact]
+    public void LongScrubRetainsSpaceForBothEndsOfTheSweep()
+    {
+        const long BYTES = 3840L * 2160 * 16;
+        const long BUDGET = 2L * 1024 * 1024 * 1024;
+        var stride = ShaderPlayback.ScrubStride(60, BYTES, BUDGET, 4);
+        Assert.Equal(20, stride);
+        Assert.True((240 / stride + 1) * BYTES <= BUDGET);
+    }
+
     [Theory]
     [InlineData(true, 16, 16)]
     [InlineData(false, 16, 16)]
@@ -276,6 +286,30 @@ public sealed class ShaderGraphPipelineTests
     }
 
     [Fact]
+    public async Task ChangingOutputScaleAndEffectsToggleKeepsExactHistoryWhenNoParticlesArePresent()
+    {
+        var directory = Directory.CreateTempSubdirectory("nv-quality-history-");
+        try
+        {
+            var document = Document(true);
+            var file = ProjectCreationService.Create(directory.FullName, document);
+            using var pipeline = await FramePipeline.LoadAsync(file, default, true);
+            var frame = new FrameContext(8, document.FrameRate);
+            using var first = await pipeline.RecordPreviewAsync(frame, default, new(4) { Simplified = true },
+                seek: CancellationToken.None);
+            var exact = new PreviewRender(4) { Exact = true };
+            using var stopped = await pipeline.RecordPreviewAsync(frame, default, exact, seek: CancellationToken.None);
+            Assert.Equal(0, exact.ReplayedFrames);
+            Assert.Equal(1, exact.Divisor);
+            Assert.Equal(4, exact.OutputDivisor);
+        }
+        finally
+        {
+            directory.Delete(true);
+        }
+    }
+
+    [Fact]
     public async Task ReverseSeekUsesSingleFrameCheckpointsAndMatchesSequentialFeedbackAndParticlePixels()
     {
         var directory = Directory.CreateTempSubdirectory("nv-restore-history-");
@@ -317,6 +351,34 @@ public sealed class ShaderGraphPipelineTests
             await Check(16, 0);
             Assert.Equal(4, cache.Count);
             Assert.Equal(4 * frameBytes, cache.RetainedBytes);
+
+            if (Environment.GetEnvironmentVariable("NANOVIDEO_TEST_GPU_TEXTURES") == "1")
+            {
+                using var straight = await FramePipeline.LoadAsync(file, default, true);
+                using var seek = await FramePipeline.LoadAsync(file, default, true);
+                var frames = new List<SKColor[]>();
+                for (var index = 0; index <= 17; index++)
+                {
+                    frames.Add(await Display(straight, index));
+                }
+                await Display(seek, 58);
+                foreach (var index in new[] { 16, 17, 15, 16 })
+                {
+                    Assert.Equal(frames[index], await Display(seek, index));
+                }
+            }
+
+            async Task<SKColor[]> Display(FramePipeline producer, int index)
+            {
+                var (commands, frame) = await producer.PrepareDisplayAsync(new(index, document.FrameRate),
+                    default, new() { Exact = true }, null, CancellationToken.None);
+                using var picture = commands;
+                using var texture = frame;
+                Assert.NotNull(texture);
+                using var image = texture.Readback();
+                using var bitmap = SKBitmap.FromImage(image);
+                return bitmap.Pixels;
+            }
 
             async Task Check(int index, int replayed)
             {

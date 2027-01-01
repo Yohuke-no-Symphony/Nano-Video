@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using NanoVideo.Media;
+using NanoVideo.Rendering;
 using SkiaSharp;
 
 namespace NanoVideo.Pipeline;
@@ -14,6 +15,13 @@ internal sealed class VideoPixels
     {
         var frame = storage.Frame;
         var info = new SKImageInfo(frame.Width, frame.Height, SKColorType.Bgra8888, SKAlphaType.Unpremul);
+        if (storage.Texture != 0)
+        {
+            var session = GpuRenderSession.Current ?? throw new InvalidOperationException("GPU frame outside render session");
+            // The native texture converter only accepts opaque YUV surfaces and writes alpha = 1.
+            return session.Import(storage.Texture, info.WithAlphaType(SKAlphaType.Opaque), storage.Retain().Release)
+                ?? throw new InvalidOperationException(NanoVideo.Localization.LanguageCatalog.Get("PipelineShaderInput"));
+        }
         ArgumentOutOfRangeException.ThrowIfLessThan(frame.Bgra.Length, info.BytesSize);
         var owner = new VideoPixels();
         var pin = GCHandle.Alloc(frame.Bgra, GCHandleType.Pinned);

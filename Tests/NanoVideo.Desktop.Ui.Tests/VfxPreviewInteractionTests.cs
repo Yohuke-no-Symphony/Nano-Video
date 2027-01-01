@@ -4,6 +4,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
@@ -82,6 +83,8 @@ public sealed class VfxPreviewInteractionTests
                         using var rendered = window.CaptureRenderedFrame();
                         await Task.Delay(10, timeout.Token);
                     }
+                    // The render callback posts the displayed quality back to the UI thread.
+                    Dispatcher.UIThread.RunJobs();
                     Assert.Equal(simplified, model.ShowingSimplified);
                     Assert.Equal(divisor, model.PreviewDivisor);
                     return await result.Task;

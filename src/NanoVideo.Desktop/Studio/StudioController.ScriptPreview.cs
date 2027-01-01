@@ -11,7 +11,7 @@ namespace NanoVideo.Desktop.Studio;
 internal sealed partial class StudioController
 {
     private (ScriptVersion Version, Guid Timeline, string Error)? previewFailure;
-    private (FramePipeline Pipeline, FrameContext Frame, Action<SKCanvas> Render)? preparedPreview;
+    private (FramePipeline Pipeline, FrameContext Frame, SKPicture Picture, PreviewRender Profile)? preparedPreview;
     private ScriptVersion? InspectorVersion => KeepRunningVersion ? workingVersion : currentVersion;
 
     private static bool RequiresFirstFrame(ScriptVersion version, ProjectDocument document) =>
@@ -54,7 +54,13 @@ internal sealed partial class StudioController
         return true;
     }
 
-    private Action<SKCanvas>? TakePreparedPreview(PreviewRequest request)
+    private void ClearPreparedPreview()
+    {
+        preparedPreview?.Picture.Dispose();
+        preparedPreview = null;
+    }
+
+    private SKPicture? TakePreparedPreview(PreviewRequest request)
     {
         var ready = preparedPreview;
         preparedPreview = null;
@@ -62,8 +68,17 @@ internal sealed partial class StudioController
             (request.Profile is null || request.Profile is { Exact: true, Simplified: false }))
         {
             // The candidate was already evaluated. Repeating it could duplicate logs, events or state changes on the first frame.
-            return first.Render;
+            request.Profile?.IncludeMaterial(first.Profile);
+            if (request.Profile is { } profile)
+            {
+                profile.GpuVideoFrames += first.Profile.GpuVideoFrames;
+                profile.CpuVideoFrames += first.Profile.CpuVideoFrames;
+                profile.Decoder = first.Profile.Decoder;
+                profile.VideoFallbackReason = first.Profile.VideoFallbackReason;
+            }
+            return first.Picture;
         }
+        ready?.Picture.Dispose();
         return null;
     }
 }

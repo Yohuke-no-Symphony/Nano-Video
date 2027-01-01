@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using SkiaSharp;
 using NanoVideo.Localization;
+using NanoVideo.Rendering;
 
 namespace NanoVideo.Pipeline;
 
@@ -33,6 +34,24 @@ internal sealed class LayerSurfacePool(SKSizeI logical) : IDisposable
         }
         var started = profile is null ? 0 : Stopwatch.GetTimestamp();
         var nested = profile?.RasterInput ?? default;
+        if (GpuRenderSession.Current is { } gpu)
+        {
+            var info = new SKImageInfo(size.Width, size.Height, SKColorType.Rgba8888, SKAlphaType.Premul);
+            using var input = gpu.RenderImage(info, canvas =>
+            {
+                if (size != logical)
+                {
+                    canvas.Scale(size.Width / (float)logical.Width, size.Height / (float)logical.Height);
+                }
+                layer(canvas);
+            });
+            if (profile is not null)
+            {
+                profile.RasterInput = nested + Stopwatch.GetElapsedTime(started);
+            }
+            use(input);
+            return;
+        }
         var image = layer.Target as ImageLayer;
         var key = image?.Key;
         SKSurface? surface = null;

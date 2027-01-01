@@ -5,6 +5,7 @@ using NanoVideo.Core.Frames;
 using NanoVideo.Core.Projects;
 using NanoVideo.Desktop.Rendering;
 using NanoVideo.Pipeline;
+using NanoVideo.Rendering;
 using SkiaSharp;
 
 namespace NanoVideo.Desktop.Studio;
@@ -156,10 +157,16 @@ internal sealed partial class StudioController
             {
                 var playback = request.Requested != 0;
                 var started = playback ? Stopwatch.GetTimestamp() : 0;
-                var picture = request.ResumeFrom.HasValue ? playbackFrames.CopyScrubFrame(request) : null;
-                picture ??= playback
-                    ? await Task.Run(() => PlaybackFrames.PrepareAsync(request, transparent: true, seek: seek?.Token), token)
-                    : await RecordStoppedFrameAsync(request, seek?.Token ?? token);
+                GpuTexture? texture = null;
+                var picture = request.ResumeFrom.HasValue ? playbackFrames.CopyScrubFrame(request, out texture) : null;
+                if (picture is null)
+                {
+                    var target = request;
+                    var ready = TakePreparedPreview(target);
+                    // The worker owns the candidate even when cancellation wins the race to start it.
+                    (picture, texture) = await Task.Run(() => target.Pipeline.PrepareDisplayAsync(target.Frame,
+                        token, target.Profile, playback ? target.NextSourceFrame : null, seek?.Token, ready));
+                }
                 if (!playback && scheduler.Pending is { ReuseActiveScrub: true } resumed)
                 {
                     // Only the playback clock and queue generation changed on release. Adopt the
@@ -177,10 +184,17 @@ internal sealed partial class StudioController
                 if (request.Generation != previewGeneration || token.IsCancellationRequested ||
                     seek?.IsCancellationRequested == true || playback && !player.IsPlaying && !priming)
                 {
-                    picture.Dispose();
+                    if (texture is null)
+                    {
+                        picture.Dispose();
+                    }
+                    else
+                    {
+                        texture.ReleaseFrame(picture);
+                    }
                     continue;
                 }
-                PublishFrame(request, picture);
+                PublishFrame(request, picture, texture);
                 if (playback && request.Generation == previewGeneration)
                 {
                     RefillPreview(request, started);
@@ -209,34 +223,14 @@ internal sealed partial class StudioController
         presenting = false;
     }
 
-    private Task<SKPicture> RecordStoppedFrameAsync(PreviewRequest request, CancellationToken seek)
-    {
-        var ready = TakePreparedPreview(request);
-        var token = request.Token;
-        if (ready is null)
-        {
-            // Superseding a target can interrupt safe replay boundaries, never an in-flight script exchange.
-            return Task.Run(() => request.Pipeline.RecordPreviewAsync(request.Frame, token, request.Profile,
-                seek: seek, transparent: true), token);
-        }
-        return Task.Run(() =>
-        {
-            seek.ThrowIfCancellationRequested();
-            using var recorder = new SKPictureRecorder();
-            var size = request.Pipeline.Size;
-            ready(recorder.BeginRecording(SKRect.Create(size.Width, size.Height)));
-            return recorder.EndRecording();
-        }, token);
-    }
-
-    private void PublishFrame(PreviewRequest request, SKPicture picture)
+    private void PublishFrame(PreviewRequest request, SKPicture picture, GpuTexture? texture)
     {
         var offset = Document.Range.Start;
         double Time() => request.Requested == 0 ? request.Slot.Seconds :
             Volatile.Read(ref priming) ? Volatile.Read(ref position) : player.PositionSeconds - offset;
         request.Sample?.Submit();
         // Evaluate eligibility against the clock at submission, even if the UI ticker stalled during preparation.
-        playbackFrames.Enqueue(request, picture, Time());
+        playbackFrames.Enqueue(request, picture, Time(), texture);
         if (request.Requested == 0 || request.Slot.Index == scheduler.Due)
         {
             SequenceEditor.FrameReady(request.Pipeline);

@@ -12,11 +12,13 @@ internal sealed class ShaderPlayback(ComponentHistory<ShaderPlayback, ShaderChec
     private readonly List<Action> pending = [];
     private long? last;
     private FramePreview? revision;
+    private GpuRenderSession? renderSession;
     private FrameRate? rate;
     private double phase;
     private bool simplified;
     private bool transparent;
     private long checkpointBytes;
+    private long scrubSeconds = 2;
 
     internal FrameContext? Context { get; private set; }
     internal Action<SKCanvas>? Picture { get; private set; }
@@ -26,6 +28,12 @@ internal sealed class ShaderPlayback(ComponentHistory<ShaderPlayback, ShaderChec
     public void Prepare(FramePreview? snapshot, FrameContext mapped, bool reduced, bool alpha)
     {
         var fraction = mapped.TimeSeconds - mapped.FrameIndex * (double)mapped.FrameRate.Denominator / mapped.FrameRate.Numerator;
+        if (!ReferenceEquals(renderSession, GpuRenderSession.Current))
+        {
+            // Material history is independent of the presentation context, recorded GPU images are not.
+            ForgetPicture();
+            renderSession = GpuRenderSession.Current;
+        }
         if (!ReferenceEquals(revision, snapshot) || rate != mapped.FrameRate || Math.Abs(fraction - phase) > 1e-8 ||
             simplified != reduced || transparent != alpha)
         {
@@ -132,8 +140,20 @@ internal sealed class ShaderPlayback(ComponentHistory<ShaderPlayback, ShaderChec
         }
         last = index;
         var interval = (long)Math.Ceiling((double)rate!.Numerator / rate.Denominator);
-        var nearTarget = scrubTarget is { } target && target - index < interval &&
-            index % interval % ScrubStride(interval, checkpointBytes, checkpoints.ByteBudget) == 0;
+        var nearTarget = false;
+        if (scrubTarget is { } target)
+        {
+            // A long sweep followed by a reversal must not evict all the checkpoints at its far end.
+            // Keep the regular second boundaries and distribute the remaining snapshots over the sweep.
+            var distance = target - index;
+            var seconds = distance / interval + 1;
+            if (checkpointBytes > 0 && seconds > scrubSeconds && seconds <= checkpoints.ByteBudget / checkpointBytes)
+            {
+                scrubSeconds = seconds;
+            }
+            var stride = ScrubStride(interval, checkpointBytes, checkpoints.ByteBudget, scrubSeconds);
+            nearTarget = seconds <= scrubSeconds && index % interval % stride == 0;
+        }
         if (histories.Count == 0 || index % interval != 0 && !nearTarget)
         {
             return;
@@ -149,11 +169,12 @@ internal sealed class ShaderPlayback(ComponentHistory<ShaderPlayback, ShaderChec
         }
     }
 
-    internal static long ScrubStride(long interval, long bytes, long budget)
+    internal static long ScrubStride(long interval, long bytes, long budget, long sweepSeconds = 2)
     {
         // Use at most half the budget per second so a direction reversal can cross a second boundary.
         // Large feedback buffers need wider spacing than small ones under the same tree-wide budget.
-        var count = bytes > 0 ? Math.Clamp(budget / bytes / 2, 1, 10) : 1;
+        var slots = bytes > 0 ? budget / bytes : 0;
+        var count = Math.Clamp((sweepSeconds > 2 ? slots - 1 : slots) / sweepSeconds, 1, 10);
         return (interval + count - 1) / count;
     }
 
@@ -196,6 +217,7 @@ internal sealed class ShaderPlayback(ComponentHistory<ShaderPlayback, ShaderChec
     private void Clear()
     {
         DiscardLive();
+        scrubSeconds = 2;
         checkpointBytes = 0;
         lock (checkpoints)
         {

@@ -1,20 +1,22 @@
 using NanoVideo.Pipeline;
+using NanoVideo.Rendering;
 using SkiaSharp;
 
 namespace NanoVideo.Desktop.Rendering;
 
-internal sealed class PlaybackFrame(PreviewRequest request, SKPicture picture)
+internal sealed class PlaybackFrame(PreviewRequest request, SKPicture picture, GpuTexture? prepared = null)
 {
     private int references = 1;
     private volatile bool drawing;
     private MetalTexture? composite;
     private SKImage? reduced;
+    internal GpuTexture? Prepared { get; } = prepared;
 
     internal PreviewRequest Request { get; } = request;
     internal SKPicture Picture { get; } = picture;
     internal bool Drawn { get; set; }
-    internal bool HasComposite => Volatile.Read(ref composite) is not null;
-    internal bool CanPrecompose => !Request.InteractiveSeek && Request.Profile is null or { OutputDivisor: 1, Simplified: false };
+    internal bool HasComposite => Prepared is not null || Volatile.Read(ref composite) is not null;
+    internal bool CanPrecompose => Prepared is null && !Request.InteractiveSeek && Request.Profile is null or { OutputDivisor: 1, Simplified: false };
     internal bool CanQueueAt(double position) => CanPrecompose && Request.Slot.Seconds > position;
     // The queue holds a reference. Skip precomposition once a frame is displayed or evicted.
     internal bool AwaitingDisplay => !drawing && Volatile.Read(ref references) > 1;
@@ -70,6 +72,31 @@ internal sealed class PlaybackFrame(PreviewRequest request, SKPicture picture)
     internal bool Draw(SKCanvas canvas, GRContext? context)
     {
         drawing = true;
+        if (Prepared is { } output)
+        {
+            var size = Request.Pipeline.Size;
+            using var detail = Magnify(output, size, canvas.TotalMatrix, context);
+            var source = detail ?? output;
+            using var image = context is null ? null : source.Borrow(context, PreviewGpuCache.GetDevice(context));
+            if (image is not null)
+            {
+                canvas.DrawImage(image, SKRect.Create(size.Width, size.Height), new SKSamplingOptions(SKFilterMode.Linear));
+                return true;
+            }
+            // A software mirror cannot sample the shared image. Read it once from its owning context.
+            var fallback = Volatile.Read(ref reduced);
+            if (fallback is null)
+            {
+                fallback = output.Readback();
+                if (Interlocked.CompareExchange(ref reduced, fallback, null) is { } existing)
+                {
+                    fallback.Dispose();
+                    fallback = existing;
+                }
+            }
+            canvas.DrawImage(fallback, SKRect.Create(size.Width, size.Height), new SKSamplingOptions(SKFilterMode.Linear));
+            return false;
+        }
         if (Request.Profile is { OutputDivisor: > 1 } profile)
         {
             var logical = Request.Pipeline.Size;
@@ -101,13 +128,35 @@ internal sealed class PlaybackFrame(PreviewRequest request, SKPicture picture)
         return false;
     }
 
+    private GpuTexture? Magnify(GpuTexture source, SKSizeI size, SKMatrix matrix, GRContext? context)
+    {
+        if (context is null || Request.Profile is { OutputDivisor: > 1 } || FitsCanvas(matrix) ||
+            matrix.ScaleX <= 1 || matrix.ScaleY <= 1)
+        {
+            return null;
+        }
+        var width = (int)Math.Ceiling(size.Width * matrix.ScaleX);
+        var height = (int)Math.Ceiling(size.Height * matrix.ScaleY);
+        var limit = Math.Min(context.MaxRenderTargetSize, context.MaxTextureSize);
+        return width > 0 && height > 0 && width <= limit && height <= limit &&
+            (long)width * height * 4 <= context.GetResourceCacheLimit()
+            ? source.Replay(Picture, size, new(width, height)) : null;
+    }
+
     internal void Release()
     {
         if (Interlocked.Decrement(ref references) == 0)
         {
             composite?.ReleaseReference();
             reduced?.Dispose();
-            Picture.Dispose();
+            if (Prepared is { } texture)
+            {
+                texture.ReleaseFrame(Picture);
+            }
+            else
+            {
+                Picture.Dispose();
+            }
         }
     }
 }

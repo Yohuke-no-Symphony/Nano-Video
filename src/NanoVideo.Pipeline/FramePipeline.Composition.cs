@@ -63,6 +63,52 @@ internal sealed partial class FramePipeline
         return render;
     }
 
+    internal async Task<SKPicture> RecordCandidateAsync(FrameContext frame, CancellationToken token, PreviewRender profile)
+    {
+        using var lease = lifetime.Enter(token);
+        using var scope = previewGpu.Value?.Activate();
+        return await RecordPreviewAsync(frame, lease.Token, profile, transparent: true).ConfigureAwait(false);
+    }
+
+    internal async Task<(SKPicture Picture, GpuTexture? Texture)> PrepareDisplayAsync(FrameContext frame,
+        CancellationToken token, PreviewRender? request, long? nextSourceFrame, CancellationToken? seek,
+        SKPicture? candidate = null)
+    {
+        var picture = candidate;
+        try
+        {
+            using var lease = lifetime.Enter(token);
+            var gpu = previewGpu.Value;
+            using var scope = gpu?.Activate();
+            picture ??= await RecordPreviewAsync(frame, lease.Token, request, nextSourceFrame, seek, true)
+                .ConfigureAwait(false);
+            if (gpu is null)
+            {
+                return (picture, null);
+            }
+            lease.Token.ThrowIfCancellationRequested();
+            seek?.ThrowIfCancellationRequested();
+            var size = request?.OutputSize(Size) ?? Size;
+            var started = request is null ? 0 : Stopwatch.GetTimestamp();
+            var texture = gpu.Render(new(size.Width, size.Height, SKColorType.Bgra8888, SKAlphaType.Premul), canvas =>
+            {
+                canvas.Scale(size.Width / (float)Size.Width, size.Height / (float)Size.Height);
+                canvas.DrawPicture(picture);
+            });
+            texture.KeepSessionAlive();
+            if (request is not null)
+            {
+                request.GpuCompose = Stopwatch.GetElapsedTime(started);
+            }
+            return (picture, texture);
+        }
+        catch
+        {
+            picture?.Dispose();
+            throw;
+        }
+    }
+
     internal async Task<SKPicture> RecordPreviewAsync(FrameContext frame, CancellationToken token, PreviewRender? request,
         long? nextSourceFrame = null, CancellationToken? seek = null, bool transparent = false)
     {

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using NanoVideo.Application.Projects;
 using NanoVideo.Core.Projects;
 using NanoVideo.Media;
+using NanoVideo.Rendering;
 using NanoVideo.Timeline;
 
 namespace NanoVideo.Pipeline;
@@ -42,7 +43,9 @@ internal sealed partial class FramePipeline
             var seconds = track.Clips[0].SourceSeconds;
             if (seconds >= 0 && seconds < source.DurationSeconds)
             {
-                return work.PendingVideo = PrepareAsync(source, seconds);
+                var ready = PrepareAsync(source, seconds);
+                work.PendingVideo = (source, seconds, ready);
+                return ready;
             }
         }
         return null;
@@ -52,8 +55,8 @@ internal sealed partial class FramePipeline
             var started = profile is null ? 0 : Stopwatch.GetTimestamp();
             try
             {
-                var frame = await seek.Frames.AcquireOriginalAsync(video, seconds, null, token, seek.Token)
-                    .ConfigureAwait(false);
+                var frame = await seek.Frames.AcquireOriginalAsync(video, seconds, null, token, seek.Token,
+                    GpuRenderSession.Current?.Device ?? 0).ConfigureAwait(false);
                 frame.Release();
             }
             catch (Exception error) when (error is OperationCanceledException or InvalidDataException or IOException)
@@ -76,9 +79,34 @@ internal sealed partial class FramePipeline
         var profile = renderRequest.Value;
         var started = profile is null ? 0 : Stopwatch.GetTimestamp();
         VideoFrameStorage frame;
+        // Let independent work run first. A second request made before publication would miss
+        // the interval cache, queue behind the same decoder and convert the same frame twice.
+        if (previewRecording.Value?.Work?.PendingVideo is { } pending &&
+            pending.Source == video && pending.Seconds == seconds)
+        {
+            await pending.Ready.ConfigureAwait(false);
+            // A canceled prefetch must not be retried as a blocking read for an obsolete
+            // landing. The caller discards the incomplete step and keeps finished checkpoints.
+            previewRecording.Value.Seek?.Token.ThrowIfCancellationRequested();
+        }
         if (allowScale && profile is { Divisor: > 1, Exact: false } request)
         {
             frame = new(await proxies.ReadAsync(video, seconds, request, token).ConfigureAwait(false));
+        }
+        else if (GpuRenderSession.Current is { } session &&
+                 (previewRecording.Value ?? exportRecording.Value) is { VideoLease: { } gpuLease } recordingGpu)
+        {
+            var superseded = recordingGpu.Work is not null && shaderFrame.Value is null
+                ? recordingGpu.Seek?.Token ?? default : default;
+            frame = recordingGpu.Seek is { } seek
+                ? await seek.Frames.AcquireOriginalAsync(video, seconds, profile, token, superseded, session.Device)
+                    .ConfigureAwait(false)
+                : await video.AcquireGpuFrameAsync(seconds, session.Device, token, superseded).ConfigureAwait(false);
+            gpuLease.Hold(frame);
+            if (recordingGpu.NextSeconds.HasValue)
+            {
+                recordingGpu.TrackVideo(video, next);
+            }
         }
         else if (previewRecording.Value is { VideoLease: { } lease } preview)
         {
@@ -106,8 +134,21 @@ internal sealed partial class FramePipeline
         {
             profile.Video += Stopwatch.GetElapsedTime(started);
             profile.Decoder = video.Backend;
+            if (frame.Texture != 0)
+            {
+                profile.GpuVideoFrames++;
+            }
+            else
+            {
+                profile.CpuVideoFrames++;
+                if (GpuRenderSession.Current is not null)
+                {
+                    profile.VideoFallbackReason ??= video.FallbackReason ?? "Video source returned CPU pixels";
+                }
+            }
         }
-        if (previewRecording.Value is { } recording && (recording.Seek is null || recording.NextSeconds.HasValue) &&
+        if (GpuRenderSession.Current is null && previewRecording.Value is { } recording &&
+            (recording.Seek is null || recording.NextSeconds.HasValue) &&
             profile is not { Divisor: > 1 })
         {
             if (recording.NextSeconds.HasValue)
@@ -168,7 +209,16 @@ internal sealed partial class FramePipeline
         {
             using var lease = lifetime.Enter(default);
             // Prefetch adjacent presentation timestamps for sequential playback. With a frame rate cap, request target timestamps directly to skip intermediate downloads and color conversions.
-            await video.PrefetchAsync(seconds, window, lease.Token).ConfigureAwait(false);
+            if (GpuRenderSession.Current is { } gpu)
+            {
+                using var access = gpu.Acquire();
+                var frame = await video.AcquireGpuFrameAsync(seconds, gpu.Device, lease.Token).ConfigureAwait(false);
+                frame.Release();
+            }
+            else
+            {
+                await video.PrefetchAsync(seconds, window, lease.Token).ConfigureAwait(false);
+            }
         }
         catch (Exception error) when (error is InvalidDataException or IOException or OperationCanceledException or ObjectDisposedException)
         {

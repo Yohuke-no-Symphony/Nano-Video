@@ -34,12 +34,15 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
     private readonly RenderOrder order;
     private readonly LayerSurfacePool surfaces;
     private readonly PreviewVideoFrames proxies = new();
-    private readonly PreviewVideoFrames scrubFrames = new(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 64, cacheNeighbors: true);
+    private readonly PreviewVideoFrames scrubFrames = PreviewVideoFrames.CreateScrubCache();
     private bool requiresOriginal;
+    private bool hasParticleDrawing;
     internal bool CanScalePreview { get; private set; }
     private readonly Dictionary<Guid, FlowProgram<Action<SKCanvas>>> programs = [];
     private readonly ReaderWriterLockSlim gate = new();
     private readonly FrameSessionLifetime lifetime;
+    private readonly Lazy<GpuRenderSession?> previewGpu = new(() =>
+        GpuRenderSession.TryCreate(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 32, out _));
     private readonly Dictionary<Guid, ScorePerformance> scores = [];
     private Action<string, string, string?>? decoderSelected;
 
@@ -305,6 +308,8 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
                 pipeline.materialPasses.Values.Any(material => !material.CanScalePreview || material.UsesHistory) ||
                 pipeline.compositions.Values.Any(child => child.requiresOriginal);
             pipeline.CanScalePreview = !pipeline.requiresOriginal;
+            pipeline.hasParticleDrawing = pipeline.vfxPrograms.Count != 0 ||
+                pipeline.compositions.Values.Any(child => child.hasParticleDrawing);
             return pipeline;
         }
         catch
@@ -706,6 +711,10 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
                 fonts.Dispose();
             }
             surfaces.Dispose();
+            if (previewGpu.IsValueCreated)
+            {
+                previewGpu.Value?.Dispose();
+            }
             proxies.Clear();
             scrubFrames.Clear();
             Mix.Dispose();

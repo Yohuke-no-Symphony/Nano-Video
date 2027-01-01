@@ -185,7 +185,7 @@ internal sealed partial class StudioController
         {
             return false;
         }
-        preparedPreview = null;
+        ClearPreparedPreview();
         if (dragDocument is null)
         {
             previewGeneration++;
@@ -202,7 +202,7 @@ internal sealed partial class StudioController
         frameLifetime?.Dispose();
         frameLifetime = null;
         scheduler.Reset();
-        preparedPreview = null;
+        ClearPreparedPreview();
         playbackFrames.Clear();
         priming = false;
         scrubbing = false;
@@ -351,13 +351,19 @@ internal sealed partial class StudioController
                 var cadence = PreviewCadence.Create(fps, wasPlaying ? transport.PreviewFrameRate : 0,
                     playback.Document.Range.Start, loaded.Duration);
                 var frame = new FrameContext(cadence.SourceFrame(cadence.SlotAt(position)), fps);
-                var render = await loaded.EvaluatePreviewAsync(frame, token, null, transparent: true);
+                var profile = new PreviewRender { Exact = true };
+                var picture = await Task.Run(() => loaded.RecordCandidateAsync(frame, token, profile), token);
+                if (wasPlaying || lifetime.IsCancellationRequested || token.IsCancellationRequested)
+                {
+                    picture.Dispose();
+                }
+                else
+                {
+                    ClearPreparedPreview();
+                    preparedPreview = (loaded, frame, picture, profile);
+                }
                 lifetime.ThrowIfCancellationRequested();
                 token.ThrowIfCancellationRequested();
-                if (!wasPlaying)
-                {
-                    preparedPreview = (loaded, frame, render);
-                }
             }
             context.EnterCommit();
         }

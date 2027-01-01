@@ -55,7 +55,9 @@ internal sealed partial class FramePipeline
                 shaderInstances.Add(path, playback);
             }
             var mapped = file.Document.Range.Map(frame, SourceDuration);
-            playback.Prepare(snapshot, mapped, request?.Simplified == true, transparent);
+            // Only particle drawing changes with the effects toggle. A plain feedback
+            // composition can retain its exact checkpoints across drag and release.
+            playback.Prepare(snapshot, mapped, hasParticleDrawing && request?.Simplified == true, transparent);
             if (playback.Context == frame && playback.Picture is { } cached)
             {
                 if (playback.Results is { } results)
@@ -94,7 +96,7 @@ internal sealed partial class FramePipeline
                     request.ReplayedFrames += mapped.FrameIndex - index;
                     request.CheckpointBytes = shaderCheckpoints.RetainedBytes;
                 }
-                var video = scrubTarget.HasValue && request is null or { Simplified: false, OutputDivisor: 1 }
+                var video = scrubTarget.HasValue && request is null or { Divisor: 1 }
                     ? PrepareScrubVideo(snapshot?.Engine ?? engine, mapped.SourceSeconds, request, token)
                     : null;
                 var rate = frame.FrameRate;
@@ -121,13 +123,11 @@ internal sealed partial class FramePipeline
                         return emptyLayer;
                     }
                 }
-                if (video is not null)
+                // The actual read joins the decoder's serialized cache by source and PTS. Let unrelated
+                // properties and tracks start while the prefetch is still running.
+                if (video is not null && previewRecording.Value?.Seek?.Token.IsCancellationRequested == true)
                 {
-                    await video.ConfigureAwait(false);
-                    if (previewRecording.Value?.Seek?.Token.IsCancellationRequested == true)
-                    {
-                        return emptyLayer;
-                    }
+                    return emptyLayer;
                 }
                 requestedPings.Value = pings;
                 CompositionFrameResults? completedFrame = null;
@@ -154,6 +154,27 @@ internal sealed partial class FramePipeline
                 if (output is not null && request is not null)
                 {
                     request.ExportDrawStarted = System.Diagnostics.Stopwatch.GetTimestamp();
+                }
+                if (GpuRenderSession.Current is { } gpu)
+                {
+                    using var layer = gpu.RenderImage(new(Size.Width, Size.Height, SKColorType.Bgra8888, SKAlphaType.Premul), draw);
+                    playback.Complete(index, token, scrubTarget);
+                    if (output is not null)
+                    {
+                        output.DrawImage(layer, 0, 0);
+                        playback.ForgetPicture();
+                        return emptyLayer;
+                    }
+                    using var recorder = new SKPictureRecorder();
+                    recorder.BeginRecording(SKRect.Create(Size.Width, Size.Height)).DrawImage(layer, 0, 0);
+                    var recorded = recorder.EndRecording();
+                    void DrawLayer(SKCanvas canvas) => canvas.DrawPicture(recorded);
+                    playback.Publish(frame, DrawLayer, completedFrame, recorded);
+                    if (completedFrame is not null)
+                    {
+                        capture?.Invoke(completedFrame);
+                    }
+                    return DrawLayer;
                 }
                 using var surface = SKSurface.Create(new SKImageInfo(Size.Width, Size.Height))
                     ?? throw new InvalidOperationException(NanoVideo.Localization.LanguageCatalog.Get("PipelineShaderInput"));

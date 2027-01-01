@@ -34,6 +34,7 @@ internal sealed class PreviewSample(long index, PreviewRender render)
     public long Completed => Volatile.Read(ref completed);
     public int Draws => Volatile.Read(ref draws);
     internal bool PreparedTextureUsed { get; set; }
+    internal string? WindowBackend { get; private set; }
     internal bool ReusedTexture { get; set; }
     internal double CompositeMilliseconds { get; set; }
     internal long CompositeCacheBytes { get; set; }
@@ -69,8 +70,9 @@ internal sealed class PreviewSample(long index, PreviewRender render)
         var timestamp = Stopwatch.GetTimestamp();
         AudioSeconds = clock();
         ShaderTime = Render.Shader;
+        WindowBackend = context?.Backend.ToString() ?? "CPU";
         Volatile.Write(ref completed, timestamp);
         Inspect?.Invoke(context, render);
-        Presented?.Invoke(context?.Backend.ToString() ?? "CPU");
+        Presented?.Invoke(WindowBackend);
     }
 }

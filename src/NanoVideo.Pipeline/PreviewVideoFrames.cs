@@ -10,20 +10,31 @@ internal sealed class PreviewVideoFrames
     private readonly long budget;
     private readonly VideoFrameNeighborhood? neighbors;
 
-    internal PreviewVideoFrames(long budget = 64L * 1024 * 1024, bool cacheNeighbors = false)
+    internal static PreviewVideoFrames CreateScrubCache()
+    {
+        var memory = GC.GetGCMemoryInfo();
+        var budget = memory.TotalAvailableMemoryBytes / 64;
+        // Only VideoToolbox can detach decoded NV12 planes into a longer-lived GPU cache.
+        // Keep the BGRA budget unchanged and allow at most a second share from free headroom.
+        var headroom = Math.Max(0, memory.HighMemoryLoadThresholdBytes - memory.MemoryLoadBytes);
+        var extra = OperatingSystem.IsMacOS() ? Math.Min(budget, headroom / 16) : 0;
+        return new(budget, cacheNeighbors: true, extraNativeBytes: extra);
+    }
+
+    internal PreviewVideoFrames(long budget = 64L * 1024 * 1024, bool cacheNeighbors = false, long extraNativeBytes = 0)
     {
         // Reserve disjoint space before seeking. A canceled decoder may already have stored
         // several intervals without returning a BGRA frame to trigger managed eviction.
         var nativeBytes = cacheNeighbors ? Math.Clamp(budget - 64L * 1024 * 1024, 0, budget / 4 * 3) : 0;
         this.budget = budget - nativeBytes;
-        neighbors = nativeBytes > 0 ? new(nativeBytes) : null;
+        neighbors = nativeBytes > 0 ? new(nativeBytes + extraNativeBytes) : null;
     }
 
     internal long NeighborHits => neighbors?.Hits ?? 0;
     internal long NeighborBytes => neighbors?.Bytes ?? 0;
 
     private const int CACHE_FRAMES = 256;
-    private readonly LinkedList<(VideoSource Source, string? Backend, int Divisor, VideoFrameStorage Storage, double End)> recent = [];
+    private readonly LinkedList<(VideoSource Source, string? Backend, nint Device, int Divisor, VideoFrameStorage Storage, double End)> recent = [];
     private long bytes;
     private readonly Dictionary<VideoSource, ImportedVideo> imported = [];
 
@@ -36,14 +47,14 @@ internal sealed class PreviewVideoFrames
     }
 
     // Keep only decoded source intervals. Effects, scripts and the timeline must still run at the requested time.
-    private VideoFrameStorage? Find(VideoSource source, double seconds, int divisor)
+    private VideoFrameStorage? Find(VideoSource source, double seconds, int divisor, nint device = 0)
     {
         lock (recent)
         {
             for (var node = recent.First; node is not null; node = node.Next)
             {
                 var entry = node.Value;
-                if (entry.Source == source && entry.Backend == source.Backend && entry.Divisor == divisor &&
+                if (entry.Source == source && entry.Backend == source.Backend && entry.Device == device && entry.Divisor == divisor &&
                     new VideoFrameWindow(entry.Storage.Frame, entry.End).Contains(seconds))
                 {
                     recent.Remove(node);
@@ -55,21 +66,24 @@ internal sealed class PreviewVideoFrames
         }
     }
 
-    private void Remember(VideoSource source, int divisor, VideoFrameStorage storage, double end)
+    private static long Size(VideoFrameStorage storage) => storage.Texture != 0
+        ? (long)storage.Frame.Width * storage.Frame.Height * 4 : storage.Frame.Bgra.LongLength;
+
+    private void Remember(VideoSource source, int divisor, VideoFrameStorage storage, double end, nint device = 0)
     {
-        var size = storage.Frame.Bgra.LongLength;
+        var size = Size(storage);
         if (size > budget)
         {
             return;
         }
         lock (recent)
         {
-            recent.AddFirst((source, source.Backend, divisor, storage.Retain(), end));
+            recent.AddFirst((source, source.Backend, device, divisor, storage.Retain(), end));
             bytes += size;
             while (bytes > budget || recent.Count > CACHE_FRAMES)
             {
                 var expired = recent.Last!.Value.Storage;
-                bytes -= expired.Frame.Bgra.LongLength;
+                bytes -= Size(expired);
                 recent.RemoveLast();
                 expired.Release();
             }
@@ -77,11 +91,11 @@ internal sealed class PreviewVideoFrames
     }
 
     internal async Task<VideoFrameStorage> AcquireOriginalAsync(VideoSource source, double seconds,
-        PreviewRender? request, CancellationToken token, CancellationToken superseded = default)
+        PreviewRender? request, CancellationToken token, CancellationToken superseded = default, nint device = 0)
     {
         token.ThrowIfCancellationRequested();
         superseded.ThrowIfCancellationRequested();
-        if (Find(source, seconds, 1) is { } hit)
+        if (Find(source, seconds, 1, device) is { } hit)
         {
             if (request is not null)
             {
@@ -91,10 +105,13 @@ internal sealed class PreviewVideoFrames
         }
         if ((long)source.Width * source.Height * 4 > budget)
         {
-            return await source.AcquireFrameAsync(seconds, token, superseded).ConfigureAwait(false);
+            return device == 0 ? await source.AcquireFrameAsync(seconds, token, superseded).ConfigureAwait(false)
+                : await source.AcquireGpuFrameAsync(seconds, device, token, superseded).ConfigureAwait(false);
         }
-        var (original, end) = await source.AcquireWindowAsync(seconds, token, superseded, neighbors).ConfigureAwait(false);
-        Remember(source, 1, original, end);
+        var (original, end) = device == 0
+            ? await source.AcquireWindowAsync(seconds, token, superseded, neighbors).ConfigureAwait(false)
+            : await source.AcquireGpuWindowAsync(seconds, device, token, superseded, neighbors).ConfigureAwait(false);
+        Remember(source, 1, original, end, device);
         return original;
     }
 

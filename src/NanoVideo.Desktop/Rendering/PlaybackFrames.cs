@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using SkiaSharp;
+using NanoVideo.Rendering;
 
 namespace NanoVideo.Desktop.Rendering;
 
@@ -22,6 +23,14 @@ internal sealed class PlaybackFrames
 
     internal SKPicture? CopyScrubFrame(PreviewRequest next)
     {
+        var picture = CopyScrubFrame(next, out var texture);
+        texture?.Dispose();
+        return picture;
+    }
+
+    internal SKPicture? CopyScrubFrame(PreviewRequest next, out GpuTexture? texture)
+    {
+        texture = null;
         lock (gate)
         {
             if (active is null || next.ResumeFrom is not { } previous ||
@@ -35,6 +44,7 @@ internal sealed class PlaybackFrames
             using var recorder = new SKPictureRecorder();
             recorder.BeginRecording(SKRect.Create(size.Width, size.Height)).DrawPicture(active.Picture);
             next.Sample?.AdoptScrub(active.Request.Profile);
+            texture = active.Prepared?.Retain();
             return recorder.EndRecording();
         }
     }
@@ -54,7 +64,7 @@ internal sealed class PlaybackFrames
         }
     }
 
-    internal void Enqueue(PreviewRequest request, SKPicture picture, double position)
+    internal void Enqueue(PreviewRequest request, SKPicture picture, double position, GpuTexture? texture = null)
     {
         PlaybackFrame? retired;
         lock (gate)
@@ -65,7 +75,7 @@ internal sealed class PlaybackFrames
                 generation = request.Generation;
             }
             // An obscured window receives no draw callbacks. Release expired images and native buffers here too.
-            var entry = new PlaybackFrame(request, picture);
+            var entry = new PlaybackFrame(request, picture, texture);
             pending.Enqueue(entry);
             compositor?.Submit(entry, position);
             retired = Advance(position);

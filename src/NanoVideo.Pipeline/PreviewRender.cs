@@ -39,6 +39,10 @@ internal sealed class PreviewRender
     internal ShaderTransfers Transfers { get; } = new();
     internal int ImageInputHits { get; set; }
     internal int DirectVideoInputs { get; set; }
+    internal int GpuVideoFrames { get; set; }
+    internal int CpuVideoFrames { get; set; }
+    internal string? VideoFallbackReason { get; set; }
+    internal TimeSpan GpuCompose { get; set; }
     internal string? Decoder { get; set; }
     internal TimeSpan Script { get; private set; }
     internal TimeSpan Shader { get; private set; }
