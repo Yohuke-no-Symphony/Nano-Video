@@ -26,6 +26,8 @@ internal static partial class PlaybackProbe
     {
         var previewFps = 0;
         var sourceEnd = 0d;
+        var gpuVideo = args is ["--gpu-video", _, "1080" or "2160"];
+        var silentClock = args.Contains("--silent-clock");
         var rounds = args.Contains("--full") ? 30 : SCRUB_ROUNDS;
         var scrub = args is ["--trusted-case", "--scrub", ..] &&
             args.Skip(2).All(option => option is "--no-wait" or "--resume");
@@ -33,13 +35,14 @@ internal static partial class PlaybackProbe
             double.TryParse(args[2], NumberStyles.Float, CultureInfo.InvariantCulture, out sourceEnd) && double.IsFinite(sourceEnd) &&
             args.Skip(3).All(arg => arg is "--full" or "--no-wait" or "--particles" ||
                 arg.StartsWith("--rounds=", StringComparison.Ordinal) && int.TryParse(arg.AsSpan(9), out rounds) && rounds > 0);
-        if (!rangeProbe && !scrub && args is not (["--quality-check"] or ["--quality-menu", _] or ["--trusted-case", "--profile" or "--compare-cache"]) &&
+        if (!gpuVideo && !rangeProbe && !scrub && args is not (["--quality-check"] or ["--quality-menu", _] or ["--trusted-case", "--profile" or "--compare-cache"]) &&
             (!TryReadFrameRate(args, out previewFps) ||
+                silentClock && (!args.Contains("--uhd") || !args.Contains("--sequential") || args.Contains("--trusted-case")) ||
                 args.Any(arg => !arg.StartsWith("--fps=", StringComparison.Ordinal) && arg is not ("--quick" or
                     "--export" or "--half" or "--quarter" or "--full" or "--auto" or "--uhd" or "--long" or
-                    "--no-wait" or "--trusted-case" or "--sequential"))))
+                    "--no-wait" or "--trusted-case" or "--sequential" or "--silent-clock"))))
         {
-            Console.Error.WriteLine("PlaybackProbe [--quick|--long] [--export] [--uhd|--trusted-case] [--sequential] [--no-wait] [--full|--half|--quarter|--auto] [--fps=0|15|24|25|30|50|60] | --trusted-case [--profile|--compare-cache|--scrub [--no-wait] [--resume]] | (--trusted-case|--uhd) --scrub-range <sourceSeconds> [--full] [--rounds=N] [--particles] [--no-wait] | --quality-check | --quality-menu <directory>");
+            Console.Error.WriteLine("PlaybackProbe [--quick|--long] [--export] [--uhd|--trusted-case] [--sequential] [--silent-clock (generated UHD sequential only)] [--no-wait] [--full|--half|--quarter|--auto] [--fps=0|15|24|25|30|50|60] | --trusted-case [--profile|--compare-cache|--scrub [--no-wait] [--resume]] | (--trusted-case|--uhd) --scrub-range <sourceSeconds> [--full] [--rounds=N] [--particles] [--no-wait] | --quality-check | --quality-menu <directory>");
             return 2;
         }
         var root = Directory.CreateTempSubdirectory("nv-playback-");
@@ -56,10 +59,12 @@ internal static partial class PlaybackProbe
                 return ProfileCaseAsync(root.FullName, timeout.Token).GetAwaiter().GetResult();
             }
             AppBuilder.Configure<App>().UsePlatformDetect().SetupWithoutStarting();
+            using var activity = OperatingSystem.IsMacOS() ? new PlaybackProbeActivity(rangeProbe || scrub) : null;
             var seconds = args.Contains("--long") ? 600 : args.Contains("--quick") ? 3 : 30;
             var external = args.Contains("--trusted-case");
-            var project = external ? CopyReviewedCase(root.FullName, seconds) :
-                Prepare(root.FullName, args.Contains("--uhd") ? 3 : 0, Math.Max(32, seconds + 2));
+            var project = gpuVideo ? PrepareVideo(root.FullName, args[1], int.Parse(args[2], CultureInfo.InvariantCulture)) :
+                external ? CopyReviewedCase(root.FullName, seconds) :
+                Prepare(root.FullName, args.Contains("--uhd") ? 3 : 0, Math.Max(32, seconds + 2), silentClock);
             if (rangeProbe && args.Contains("--particles"))
             {
                 project = AddParticleStress(project);
@@ -81,7 +86,7 @@ internal static partial class PlaybackProbe
             var window = App.CreateMainWindow();
             window.Width = 1512;
             window.Height = 920;
-            if (rangeProbe || args.Contains("--sequential") || args.Contains("--scrub"))
+            if (gpuVideo || rangeProbe || args.Contains("--sequential") || args.Contains("--scrub"))
             {
                 // Keep focus with the active app so shortcuts cannot pause a long run.
                 window.ShowActivated = false;
@@ -95,7 +100,11 @@ internal static partial class PlaybackProbe
                 {
                     window.ShowPanel(WorkbenchPanel.Preview);
                     await Task.Delay(350, timeout.Token);
-                    if (args is ["--quality-menu", var directory])
+                    if (gpuVideo)
+                    {
+                        await VerifyVideoWindowAsync(window, studio, project, timeout.Token);
+                    }
+                    else if (args is ["--quality-menu", var directory])
                     {
                         await VerifyMenuAsync(window, studio, host, directory, timeout.Token);
                     }
@@ -321,9 +330,11 @@ internal static partial class PlaybackProbe
                     WriteFrameEvidence(evidence, quality, phase + "-partial", frames.ToArray(),
                         Math.Min(covered, duration), playing, cadence);
                 }
+                studio.FlushConsole();
+                var error = studio.ConsoleModel.Latest is { Error: true } latest ? latest.Message : transport.Status;
                 throw new InvalidOperationException(
                     $"Incomplete {phase} playback. Target {duration}s after warmup, position {reached:F3}s, " +
-                    $"elapsed {elapsed:F3}s, playing {transport.Playing}. {transport.Status}");
+                    $"elapsed {elapsed:F3}s, playing {transport.Playing}. {error}");
             }
             var playbackRequests = frames.Count;
             var allocatedBytes = GC.GetTotalAllocatedBytes() - allocated;
@@ -376,6 +387,7 @@ internal static partial class PlaybackProbe
                 shaderBackend = rendered.FirstOrDefault()?.Render.Backend?.ToString(),
                 canvas = $"{file.Document.Width}x{file.Document.Height}",
                 tracks = file.Document.Sequence.Tracks.Length,
+                playbackClock = transport.Editor.Pipeline?.Mix.HasAudio == true ? "audio" : "monotonic",
                 waitForGpu,
                 cacheLimitBytes = cacheLimit,
                 sampledCachePeakBytes = cachePeak,
@@ -448,7 +460,7 @@ internal static partial class PlaybackProbe
                 exportMs,
                 scope = "Studio window and playback clock. Counts unique Skia draws, " +
                     (waitForGpu ? "after GPU synchronization. " : "without a GPU wait. ") +
-                    "Display scan-out is unmeasured. On-time uses the target audio interval. " +
+                    "Display scan-out is unmeasured. On-time uses the target playback interval. " +
                     "Readback is a separate 1080p Skia copy. Memory is the desktop process high water mark. " +
                     "Cold and warm refer to first open and reopen in the same window."
             };

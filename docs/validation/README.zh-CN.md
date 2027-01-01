@@ -2,6 +2,10 @@
 
 [English](README.md) · 简体中文
 
+## 2027-01-01 · GPU 预览与硬件导出
+
+[GPU 管线验收](gpu-pipeline.zh-CN.md)记录 Apple 和 Intel 显卡的原生窗口、独立导出、拖动和导出计时、已知限制，以及在 NVIDIA 和 AMD 设备上的复测步骤。
+
 ## 2026-12-30 · 渲染管线
 
 [4K60 播放与 GPU 资源复用](gpu-playback-reuse.zh-CN.md)记录视频三遍和 15 轨工程的逐帧复测、时间线往返拖动、纹理生命周期、材质上传及历史检查点开销。

@@ -2,6 +2,10 @@
 
 English · [简体中文](README.zh-CN.md)
 
+## 2027-01-01 · GPU preview and hardware export
+
+[GPU pipeline checks](gpu-pipeline.md) covers the native window and Worker on Apple and Intel GPUs, scrubbing, timed exports, known limits and reruns on NVIDIA and AMD hardware.
+
 ## 2026-12-30 · Rendering pipeline
 
 [4K60 playback and GPU resource reuse](gpu-playback-reuse.md) records frame-by-frame retests of three-pass video and a 15-track project, scrubbing back and forth on the timeline, texture lifetime, material uploads and history checkpoint costs.

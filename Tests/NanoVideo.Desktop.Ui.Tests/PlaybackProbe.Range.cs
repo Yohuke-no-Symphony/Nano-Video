@@ -71,7 +71,8 @@ internal static partial class PlaybackProbe
                 firstDrawMs = Milliseconds(cold, first.Completed), releaseMs = Math.Max(0, Milliseconds(firstRelease, settled.Completed)),
                 sameFrameReused = first == settled,
                 simulationMs = first.Render.Simulation.TotalMilliseconds, textMs = first.Render.Text.TotalMilliseconds,
-                workerStarts = pipeline.ComponentWorkerStarts, backend = first.Render.Backend?.ToString()
+                workerStarts = pipeline.ComponentWorkerStarts, backend = first.Render.Backend?.ToString(),
+                transfers = SummarizeTransfers([first])
             }));
             using var process = Process.GetCurrentProcess();
             var sampledPeak = process.WorkingSet64;
@@ -214,6 +215,17 @@ internal static partial class PlaybackProbe
 
     private static object SummarizeTransfers(PreviewSample[] shown) => new
     {
+        windowBackends = shown.Select(s => s.WindowBackend).Distinct().ToArray(),
+        gpuComposed = shown.Count(s => s.Render.GpuCompose > TimeSpan.Zero),
+        gpuPresented = shown.Count(s => s.PreparedTextureUsed && s.Render.GpuCompose > TimeSpan.Zero),
+        gpuComposeMs = Distribution(shown.Select(s => s.Render.GpuCompose.TotalMilliseconds)),
+        gpuVideoFrames = shown.Sum(s => s.Render.GpuVideoFrames),
+        cpuVideoFrames = shown.Sum(s => s.Render.CpuVideoFrames),
+        decoders = shown.Select(s => s.Render.Decoder).OfType<string>().Distinct().ToArray(),
+        sharedInputBytes = shown.Sum(s => s.Render.Transfers.SharedInputBytes),
+        sharedOutputBytes = shown.Sum(s => s.Render.Transfers.SharedOutputBytes),
+        fallback = shown.Select(s => s.Render.Transfers.TextureFallbackReason ?? s.Render.VideoFallbackReason)
+            .OfType<string>().Distinct().ToArray(),
         uploadedBytes = shown.Sum(s => s.Render.Transfers.UploadedBytes),
         reusedBytes = shown.Sum(s => s.Render.Transfers.ReusedBytes),
         readbackBytes = shown.Sum(s => s.Render.Transfers.ReadbackBytes),
