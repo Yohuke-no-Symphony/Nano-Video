@@ -18,7 +18,8 @@ public sealed class MainWindowTests
 
             Assert.NotNull(frame);
             Assert.True(frame.PixelSize.Width > 0 && frame.PixelSize.Height > 0);
-            Assert.Equal("未命名工程 — NanoVideo", window.Title);
+            Assert.Equal("未命名工程 - NanoVideo", window.Title);
+            WindowHeaderAssertions.Check(window);
             Assert.Equal("未命名工程", window.ProjectName.Text);
             Assert.Equal("1920 × 1080", window.CanvasSize.Text);
             Assert.Equal("60 fps", window.FrameRate.Text);
@@ -46,7 +47,8 @@ public sealed class MainWindowTests
             viewModel.Project = project;
             window.UpdateLayout();
 
-            Assert.Equal($"{project.Name} — NanoVideo", window.Title);
+            Assert.Equal($"{project.Name} - NanoVideo", window.Title);
+            WindowHeaderAssertions.Check(window);
             Assert.Equal(project.Name, window.ProjectName.Text);
             Assert.Equal("1080 × 1920", window.CanvasSize.Text);
             Assert.Equal($"{29.97m} fps", window.FrameRate.Text);

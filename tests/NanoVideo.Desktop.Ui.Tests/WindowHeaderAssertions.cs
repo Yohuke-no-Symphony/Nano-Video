@@ -1,6 +1,8 @@
 using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Chrome;
+using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
 using NanoVideo.Desktop.Assets;
 using NanoVideo.Desktop.Startup;
@@ -51,6 +53,14 @@ internal static class WindowHeaderAssertions
         if (OperatingSystem.IsWindows())
         {
             Assert.True(window.Bounds.Width - point.X - caption.Bounds.Width >= WindowsCaption.Measure(window) - 1);
+            if (window.TryGetPlatformHandle() is { HandleDescriptor: "HWND" } && window.WindowState != WindowState.FullScreen)
+            {
+                var decorations = Assert.Single(window.GetVisualParent()!.GetLogicalChildren().OfType<WindowDrawnDecorations>());
+                var overlay = Assert.IsAssignableFrom<Control>(decorations.Content?.Overlay);
+                var title = Assert.Single(overlay.GetVisualDescendants().OfType<Panel>(), panel => panel.Name == "PART_TitleTextPanel");
+                Assert.Equal(0, title.Opacity);
+                Assert.Contains(overlay.GetVisualDescendants().OfType<Button>(), button => button.Name == "PART_CloseButton" && button.IsVisible);
+            }
         }
         if (OperatingSystem.IsMacOS() && RuntimeInformation.ProcessArchitecture == Architecture.Arm64 &&
             window.TryGetPlatformHandle() is { HandleDescriptor: "NSWindow", Handle: not 0 } handle &&
