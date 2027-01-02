@@ -1,4 +1,6 @@
-<StackPanel xmlns="https://github.com/avaloniaui" xmlns:nv="using:NanoVideo" Spacing="4">
+<StackPanel xmlns="https://github.com/avaloniaui"
+            xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+            xmlns:nv="using:NanoVideo" Spacing="4">
     <nv:PropertyField Key="Opacity"/>
-    <Button Command="{Binding fade}"/>
+    <Button x:Name="fade"/>
 </StackPanel>

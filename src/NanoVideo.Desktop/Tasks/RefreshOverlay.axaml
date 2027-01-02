@@ -10,7 +10,7 @@
             Background="{DynamicResource WorkbenchSurface}" BorderBrush="{DynamicResource WorkbenchBorder}"
             BorderThickness="1" BoxShadow="0 12 42 0 #52000000" HorizontalAlignment="Center" VerticalAlignment="Center">
       <StackPanel Spacing="14">
-        <StackPanel Spacing="10" DataContext="{Binding RefreshTask}" x:DataType="tasks:TaskRowViewModel">
+        <StackPanel Spacing="10" DataContext="{Binding RefreshTask}">
           <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
             <wb:WorkbenchIcon Kind="Refresh" Width="19" Height="19" Foreground="{DynamicResource WorkbenchAccent}"/>
             <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"/>
@@ -25,8 +25,8 @@
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
           <Button Content="{DynamicResource NV.Tasks.Background}" Command="{Binding BackgroundCommand}"
                   IsVisible="{Binding CanBackground}" />
-          <Button Content="{DynamicResource NV.Cancel}" Command="{Binding RefreshTask.CancelCommand}"
-                  IsVisible="{Binding RefreshTask.CanCancel, FallbackValue=False}" />
+          <Button Content="{DynamicResource NV.Cancel}" DataContext="{Binding RefreshTask}"
+                  Command="{Binding CancelCommand}" IsVisible="{Binding CanCancel, FallbackValue=False}" />
         </StackPanel>
       </StackPanel>
     </Border>

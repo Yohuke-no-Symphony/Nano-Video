@@ -5,6 +5,10 @@
     <ProduceOnlyReferenceAssembly>true</ProduceOnlyReferenceAssembly>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Avalonia" ExcludeAssets="build;buildTransitive;analyzers" />
+    <!-- Match the script workspace references so Avalonia.Controls and the project dialect do not compete. -->
+    <PackageReference Include="Avalonia" GeneratePathProperty="true" ExcludeAssets="all" />
+    <Reference Include="Avalonia.Base;Avalonia.Markup;Avalonia.Markup.Xaml"
+               HintPath="$(PkgAvalonia)/ref/$(TargetFramework)/%(Identity).dll" Private="false" />
+    <None Include="../../examples/EditorWindows/Project/Assets/Editor/*.axaml" Link="Examples/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

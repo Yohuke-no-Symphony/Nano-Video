@@ -1,5 +1,7 @@
 using System.Text.Json;
+using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
+using Avalonia.LogicalTree;
 using NanoVideo.Core.Assets;
 using NanoVideo.Pipeline;
 using NanoVideo.Application.Projects;
@@ -19,16 +21,25 @@ public sealed class ImportRefreshTests
         var local = new StudioTaskScope(service, () => "local");
         using var model = new TaskCenterViewModel(service, local.Id);
         using var other = new TaskCenterViewModel(service, Guid.NewGuid());
+        var overlay = new RefreshOverlay { DataContext = model };
+        var progress = Assert.Single(overlay.GetLogicalDescendants().OfType<TaskProgressView>());
+        Assert.False(overlay.IsVisible);
         await local.RunAsync("Tasks.RefreshAssets", context =>
         {
             context.ReportProgress(new("Tasks.IndexAssets", 1, 4, "Assets/One.png"));
             Assert.Equal(.25, model.RefreshTask!.Value);
+            Assert.True(overlay.IsVisible);
+            Assert.Same(model.RefreshTask, progress.DataContext);
+            var cancel = Assert.Single(overlay.GetLogicalDescendants().OfType<Button>(),
+                button => button.Command == model.RefreshTask.CancelCommand);
+            Assert.True(cancel.IsVisible);
             Assert.True(model.IsEditingRestricted);
             Assert.False(model.CanBackground);
             Assert.Null(other.RefreshTask);
             Assert.False(other.IsEditingRestricted);
             context.EnterCommit();
             Assert.False(model.RefreshTask.CanCancel);
+            Assert.False(cancel.IsVisible);
             return Task.CompletedTask;
         }, canCancel: true);
         await local.RunAsync("Tasks.PrepareAssets", _ =>
@@ -37,6 +48,8 @@ public sealed class ImportRefreshTests
             Assert.False(model.IsEditingRestricted);
             model.BackgroundCommand.Execute(null);
             Assert.Null(model.RefreshTask);
+            Assert.Null(progress.DataContext);
+            Assert.False(overlay.IsVisible);
             Assert.NotEmpty(model.CurrentTasks);
             return Task.CompletedTask;
         }, restrictEditing: false);
