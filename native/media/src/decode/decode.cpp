@@ -2,6 +2,7 @@
 #include "color_resolution.h"
 #include "frame_neighborhood.h"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -53,6 +54,7 @@ struct VideoReader
     DecoderSession session;
     int rotation = 0;
     int64_t origin = 0;
+    uint64_t seekNs = 0, codecNs = 0, conversionNs = 0;
     SwsContext *scaler = nullptr;
     FramePointer converted;
 
@@ -194,23 +196,39 @@ int nv_decode_open_device(void *session, const char *path, int stream, int rotat
     });
 }
 
-int nv_decode_has_keyframe_between(void *session, double after, double through)
+static double indexed_keyframe(VideoReader &reader, double through)
 {
-    if (!session || after < 0 || !(after < through) || !std::isfinite(through)) { return 0; }
+    if (through < 0 || !std::isfinite(through)) { return -1; }
     try
     {
-        auto &reader = *static_cast<VideoReader *>(session);
         const auto base = reader.session.StreamTimeBase();
         const auto ticks = std::floor(through * base.den / base.num);
         if (!(ticks >= 0 && ticks < static_cast<double>(INT64_MAX)) ||
-            reader.origin > INT64_MAX - static_cast<int64_t>(ticks)) { return 0; }
+            reader.origin > INT64_MAX - static_cast<int64_t>(ticks)) { return -1; }
         const auto *entry = avformat_index_get_entry_from_timestamp(reader.session.SourceStream(),
             reader.origin + static_cast<int64_t>(ticks), AVSEEK_FLAG_BACKWARD);
-        if (!entry || !(entry->flags & AVINDEX_KEYFRAME) || (entry->flags & AVINDEX_DISCARD_FRAME)) { return 0; }
+        if (!entry || !(entry->flags & AVINDEX_KEYFRAME) || (entry->flags & AVINDEX_DISCARD_FRAME)) { return -1; }
         const auto time = (static_cast<double>(entry->timestamp) - reader.origin) * base.num / base.den;
-        return after < time && time <= through;
+        return time >= 0 && time <= through ? time : -1;
     }
-    catch (...) { return 0; }
+    catch (...) { return -1; }
+}
+
+int nv_decode_has_keyframe_between(void *session, double after, double through)
+{
+    return session && after >= 0 && after < through && indexed_keyframe(*static_cast<VideoReader *>(session), through) > after;
+}
+
+int nv_decode_last_timing(void *session, double target, uint64_t *seek_ns, uint64_t *codec_ns,
+    uint64_t *conversion_ns, double *keyframe)
+{
+    if (!session || !seek_ns || !codec_ns || !conversion_ns || !keyframe) { return 0; }
+    auto &reader = *static_cast<VideoReader *>(session);
+    *seek_ns = reader.seekNs;
+    *codec_ns = reader.codecNs;
+    *conversion_ns = reader.conversionNs;
+    *keyframe = indexed_keyframe(reader, target);
+    return 1;
 }
 
 static int read_frame(void *session, double seek_seconds, uint8_t *pixels, uint32_t length,
@@ -224,6 +242,10 @@ static int read_frame(void *session, double seek_seconds, uint8_t *pixels, uint3
             static_cast<uint64_t>(width) * height * 4 <= length && std::isfinite(seek_seconds) &&
             ((!skipped && seek_seconds == -1) || seek_seconds >= 0), "Invalid read arguments or undersized BGRA buffer");
         auto &reader = *static_cast<VideoReader *>(session);
+        const auto &info = reader.session.Info();
+        const auto seekStart = info.seekNanoseconds;
+        const auto codecStart = info.decodeNanoseconds;
+        const auto conversionStart = info.downloadNanoseconds;
         reader.session.RequestTexture(texture ? width : 0, texture ? height : 0, reader.rotation);
         reader.session.SelectNeighborhood(cache, upper_bound, reader.origin);
         FramePointer frame;
@@ -245,8 +267,16 @@ static int read_frame(void *session, double seek_seconds, uint8_t *pixels, uint3
             }
         }
         auto image = reader.session.TakeTexture();
-        if (!image) { reader.convert(frame.get(), pixels, width, height); }
-        const auto &info = reader.session.Info();
+        reader.seekNs = info.seekNanoseconds - seekStart;
+        reader.codecNs = info.decodeNanoseconds - codecStart;
+        reader.conversionNs = info.downloadNanoseconds - conversionStart;
+        if (!image)
+        {
+            const auto started = std::chrono::steady_clock::now();
+            reader.convert(frame.get(), pixels, width, height);
+            reader.conversionNs += std::chrono::duration_cast<std::chrono::nanoseconds>(
+                std::chrono::steady_clock::now() - started).count();
+        }
         *backend = static_cast<int>(info.activeBackend);
         if (!info.fallbackReason.empty()) { report(message, capacity, info.fallbackReason.c_str()); }
         if (texture) { *texture = image.release(); }

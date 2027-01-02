@@ -159,25 +159,28 @@ internal sealed class PlaybackFrames
         return retired;
     }
 
-    internal void Draw(SKCanvas canvas, GRContext? context, long current, Func<double> clock,
-        Action<PreviewRequest>? report = null)
+    internal PlaybackDraw Draw(SKCanvas canvas, GRContext? context, long current, Func<double> clock,
+        Action<PreviewRequest>? report = null, bool trace = false)
     {
         var position = clock();
+        var waiting = trace ? Stopwatch.GetTimestamp() : 0;
+        long acquired;
         PlaybackFrame? retired = null;
         PlaybackFrame? borrowed = null;
         try
         {
             lock (gate)
             {
+                acquired = trace ? Stopwatch.GetTimestamp() : 0;
                 if (generation != current)
                 {
-                    return;
+                    return default;
                 }
                 // Estimate from faster frames. The mean would present faster frames before their audio interval.
                 retired = Advance(position + DrawLead);
                 if (active is null || active.Request.Token.IsCancellationRequested)
                 {
-                    return;
+                    return default;
                 }
                 borrowed = active;
                 borrowed.Retain();
@@ -202,6 +205,8 @@ internal sealed class PlaybackFrames
             }
             var request = borrowed.Request;
             var start = Stopwatch.GetTimestamp();
+            var result = new PlaybackDraw(request.Sample?.Session ?? Guid.Empty, current, request.Slot.Index, borrowed.Prepared?.TraceId ?? 0,
+                waiting, acquired, start);
             var sample = request.Sample;
             sample?.BeginDraw(position);
             var prepared = borrowed.Draw(canvas, context);
@@ -220,7 +225,7 @@ internal sealed class PlaybackFrames
                     borrowed.Drawn = true;
                     if (request.Requested == 0)
                     {
-                        return;
+                        return result;
                     }
                     var quality = (request.Profile?.OutputDivisor ?? 1, request.Profile?.Simplified == true);
                     if (quality != reported)
@@ -233,13 +238,14 @@ internal sealed class PlaybackFrames
                     {
                         drawSeconds = 0;
                         drawDeviation = 0;
-                        return;
+                        return result;
                     }
                     var cost = Math.Min(interval * 1.5, elapsed);
                     drawDeviation += (Math.Abs(cost - drawSeconds) - drawDeviation) / 8;
                     drawSeconds += (cost - drawSeconds) / 8;
                 }
             }
+            return result;
         }
         finally
         {

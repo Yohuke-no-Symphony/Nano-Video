@@ -13,6 +13,11 @@ internal static partial class PlaybackProbe
         var file = CopyReviewedCase(root, 30);
         using var pipeline = await FramePipeline.LoadAsync(file, token, true);
         var rate = file.Document.FrameRate;
+        if (Environment.GetEnvironmentVariable("NANOVIDEO_TEST_RECOVERY") == "1")
+        {
+            await MeasureRecoveryAsync(pipeline, token);
+            return 0;
+        }
         var prepared = new List<double>();
         var shader = new List<double>();
         var script = new List<double>();

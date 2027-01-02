@@ -44,6 +44,17 @@ public sealed unsafe class NativeVideoDecoder : SafeHandleZeroOrMinusOneIsInvali
     public bool HasKeyframeBetween(double after, double through) =>
         NativeMethods.HasKeyframeIndex && NativeMethods.DecodeHasKeyframeBetween(this, after, through) != 0;
 
+    /// <summary>Query a successful read before advancing the cursor. Older runtimes do not report timings.</summary>
+    public (double SeekMs, double CodecMs, double ConversionMs, double? Keyframe)? LastReadTiming(double target)
+    {
+        if (NativeMethods.HasReadTiming &&
+            NativeMethods.DecodeLastTiming(this, target, out var seek, out var codec, out var conversion, out var keyframe) != 0)
+        {
+            return (seek / 1e6, codec / 1e6, conversion / 1e6, keyframe < 0 ? null : keyframe);
+        }
+        return null;
+    }
+
     /// <summary>Open a video stream by absolute path and apply quarter turns with positive angles counterclockwise.</summary>
     public void Open(int stream, int rotation) => Open(stream, rotation, 0);
 

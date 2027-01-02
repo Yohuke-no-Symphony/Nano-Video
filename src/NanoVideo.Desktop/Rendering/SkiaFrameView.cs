@@ -23,7 +23,8 @@ internal sealed class SkiaFrameView : Control
             }
         }
     };
-    private Action<SKCanvas, GRContext?>? renderFrame;
+    private Func<SKCanvas, GRContext?, PlaybackDraw>? renderFrame;
+    private Action<PlaybackPass>? trace;
     private PreviewSample? unbufferedSample;
     private Func<double, (long Slot, bool DueSoon)?>? playbackSlot;
     private CompositionCustomVisual? playback;
@@ -59,6 +60,17 @@ internal sealed class SkiaFrameView : Control
     public void Present(SKSizeI dimensions, Action<SKCanvas, GRContext?> draw, PreviewSample? sample = null,
         Func<double, (long Slot, bool DueSoon)?>? slot = null)
     {
+        PresentFrame(dimensions, (canvas, context) =>
+        {
+            draw(canvas, context);
+            return default;
+        }, sample, slot, null);
+    }
+
+    internal void PresentFrame(SKSizeI dimensions, Func<SKCanvas, GRContext?, PlaybackDraw> draw,
+        PreviewSample? sample, Func<double, (long Slot, bool DueSoon)?>? slot, Action<PlaybackPass>? observe)
+    {
+        trace = observe;
         size = dimensions;
         renderFrame = draw;
         unbufferedSample = sample;
@@ -109,7 +121,7 @@ internal sealed class SkiaFrameView : Control
         playback.Size = new(Bounds.Width, Bounds.Height);
         playback.SendHandlerMessage(new SkiaFrameOperation(new(Bounds.Size), size, GpuCacheMiB, renderFrame)
         {
-            PlaybackSlot = playbackSlot
+            PlaybackSlot = playbackSlot, Trace = trace
         });
     }
 
@@ -132,6 +144,7 @@ internal sealed class SkiaFrameView : Control
             mirror.size = size;
             mirror.renderFrame = renderFrame;
             mirror.playbackSlot = playbackSlot;
+            mirror.trace = trace;
             mirror.GpuCacheMiB = GpuCacheMiB;
             mirror.TransparencyGrid = TransparencyGrid;
             mirror.RefreshView();
@@ -146,6 +159,7 @@ internal sealed class SkiaFrameView : Control
             presented -= Refresh;
             mirror.renderFrame = null;
             mirror.playbackSlot = null;
+            mirror.trace = null;
         };
         return mirror;
     }

@@ -117,6 +117,41 @@ public sealed class PlaybackFramesTests : IDisposable
     }
 
     [Fact]
+    public async Task DrawReportsTheSelectedSlotEvenWhenTheClockCrossesARefreshBoundary()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var document = new ProjectDocument("Selection", 8, 8, new(60));
+        using var pipeline = await FramePipeline.LoadAsync(ProjectCreationService.Create(folder.FullName, document), token);
+        var frames = new PlaybackFrames();
+        var session = Guid.NewGuid();
+        using var bitmap = new SKBitmap(8, 8);
+        using var canvas = new SKCanvas(bitmap);
+        try
+        {
+            for (var index = 0; index < 2; index++)
+            {
+                var sample = new PreviewSample(index, new()) { Session = session };
+                var request = new PreviewRequest(pipeline, new(index, document.FrameRate), token, 3, sample.Render, sample, 1, false);
+                using var recorder = new SKPictureRecorder();
+                recorder.BeginRecording(SKRect.Create(8, 8)).Clear(index == 0 ? SKColors.Red : SKColors.Blue);
+                frames.Enqueue(request, recorder.EndRecording(), 0);
+            }
+            Assert.Equal((0L, true), frames.PlaybackWindow(3, .014, .004));
+            var draw = frames.Draw(canvas, null, 3, () => .019, trace: true);
+            Assert.Equal(session, draw.Session);
+            Assert.Equal(3, draw.Generation);
+            Assert.Equal(1, draw.Slot);
+            Assert.True(draw.LockStarted > 0 && draw.LockStarted <= draw.LockAcquired && draw.LockAcquired <= draw.Selected);
+            Assert.Equal(SKColors.Blue, bitmap.GetPixel(4, 4));
+            Assert.Null(frames.Draw(canvas, null, 2, () => .019, trace: true).Slot);
+        }
+        finally
+        {
+            frames.Clear();
+        }
+    }
+
+    [Fact]
     public async Task GapHoldsLastDueFrameAndOldGenerationsCannotPresent()
     {
         var token = TestContext.Current.CancellationToken;

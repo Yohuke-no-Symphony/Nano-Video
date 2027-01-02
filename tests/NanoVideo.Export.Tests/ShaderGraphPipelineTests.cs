@@ -315,6 +315,44 @@ public sealed class ShaderGraphPipelineTests
     }
 
     [Fact]
+    public async Task LongScrubResumesFromTheStepBeforeAnExpensiveLandingWithoutEvictingTheStart()
+    {
+        var directory = Directory.CreateTempSubdirectory("nv-revisit-history-");
+        try
+        {
+            var document = Document(true, decay: true) with { FrameRate = new(18) };
+            var file = ProjectCreationService.Create(directory.FullName, document);
+            var bytes = (long)document.Width * document.Height * 4 * sizeof(float);
+            using var cache = new ComponentHistory<ShaderPlayback, ShaderCheckpoint>(10 * bytes);
+            using var pipeline = await FramePipeline.LoadAsync(file, default, true, shaderCache: cache);
+            var initial = await DrawAsync(53, 53);
+            await DrawAsync(51, 2);
+            var revisited = await DrawAsync(53, 0);
+            Assert.Equal(initial, revisited);
+            await DrawAsync(37, 0);
+            await DrawAsync(19, 0);
+            await DrawAsync(1, 0);
+            Assert.InRange(cache.RetainedBytes, 1, cache.ByteBudget);
+
+            async Task<SKColor[]> DrawAsync(long index, long replayed)
+            {
+                var profile = new PreviewRender { Exact = true };
+                using var picture = await pipeline.RecordPreviewAsync(new(index, document.FrameRate), default, profile,
+                    seek: CancellationToken.None);
+                Assert.Equal(replayed, profile.ReplayedFrames);
+                using var bitmap = new SKBitmap(document.Width, document.Height);
+                using var canvas = new SKCanvas(bitmap);
+                canvas.DrawPicture(picture);
+                return bitmap.Pixels;
+            }
+        }
+        finally
+        {
+            directory.Delete(true);
+        }
+    }
+
+    [Fact]
     public async Task ReverseSeekUsesSingleFrameCheckpointsAndMatchesSequentialFeedbackAndParticlePixels()
     {
         var directory = Directory.CreateTempSubdirectory("nv-restore-history-");
@@ -504,6 +542,61 @@ public sealed class ShaderGraphPipelineTests
         finally
         {
             directory.Delete(true);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RecoveryPrefetchKeepsIndependentVideoAndFeedbackInSync(bool shared)
+    {
+        var directory = Directory.CreateTempSubdirectory("nv-recovery-");
+        try
+        {
+            var path = Path.Combine(directory.FullName, "source.mkv");
+            await ExportTools.RunAsync("ffmpeg", "-v", "error", "-f", "lavfi", "-i",
+                "testsrc2=size=64x64:duration=3:rate=4", "-c:v", "ffv1", path);
+            var asset = FixtureMedia.Import(directory.FullName, path);
+            var doc = Document(true);
+            Track Layer() => new(Guid.NewGuid(), "Video", TrackKind.Standard)
+            {
+                Clips = [new Clip(Guid.NewGuid(), "Video", ClipKind.Video, 0, 3)
+                {
+                    AssetId = asset.Id, IncludeAudio = false, Transform = new() { Opacity = .5 }
+                }]
+            };
+            var layers = shared ? new[] { Layer(), Layer() } : [Layer()];
+            doc = doc with { Assets = [asset], Sequence = doc.Sequence with { Tracks = [.. layers, .. doc.Sequence.Tracks] } };
+            var file = new ProjectFile(Path.Combine(directory.FullName, "Recovery.nvproj"), doc);
+            using var reference = await FramePipeline.LoadAsync(file, default, true);
+            using var pipeline = await FramePipeline.LoadAsync(file, default, true);
+            for (var index = 0; index <= 9; index++)
+            {
+                using var expected = await reference.RecordPreviewAsync(new(index, doc.FrameRate), default, new(), index + 1);
+                if (index is > 0 and < 8)
+                {
+                    continue;
+                }
+                var profile = new PreviewRender();
+                using var actual = await pipeline.RecordPreviewAsync(new(index, doc.FrameRate), default, profile, index + 1);
+                Assert.Equal(index == 8 ? 7 : 0, profile.FeedbackSteps);
+                Assert.Equal(index == 8 && !shared, profile.PrefetchReadyOnDemand.HasValue);
+                Assert.Equal(0, profile.ScrubHits);
+                Assert.Equal(Draw(expected), Draw(actual));
+            }
+        }
+        finally
+        {
+            directory.Delete(true);
+        }
+
+        static byte[] Draw(SKPicture picture)
+        {
+            using var bitmap = new SKBitmap(16, 16);
+            using var canvas = new SKCanvas(bitmap);
+            canvas.Clear();
+            canvas.DrawPicture(picture);
+            return bitmap.Bytes;
         }
     }
 

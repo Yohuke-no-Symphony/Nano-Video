@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using NanoVideo.Media;
 using NanoVideo.Core.Projects;
@@ -34,7 +35,8 @@ internal sealed class PreviewVideoFrames
     internal long NeighborBytes => neighbors?.Bytes ?? 0;
 
     private const int CACHE_FRAMES = 256;
-    private readonly LinkedList<(VideoSource Source, string? Backend, nint Device, int Divisor, VideoFrameStorage Storage, double End)> recent = [];
+    private readonly LinkedList<(VideoSource Source, string? Backend, nint Device, int Divisor,
+        VideoFrameStorage Storage, double End, long Stored)> recent = [];
     private long bytes;
     private readonly Dictionary<VideoSource, ImportedVideo> imported = [];
 
@@ -47,7 +49,8 @@ internal sealed class PreviewVideoFrames
     }
 
     // Keep only decoded source intervals. Effects, scripts and the timeline must still run at the requested time.
-    private VideoFrameStorage? Find(VideoSource source, double seconds, int divisor, nint device = 0)
+    private VideoFrameStorage? Find(VideoSource source, double seconds, int divisor, nint device = 0,
+        VideoReadTiming? timing = null)
     {
         lock (recent)
         {
@@ -57,6 +60,10 @@ internal sealed class PreviewVideoFrames
                 if (entry.Source == source && entry.Backend == source.Backend && entry.Device == device && entry.Divisor == divisor &&
                     new VideoFrameWindow(entry.Storage.Frame, entry.End).Contains(seconds))
                 {
+                    if (timing is not null)
+                    {
+                        timing.StoredAt = entry.Stored;
+                    }
                     recent.Remove(node);
                     recent.AddFirst(node);
                     return entry.Storage.Retain();
@@ -78,7 +85,7 @@ internal sealed class PreviewVideoFrames
         }
         lock (recent)
         {
-            recent.AddFirst((source, source.Backend, device, divisor, storage.Retain(), end));
+            recent.AddFirst((source, source.Backend, device, divisor, storage.Retain(), end, Stopwatch.GetTimestamp()));
             bytes += size;
             while (bytes > budget || recent.Count > CACHE_FRAMES)
             {
@@ -91,28 +98,42 @@ internal sealed class PreviewVideoFrames
     }
 
     internal async Task<VideoFrameStorage> AcquireOriginalAsync(VideoSource source, double seconds,
-        PreviewRender? request, CancellationToken token, CancellationToken superseded = default, nint device = 0)
+        PreviewRender? request, CancellationToken token, CancellationToken superseded = default, nint device = 0,
+        bool prefetch = false)
     {
         token.ThrowIfCancellationRequested();
         superseded.ThrowIfCancellationRequested();
-        if (Find(source, seconds, 1, device) is { } hit)
+        var timing = request?.BeginVideoRead(seconds, prefetch);
+        if (Find(source, seconds, 1, device, timing) is { } hit)
         {
-            if (request is not null)
+            if (timing is not null)
             {
-                request.ScrubHits++;
+                timing.Path = "interval";
+                request!.ScrubHits++;
             }
             return hit;
         }
-        if ((long)source.Width * source.Height * 4 > budget)
+        var blocking = !prefetch && request is not null ? Stopwatch.GetTimestamp() : 0;
+        try
         {
-            return device == 0 ? await source.AcquireFrameAsync(seconds, token, superseded).ConfigureAwait(false)
-                : await source.AcquireGpuFrameAsync(seconds, device, token, superseded).ConfigureAwait(false);
+            if ((long)source.Width * source.Height * 4 > budget)
+            {
+                return device == 0 ? await source.AcquireFrameAsync(seconds, token, superseded, timing).ConfigureAwait(false)
+                    : await source.AcquireGpuFrameAsync(seconds, device, token, superseded, timing).ConfigureAwait(false);
+            }
+            var (original, end) = device == 0
+                ? await source.AcquireWindowAsync(seconds, token, superseded, neighbors, timing).ConfigureAwait(false)
+                : await source.AcquireGpuWindowAsync(seconds, device, token, superseded, neighbors, timing).ConfigureAwait(false);
+            Remember(source, 1, original, end, device);
+            return original;
         }
-        var (original, end) = device == 0
-            ? await source.AcquireWindowAsync(seconds, token, superseded, neighbors).ConfigureAwait(false)
-            : await source.AcquireGpuWindowAsync(seconds, device, token, superseded, neighbors).ConfigureAwait(false);
-        Remember(source, 1, original, end, device);
-        return original;
+        finally
+        {
+            if (blocking != 0)
+            {
+                request!.ScrubVideoWait += Stopwatch.GetElapsedTime(blocking);
+            }
+        }
     }
 
     internal async Task<VideoFrame> ReadAsync(VideoSource source, double seconds, PreviewRender request,

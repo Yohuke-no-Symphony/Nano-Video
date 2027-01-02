@@ -15,9 +15,9 @@ internal sealed partial class FramePipeline
         (videos.Values.Sum(v => v.ConvertedFrames), videos.Values.Sum(v => v.RandomSeeks),
             videos.Values.Sum(v => v.SupersededReads), scrubFrames.NeighborHits, scrubFrames.NeighborBytes);
 
-    private Task? PrepareScrubVideo(TimelineEngine timeline, VideoTime time, PreviewRender? profile, CancellationToken token)
+    private Task? PreparePreviewVideo(TimelineEngine timeline, VideoTime time, PreviewRender? profile, CancellationToken token)
     {
-        if (videos.Count == 0 || previewRecording.Value is not { Work: { } work, Seek: { } seek })
+        if (videos.Count == 0 || previewRecording.Value is not { Work: { PendingVideo: null } work } recording)
         {
             return null;
         }
@@ -43,25 +43,47 @@ internal sealed partial class FramePipeline
             var seconds = track.Clips[0].SourceSeconds;
             if (seconds >= 0 && seconds < source.DurationSeconds)
             {
-                var ready = PrepareAsync(source, seconds);
-                work.PendingVideo = (source, seconds, ready);
+                var device = GpuRenderSession.Current?.Device ?? 0;
+                var ready = PrepareAsync(source, seconds, device);
+                work.PendingVideo = (source, seconds, device, ready);
                 return ready;
             }
         }
         return null;
 
-        async Task PrepareAsync(VideoSource video, double seconds)
+        async Task<VideoFrameStorage?> PrepareAsync(VideoSource video, double seconds, nint device)
         {
             var started = profile is null ? 0 : Stopwatch.GetTimestamp();
             try
             {
-                var frame = await seek.Frames.AcquireOriginalAsync(video, seconds, null, token, seek.Token,
-                    GpuRenderSession.Current?.Device ?? 0).ConfigureAwait(false);
-                frame.Release();
+                if (recording.Seek is not { } seek)
+                {
+                    // During playback recovery, keep the sequential decoder and its exact
+                    // cursor. Only the independent final input overlaps feedback replay.
+                    return device == 0
+                        ? await video.AcquireFrameAsync(seconds, token, recording.Interrupted).ConfigureAwait(false)
+                        : await video.AcquireGpuFrameAsync(seconds, device, token, recording.Interrupted).ConfigureAwait(false);
+                }
+                var frame = await seek.Frames.AcquireOriginalAsync(video, seconds, profile, token, seek.Token,
+                    device, prefetch: true).ConfigureAwait(false);
+                try
+                {
+                    if (!seek.Token.IsCancellationRequested && video.NextScrubNeighbor(device, frame) is { } next)
+                    {
+                        _ = ReadAheadAsync(video, next, window: true, seek.Frames);
+                    }
+                    return frame;
+                }
+                catch
+                {
+                    frame.Release();
+                    throw;
+                }
             }
             catch (Exception error) when (error is OperationCanceledException or InvalidDataException or IOException)
             {
                 // Retry on demand. Speculation must not make an unused input mandatory.
+                return null;
             }
             finally
             {
@@ -79,15 +101,25 @@ internal sealed partial class FramePipeline
         var profile = renderRequest.Value;
         var started = profile is null ? 0 : Stopwatch.GetTimestamp();
         VideoFrameStorage frame;
-        // Let independent work run first. A second request made before publication would miss
-        // the interval cache, queue behind the same decoder and convert the same frame twice.
+        // Keep the exact result until the recording completes, even if the interval cache
+        // evicts it or a single frame exceeds the available budget.
+        VideoFrameStorage? prepared = null;
         if (previewRecording.Value?.Work?.PendingVideo is { } pending &&
-            pending.Source == video && pending.Seconds == seconds)
+            pending.Source == video && pending.Seconds == seconds && pending.Device == (GpuRenderSession.Current?.Device ?? 0))
         {
-            await pending.Ready.ConfigureAwait(false);
+            var ready = pending.Ready.IsCompleted;
+            prepared = await pending.Ready.ConfigureAwait(false);
+            if (profile is not null)
+            {
+                profile.PrefetchReadyOnDemand = ready;
+                if (!ready)
+                {
+                    profile.ScrubVideoWait += Stopwatch.GetElapsedTime(started);
+                }
+            }
             // A canceled prefetch must not be retried as a blocking read for an obsolete
             // landing. The caller discards the incomplete step and keeps finished checkpoints.
-            previewRecording.Value.Seek?.Token.ThrowIfCancellationRequested();
+            previewRecording.Value.Interrupted.ThrowIfCancellationRequested();
         }
         if (allowScale && profile is { Divisor: > 1, Exact: false } request)
         {
@@ -98,10 +130,10 @@ internal sealed partial class FramePipeline
         {
             var superseded = recordingGpu.Work is not null && shaderFrame.Value is null
                 ? recordingGpu.Interrupted : default;
-            frame = recordingGpu.Seek is { } seek
+            frame = prepared?.Retain() ?? (recordingGpu.Seek is { } seek
                 ? await seek.Frames.AcquireOriginalAsync(video, seconds, profile, token, superseded, session.Device)
                     .ConfigureAwait(false)
-                : await video.AcquireGpuFrameAsync(seconds, session.Device, token, superseded).ConfigureAwait(false);
+                : await video.AcquireGpuFrameAsync(seconds, session.Device, token, superseded).ConfigureAwait(false));
             gpuLease.Hold(frame);
             if (recordingGpu.NextSeconds.HasValue)
             {
@@ -110,10 +142,10 @@ internal sealed partial class FramePipeline
         }
         else if (previewRecording.Value is { VideoLease: { } lease } preview)
         {
-            frame = preview.Seek is { } seek
+            frame = prepared?.Retain() ?? (preview.Seek is { } seek
                 ? await seek.Frames.AcquireOriginalAsync(video, seconds, profile, token,
                     preview.Work is not null && shaderFrame.Value is null ? seek.Token : default).ConfigureAwait(false)
-                : await video.AcquireFrameAsync(seconds, token).ConfigureAwait(false);
+                : await video.AcquireFrameAsync(seconds, token).ConfigureAwait(false));
             lease.Hold(frame);
         }
         else if (exportRecording.Value is { VideoLease: { } output } export)
@@ -203,7 +235,7 @@ internal sealed partial class FramePipeline
         }
     }
 
-    private async Task ReadAheadAsync(VideoSource video, double seconds, bool window)
+    private async Task ReadAheadAsync(VideoSource video, double seconds, bool window, PreviewVideoFrames? scrub = null)
     {
         try
         {
@@ -212,7 +244,9 @@ internal sealed partial class FramePipeline
             if (GpuRenderSession.Current is { } gpu)
             {
                 using var access = gpu.Acquire();
-                var frame = await video.AcquireGpuFrameAsync(seconds, gpu.Device, lease.Token).ConfigureAwait(false);
+                var frame = scrub is null
+                    ? await video.AcquireGpuFrameAsync(seconds, gpu.Device, lease.Token).ConfigureAwait(false)
+                    : await scrub.AcquireOriginalAsync(video, seconds, null, lease.Token, device: gpu.Device).ConfigureAwait(false);
                 frame.Release();
             }
             else

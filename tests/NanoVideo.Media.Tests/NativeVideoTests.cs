@@ -29,9 +29,9 @@ public sealed class NativeVideoTests
     }
 
     private static async Task<VideoFrameWindow> WindowAsync(VideoSource source, double seconds,
-        VideoFrameNeighborhood neighbors)
+        VideoFrameNeighborhood neighbors, VideoReadTiming? timing = null)
     {
-        var (current, end) = await source.AcquireWindowAsync(seconds, default, neighbors: neighbors);
+        var (current, end) = await source.AcquireWindowAsync(seconds, default, neighbors: neighbors, timing: timing);
         return new(current.Publish(), end);
     }
 
@@ -97,7 +97,15 @@ public sealed class NativeVideoTests
         using var first = await VideoSource.OpenAsync(path, cacheBytes: 0, mode: HardwareMode.Cpu);
         using var second = await VideoSource.OpenAsync(path, cacheBytes: 0, mode: HardwareMode.Cpu);
         await WindowAsync(first, 0, neighbors);
-        await WindowAsync(first, .8, neighbors);
+        var forward = new VideoReadTiming(.8, true);
+        await WindowAsync(first, .8, neighbors, forward);
+        Assert.Equal("forward", forward.Path);
+        Assert.Equal(0, forward.Seeks);
+        Assert.True(forward.NativeMs > 0);
+        var repeat = new VideoReadTiming(.8, false);
+        await WindowAsync(first, .8, neighbors, repeat);
+        Assert.Equal("window", repeat.Path);
+        Assert.Equal(0, repeat.NativeMs);
         Assert.InRange(neighbors.Bytes, 1, BUDGET);
         var expected = await WindowAsync(second, .78, neighbors);
         Assert.Equal(0, neighbors.Hits);
@@ -108,7 +116,10 @@ public sealed class NativeVideoTests
         var before = first.RandomSeeks;
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             first.AcquireWindowAsync(.78, default, new(true), neighbors));
-        var actual = await WindowAsync(first, .78, neighbors);
+        var reverse = new VideoReadTiming(.78, true);
+        var actual = await WindowAsync(first, .78, neighbors, reverse);
+        Assert.Equal("neighbor", reverse.Path);
+        Assert.Equal(0, reverse.Seeks);
         Assert.Equal(1, neighbors.Hits);
         Assert.Equal(before, first.RandomSeeks);
         Assert.Equal(expected.Frame.Bgra, actual.Frame.Bgra);
@@ -121,7 +132,16 @@ public sealed class NativeVideoTests
         using var tiny = new VideoFrameNeighborhood(1);
         using var third = await VideoSource.OpenAsync(path, cacheBytes: 0, mode: HardwareMode.Cpu);
         await WindowAsync(third, .8, tiny);
-        Assert.Equal(expected.Frame.Bgra, (await WindowAsync(third, .78, tiny)).Frame.Bgra);
+        var seek = new VideoReadTiming(.78, true);
+        Assert.Equal(expected.Frame.Bgra, (await WindowAsync(third, .78, tiny, seek)).Frame.Bgra);
+        Assert.Equal("seek", seek.Path);
+        Assert.Equal(1, seek.Seeks);
+        if (seek.SeekMs.HasValue)
+        {
+            Assert.True(seek.SeekMs > 0);
+            Assert.True(seek.CodecMs > 0);
+            Assert.True(seek.ConversionMs > 0);
+        }
         Assert.Equal(0, tiny.StoredFrames);
         Assert.Equal(0, tiny.Bytes);
     }
@@ -393,6 +413,62 @@ public sealed class NativeVideoTests
     }
 
     [Fact]
+    public async Task ExpensiveScrubIntervalsSurviveOtherDecoderSurfacesAfterWarmup()
+    {
+        if (!OperatingSystem.IsMacOS() || Environment.GetEnvironmentVariable("NANOVIDEO_TEST_VIDEOTOOLBOX") != "1")
+        {
+            return;
+        }
+        using var input = new AudioFixture();
+        var path = Path.Combine(input.DirectoryPath, "gpu-scrub-gop.mp4");
+        await EncodeAsync("-f", "lavfi", "-i", "testsrc2=size=640x360:rate=30:duration=4",
+            "-c:v", "libx264", "-g", "30", "-sc_threshold", "0", "-bf", "0", "-pix_fmt", "yuv420p", path);
+        const int BUDGET = 24 * 1024 * 1024;
+        var device = CreateDevice();
+        Assert.NotEqual(0, device);
+        try
+        {
+            using var video = await VideoSource.OpenAsync(path, cacheBytes: 0, mode: HardwareMode.Gpu);
+            using var neighbors = new VideoFrameNeighborhood(BUDGET);
+            for (var i = 0; i < 60 && neighbors.Bytes < BUDGET * 3 / 4; i++)
+            {
+                await ReadAsync(video, i);
+            }
+            Assert.InRange(neighbors.Bytes, BUDGET * 3 / 4, BUDGET);
+            await ReadAsync(video, 85);
+            // Displace all short-lived surfaces with cheap intervals from another cursor.
+            using (var other = await VideoSource.OpenAsync(path, cacheBytes: 0, mode: HardwareMode.Gpu))
+            {
+                await ReadAsync(other, 0);
+                await ReadAsync(other, 12);
+            }
+            var hits = neighbors.Hits;
+            await ReadAsync(video, 80);
+            Assert.Equal(hits + 1, neighbors.Hits);
+
+            async Task ReadAsync(VideoSource source, int frame)
+            {
+                var (current, end) = await source.AcquireGpuWindowAsync(frame / 30d, device, default, neighbors: neighbors);
+                try
+                {
+                    Assert.NotEqual(0, current.Texture);
+                    Assert.Equal(frame / 30d, current.Seconds, 8);
+                    Assert.Equal((frame + 1) / 30d, end, 8);
+                    Assert.InRange(neighbors.Bytes, 1, BUDGET);
+                }
+                finally
+                {
+                    current.Release();
+                }
+            }
+        }
+        finally
+        {
+            CFRelease(device);
+        }
+    }
+
+    [Fact]
     public async Task ReverseTextureHitsKeepTheForwardCursorAndReleaseBoundedSurfaces()
     {
         if (!OperatingSystem.IsMacOS() || Environment.GetEnvironmentVariable("NANOVIDEO_TEST_VIDEOTOOLBOX") != "1")
@@ -418,6 +494,17 @@ public sealed class NativeVideoTests
                 {
                     Assert.NotEqual(0, current.Texture);
                     Assert.Empty(current.Frame.Bgra);
+                    var pending = video.NextScrubNeighbor(device, current);
+                    if (seconds == .8)
+                    {
+                        Assert.Equal(end, pending);
+                    }
+                    else if (seconds is 0 or .78 or .79)
+                    {
+                        // A reverse hit does not move the cursor and cannot start a read-ahead.
+                        Assert.Null(pending);
+                    }
+                    Assert.Null(video.NextScrubNeighbor(0, current));
                     return (current.Seconds, end);
                 }
                 finally

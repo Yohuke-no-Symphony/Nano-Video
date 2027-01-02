@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using NanoVideo.Localization;
 using NanoVideo.Core.Projects;
 
@@ -62,26 +63,27 @@ public sealed class VideoSource : IDisposable
         (await AcquireFrameAsync(seconds, token).ConfigureAwait(false)).Publish();
 
     internal async Task<VideoFrameStorage> AcquireFrameAsync(VideoTime seconds, CancellationToken token,
-        CancellationToken superseded = default) =>
-        (await ReadFrameAsync(seconds, false, token, superseded).ConfigureAwait(false)).Current;
+        CancellationToken superseded = default, VideoReadTiming? timing = null) =>
+        (await ReadFrameAsync(seconds, false, token, superseded, timing: timing).ConfigureAwait(false)).Current;
 
     internal async Task<VideoFrameStorage> AcquireGpuFrameAsync(double seconds, nint device, CancellationToken token,
-        CancellationToken superseded = default) =>
-        (await ReadFrameAsync(seconds, false, token, superseded, device: mode == HardwareMode.Cpu ? 0 : device)
+        CancellationToken superseded = default, VideoReadTiming? timing = null) =>
+        (await ReadFrameAsync(seconds, false, token, superseded, device: mode == HardwareMode.Cpu ? 0 : device, timing: timing)
             .ConfigureAwait(false)).Current;
 
     internal async Task<(VideoFrameStorage Current, VideoTime End)> AcquireGpuWindowAsync(VideoTime seconds,
-        nint device, CancellationToken token, CancellationToken superseded = default, VideoFrameNeighborhood? neighbors = null)
+        nint device, CancellationToken token, CancellationToken superseded = default, VideoFrameNeighborhood? neighbors = null,
+        VideoReadTiming? timing = null)
     {
         var (frame, next) = await ReadFrameAsync(seconds, true, token, superseded, neighbors,
-            device: mode == HardwareMode.Cpu ? 0 : device).ConfigureAwait(false);
+            device: mode == HardwareMode.Cpu ? 0 : device, timing: timing).ConfigureAwait(false);
         return (frame, next ?? DurationSeconds);
     }
 
     internal async Task<(VideoFrameStorage Current, VideoTime End)> AcquireWindowAsync(VideoTime seconds, CancellationToken token,
-        CancellationToken superseded = default, VideoFrameNeighborhood? neighbors = null)
+        CancellationToken superseded = default, VideoFrameNeighborhood? neighbors = null, VideoReadTiming? timing = null)
     {
-        var (frame, next) = await ReadFrameAsync(seconds, true, token, superseded, neighbors).ConfigureAwait(false);
+        var (frame, next) = await ReadFrameAsync(seconds, true, token, superseded, neighbors, timing: timing).ConfigureAwait(false);
         return (frame, next ?? DurationSeconds);
     }
 
@@ -89,6 +91,36 @@ public sealed class VideoSource : IDisposable
     {
         var (frame, _) = await ReadFrameAsync(seconds, adjacent, token, prefetchAdjacent: adjacent).ConfigureAwait(false);
         frame.Release();
+    }
+
+    internal VideoTime? NextScrubNeighbor(nint device, VideoFrameStorage current)
+    {
+        if (device == 0 || current.Texture == 0 || !OperatingSystem.IsMacOS() || !(info.FrameRate > 0) ||
+            !gate.Wait(0))
+        {
+            return null;
+        }
+        try
+        {
+            // An interval hit may be far from the actual decoder cursor. Only advance the
+            // pending image immediately after the current output, never a guessed VFR time.
+            if (gpu is not { Ended: false, Decoder: { } decoder, TailEnd: { } next } || gpu.Device != device ||
+                gpu.Cache.Last?.Value != current || next >= DurationSeconds)
+            {
+                return null;
+            }
+            // At the end of a GOP the next skip can discard this image. Reopening the GOP
+            // for a nearby landing would decode its entire prefix again. Limit speculation
+            // to a single interval within the decoder's short neighborhood of a keyframe.
+            const int NEIGHBOR_FRAMES = 8;
+            var span = NEIGHBOR_FRAMES / info.FrameRate;
+            return decoder.HasKeyframeBetween(next, next + span) &&
+                !decoder.HasKeyframeBetween(Math.Max(0, next - span), next) ? next : null;
+        }
+        finally
+        {
+            gate.Release();
+        }
     }
 
     /// <summary>Read the frame and next PTS so preview proxies can reuse the actual presentation interval.</summary>
@@ -127,7 +159,7 @@ public sealed class VideoSource : IDisposable
 
     private async Task<(VideoFrameStorage Current, VideoTime? Next)> ReadFrameAsync(VideoTime seconds, bool next,
         CancellationToken token, CancellationToken superseded = default, VideoFrameNeighborhood? neighbors = null,
-        bool prefetchAdjacent = false, nint device = 0)
+        bool prefetchAdjacent = false, nint device = 0, VideoReadTiming? timing = null)
     {
         ObjectDisposedException.ThrowIf(disposed != 0, this);
         if (!double.IsFinite(seconds) || seconds < 0 || seconds >= DurationSeconds)
@@ -136,10 +168,16 @@ public sealed class VideoSource : IDisposable
         }
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(token, lifetime.Token);
         using var waiting = superseded.CanBeCanceled ? CancellationTokenSource.CreateLinkedTokenSource(stop.Token, superseded) : null;
+        var queued = timing is null ? 0 : Stopwatch.GetTimestamp();
         await gate.WaitAsync(waiting?.Token ?? stop.Token).ConfigureAwait(false);
         var window = cpu;
         try
         {
+            if (timing is not null)
+            {
+                timing.GateMs = Stopwatch.GetElapsedTime(queued).TotalMilliseconds;
+                timing.Path = "window";
+            }
             ObjectDisposedException.ThrowIf(disposed != 0, this);
             double? seek = null;
             if (device != 0)
@@ -171,7 +209,7 @@ public sealed class VideoSource : IDisposable
             while (seek.HasValue || window.NeedsFrame(seconds, upperBound, next, prefetchAdjacent))
             {
                 // Merge adjacent frames with equal PTS during prefetch too, so the cache never returns a zero-length frame.
-                var (frame, skipped, end, hit) = await window.Decoder!.NextAsync(seek, upperBound, stop.Token, superseded, neighbors)
+                var (frame, skipped, end, hit) = await window.Decoder!.NextAsync(seek, upperBound, stop.Token, superseded, neighbors, timing)
                     .ConfigureAwait(false);
                 if (frame is not null)
                 {

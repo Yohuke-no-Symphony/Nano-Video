@@ -337,6 +337,7 @@ void DecoderSession::Seek(int64_t timestamp)
     if (timestamp == AV_NOPTS_VALUE) { throw CoreError(ErrorCode::InvalidArgument, "Missing timestamp sentinel is not a seek target."); }
     try
     {
+        const auto started = Clock::now();
         const auto result = av_seek_frame(format_, streamIndex_, timestamp, AVSEEK_FLAG_BACKWARD);
         CheckCancelled();
         CheckAv(result, ErrorCode::Io, "av_seek_frame");
@@ -353,6 +354,7 @@ void DecoderSession::Seek(int64_t timestamp)
         packetPending_ = demuxEof_ = drainSent_ = decoderEof_ = false;
         seekTarget_ = timestamp;
         requiresSeek_ = false;
+        info_.seekNanoseconds += Elapsed(started);
         ++info_.generation;
     }
     catch (...) { failed_ = true; throw; }
@@ -629,6 +631,7 @@ FramePointer DecoderSession::Download(FramePointer frame)
     if (ConvertHardwareFrame(*frame, format))
     {
         info_.hardwareConfirmed = true;
+        info_.downloadNanoseconds += Elapsed(start);
         return frame;
     }
 #ifdef __APPLE__

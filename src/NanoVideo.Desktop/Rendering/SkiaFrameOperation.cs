@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Media;
 using Avalonia.Platform;
@@ -8,19 +9,23 @@ using SkiaSharp;
 namespace NanoVideo.Desktop.Rendering;
 
 internal sealed class SkiaFrameOperation(Rect bounds, SKSizeI size, int cacheMiB,
-    Action<SKCanvas, GRContext?> draw) : ICustomDrawOperation
+    Func<SKCanvas, GRContext?, PlaybackDraw> draw) : ICustomDrawOperation
 {
     public Rect Bounds { get; } = bounds;
     internal Func<double, (long Slot, bool DueSoon)?>? PlaybackSlot { get; init; }
+    internal Action<PlaybackPass>? Trace { get; init; }
     public bool HitTest(Point point) => Bounds.Contains(point);
     public bool Equals(ICustomDrawOperation? other) => ReferenceEquals(this, other);
 
-    public void Render(ImmediateDrawingContext context)
+    public void Render(ImmediateDrawingContext context) => RenderFrame(context, out _);
+
+    internal PlaybackDraw RenderFrame(ImmediateDrawingContext context, out long acquired)
     {
         using var lease = context.TryGetFeature<ISkiaSharpApiLeaseFeature>()?.Lease();
+        acquired = Trace is null || lease is null ? 0 : Stopwatch.GetTimestamp();
         if (lease is null)
         {
-            return;
+            return default;
         }
 
         var gpu = lease.GrContext;
@@ -31,7 +36,7 @@ internal sealed class SkiaFrameOperation(Rect bounds, SKSizeI size, int cacheMiB
         canvas.Translate((float)(Bounds.Width - scale * size.Width) / 2, (float)(Bounds.Height - scale * size.Height) / 2);
         canvas.Scale(scale);
         canvas.ClipRect(SKRect.Create(size.Width, size.Height));
-        draw(canvas, gpu);
+        return draw(canvas, gpu);
     }
 
     public void Dispose()

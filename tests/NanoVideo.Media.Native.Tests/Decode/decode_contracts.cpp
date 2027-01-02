@@ -48,6 +48,10 @@ int CheckWindows(const std::filesystem::path &path)
     nv_decode_set_seek_epoch(session, 1);
     if (read(0, 1, 0) != NV_DECODE_SUPERSEDED) { return 12; }
     if (read(0, 1, 1) != NV_DECODE_OK || start != 0 || end != .5 || pixels != first) { return 13; }
+    uint64_t seekNs = 0, codecNs = 0, conversionNs = 0;
+    double keyframe = 0;
+    if (!nv_decode_last_timing(session, 0, &seekNs, &codecNs, &conversionNs, &keyframe) ||
+        (!seekNs && !codecNs && !conversionNs) || keyframe > 0) { return 27; }
     nv_decode_set_seek_epoch(session, 2);
     if (read(1, 0, 1) != NV_DECODE_SUPERSEDED) { return 14; }
     if (read(0, 1, 2) != NV_DECODE_OK || read(1, 0, 2) != NV_DECODE_OK || !skipped) { return 15; }

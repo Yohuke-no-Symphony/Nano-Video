@@ -22,6 +22,10 @@ internal sealed class PreviewSample(long index, PreviewRender render)
     internal long WorkerStarted { get; set; }
     internal long Prepared { get; set; }
     internal bool Background { get; init; }
+    internal long RefillTarget { get; set; }
+    internal long RefillWake { get; set; }
+    internal long PublicationStarted { get; set; }
+    internal long TextureId { get; set; }
     internal long Dispatched { get; set; }
     internal long GpuReady { get; set; }
     internal bool UsesCompletionSignal { get; set; }

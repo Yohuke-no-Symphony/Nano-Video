@@ -56,6 +56,7 @@ struct DecoderSessionInfo
     std::string fallbackReason;
     uint64_t generation = 0;
     uint64_t deliveredFrames = 0;
+    uint64_t seekNanoseconds = 0;
     uint64_t decodeNanoseconds = 0;
     uint64_t downloadNanoseconds = 0;
 };

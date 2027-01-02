@@ -155,6 +155,12 @@ internal sealed partial class FramePipeline
         using var lease = lifetime.Enter(token);
         if (!HasShaderHistory)
         {
+            if (previewRecording.Value is { Work: not null, Seek: not null } &&
+                request is null or { OutputDivisor: 1, Simplified: false })
+            {
+                var mapped = file.Document.Range.Map(frame, SourceDuration);
+                _ = PreparePreviewVideo(snapshot?.Engine ?? engine, mapped.SourceSeconds, request, lease.Token);
+            }
             var count = materialPasses.Count;
             CompositionFrameResults? results = null;
             var draw = await ComposeFrameAsync(frame, lease.Token, transparent, snapshot, request,

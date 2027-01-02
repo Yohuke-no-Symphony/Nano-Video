@@ -1,4 +1,20 @@
 #include "history.h"
+#ifdef _WIN32
+#include <atomic>
+
+namespace
+{
+    std::atomic<uint64_t> recordedPasses{}, sharedOutputs{}, terminalOutputs{}, directOutputs{};
+}
+
+NV_API void nv_d3d11_output_counts(uint64_t* passes, uint64_t* shared, uint64_t* terminal, uint64_t* direct)
+{
+    *passes = recordedPasses.load(std::memory_order_relaxed);
+    *shared = sharedOutputs.load(std::memory_order_relaxed);
+    *terminal = terminalOutputs.load(std::memory_order_relaxed);
+    *direct = directOutputs.load(std::memory_order_relaxed);
+}
+#endif
 
 namespace nv
 {
@@ -271,8 +287,9 @@ namespace nv
             device.updateDescriptorSets(write, {});
         }
 
-        void record(const Effect& effect, Batch& batch, uint32_t width, uint32_t height, int index, bool readback)
+        void record(const Effect& effect, Batch& batch, uint32_t width, uint32_t height, int index, int outputMode)
         {
+            const bool readback = outputMode != 0;
             auto& device = gpu->device;
             const auto& limits = gpu->limits;
             const auto dispatchWidth = effect.elementCount ? effect.elementCount : width;
@@ -289,7 +306,33 @@ namespace nv
             {
                 throw std::invalid_argument("A Vulkan frame can read back one image output.");
             }
-            if (producesImage && (!target || target->extent.width != width || target->extent.height != height))
+            auto slot = batch.shared.find(index);
+            auto* shared = slot == batch.shared.end() ? nullptr : &slot->second;
+            vk::Framebuffer attachment{};
+#ifdef _WIN32
+            // Mode 1 includes legacy calls and images sampled by later history passes.
+            constexpr int terminal = 2;
+            if (batch.graphics)
+            {
+                recordedPasses.fetch_add(1, std::memory_order_relaxed);
+            }
+            if (readback && shared && shared->output)
+            {
+                sharedOutputs.fetch_add(1, std::memory_order_relaxed);
+                auto& result = *shared->output;
+                if (outputMode == terminal && !compute && result.extent == vk::Extent3D(width, height, 1) &&
+                    result.format == targetFormat)
+                {
+                    terminalOutputs.fetch_add(1, std::memory_order_relaxed);
+                    if (result.attach(*gpu, *renderPass))
+                    {
+                        attachment = *result.framebuffer;
+                        directOutputs.fetch_add(1, std::memory_order_relaxed);
+                    }
+                }
+            }
+#endif
+            if (!attachment && producesImage && (!target || target->extent.width != width || target->extent.height != height))
             {
                 framebuffer = nullptr;
                 // A failed resize must leave no cached framebuffer or texture with inconsistent dimensions.
@@ -308,8 +351,6 @@ namespace nv
 
             cmd.reset();
             cmd.begin({vk::CommandBufferUsageFlagBits::eOneTimeSubmit});
-            auto slot = batch.shared.find(index);
-            auto* shared = slot == batch.shared.end() ? nullptr : &slot->second;
             if (shared)
             {
                 for (const auto& texture : shared->textures)
@@ -364,7 +405,14 @@ namespace nv
             {
                 vk::Rect2D rect({0, 0}, {width, height});
                 vk::ClearValue clear(vk::ClearColorValue(std::array{0.f, 0.f, 0.f, 0.f}));
-                cmd.beginRenderPass({*renderPass, *framebuffer, rect, clear}, vk::SubpassContents::eInline);
+#ifdef _WIN32
+                if (attachment)
+                {
+                    shared->output->handoff(cmd, true);
+                }
+#endif
+                cmd.beginRenderPass({*renderPass, attachment ? attachment : *framebuffer, rect, clear},
+                    vk::SubpassContents::eInline);
                 // Direct3D clip space has Y up. The framebuffer and SV_Position use a top-left origin.
                 vk::Viewport viewport(0, float(height), float(width), -float(height), 0, 1);
                 cmd.setViewport(0, viewport);
@@ -378,8 +426,14 @@ namespace nv
                     cmd.draw(3, effect.instanceCount, 0, 0);
                 }
                 cmd.endRenderPass();
+#ifdef _WIN32
+                if (attachment)
+                {
+                    shared->output->handoff(cmd, false);
+                }
+#endif
             }
-            if (target)
+            if (!attachment && target)
             {
                 target->barrier(cmd,
                     compute ? vk::ImageLayout::eGeneral : vk::ImageLayout::eColorAttachmentOptimal,
@@ -436,7 +490,7 @@ namespace nv
 namespace
 {
     void record(nv::Effect& effect, nv::Batch& batch, PFN_vkGetInstanceProcAddr proc,
-        uint32_t width, uint32_t height, int index, bool readback)
+        uint32_t width, uint32_t height, int index, int readback)
     {
         if (!proc || effect.stages.empty())
         {
@@ -603,7 +657,7 @@ NV_API int nv_hlsl_record(nv::Effect* effect, nv::Batch* batch, PFN_vkGetInstanc
 {
     return nv::checked(effect, [&]
     {
-        record(*effect, *batch, proc, width, height, index, readback != 0);
+        record(*effect, *batch, proc, width, height, index, readback);
     });
 }
 

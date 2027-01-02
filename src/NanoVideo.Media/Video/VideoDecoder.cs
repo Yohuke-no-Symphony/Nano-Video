@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using NanoVideo.Core.Projects;
 using NanoVideo.Media.Interop;
 
@@ -17,10 +18,15 @@ internal sealed class VideoDecoder(string path, MediaInfo info, HardwareMode mod
         native?.HasKeyframeBetween(after, through) == true;
 
     internal Task<(VideoFrameStorage? Frame, bool Skipped, double? End, bool Hit)> NextAsync(double? seek, double upperBound,
-        CancellationToken token, CancellationToken superseded, VideoFrameNeighborhood? neighbors)
+        CancellationToken token, CancellationToken superseded, VideoFrameNeighborhood? neighbors, VideoReadTiming? timing)
     {
+        var queued = timing is null ? 0 : Stopwatch.GetTimestamp();
         return Task.Run(() =>
         {
+            if (timing is not null)
+            {
+                timing.WorkerQueueMs += Stopwatch.GetElapsedTime(queued).TotalMilliseconds;
+            }
             var opening = native == null;
             native ??= new(path, (int)mode);
             using var interrupt = token.Register(native.Cancel);
@@ -36,6 +42,7 @@ internal sealed class VideoDecoder(string path, MediaInfo info, HardwareMode mod
             NativeVideoTexture? texture = null;
             try
             {
+                var started = timing is null ? 0 : Stopwatch.GetTimestamp();
                 var seconds = device != 0
                     ? native.ReadTextureWindow(pixels, info.Width, info.Height, seek, upperBound,
                         OperatingSystem.IsMacOS() ? neighbors?.Frames : null, out var skipped, out var end, out var hit,
@@ -46,6 +53,22 @@ internal sealed class VideoDecoder(string path, MediaInfo info, HardwareMode mod
                 if (!seconds.HasValue)
                 {
                     return ((VideoFrameStorage?)null, skipped, end, false);
+                }
+                if (timing is not null)
+                {
+                    timing.NativeMs += Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+                    timing.Path = hit ? "neighbor" : seek.HasValue || timing.Seeks > 0 ? "seek" : "forward";
+                    if (!hit && seek.HasValue)
+                    {
+                        timing.Seeks++;
+                    }
+                    if (native.LastReadTiming(upperBound) is { } stages)
+                    {
+                        timing.SeekMs = (timing.SeekMs ?? 0) + stages.SeekMs;
+                        timing.CodecMs = (timing.CodecMs ?? 0) + stages.CodecMs;
+                        timing.ConversionMs = (timing.ConversionMs ?? 0) + stages.ConversionMs;
+                        timing.IndexedKeyframeSeconds = stages.Keyframe;
+                    }
                 }
                 var frame = new VideoFrame(info.Width, info.Height, seconds.Value, texture is null ? pixels : []);
                 var storage = new VideoFrameStorage(frame, texture is null ? Recycle : null, texture);

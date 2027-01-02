@@ -39,6 +39,10 @@ NV_API int nv_decode_window_texture_cached(void *session, double target_seconds,
 NV_API void nv_decode_texture_release(void *texture);
 // Query the existing demuxer index without seeking or changing the presentation cursor.
 NV_API int nv_decode_has_keyframe_between(void *session, double after, double through);
+// Diagnostic wall time for the last successful read, excluding demux and cache work.
+// The index is advisory. A negative keyframe means the input has no usable index.
+NV_API int nv_decode_last_timing(void *session, double target, uint64_t *seek_ns, uint64_t *codec_ns,
+    uint64_t *conversion_ns, double *keyframe);
 // May overlap a window read. Start at epoch zero and increase to supersede an obsolete
 // selection. After NV_DECODE_SUPERSEDED, the next read must seek using the new epoch.
 NV_API void nv_decode_set_seek_epoch(void *session, uint64_t epoch);

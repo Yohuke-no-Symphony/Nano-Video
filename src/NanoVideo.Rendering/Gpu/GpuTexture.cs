@@ -6,18 +6,22 @@ namespace NanoVideo.Rendering;
 public sealed class GpuTexture : IDisposable
 {
     private readonly GpuRenderSession owner;
+    private readonly GpuResourceTrace? trace;
     private int references = 1;
     private IDisposable? sessionLease;
     private bool failed;
 
-    internal GpuTexture(GpuRenderSession owner, nint texture, SKImageInfo info)
+    internal GpuTexture(GpuRenderSession owner, nint texture, SKImageInfo info, bool reused = false)
     {
         this.owner = owner;
         Texture = texture;
         Info = info;
+        trace = owner.Trace;
+        TraceId = trace?.Rent(info.BytesSize, reused) ?? 0;
     }
 
     public nint Texture { get; }
+    public long TraceId { get; }
     public SKImageInfo Info { get; }
     public Task Ready { get; private set; } = Task.CompletedTask;
     public long ReadyAt { get; private set; }
@@ -26,6 +30,7 @@ public sealed class GpuTexture : IDisposable
     internal void Track(Task? signal)
     {
         KeepSessionAlive();
+        trace?.Submitted(signal is not null);
         if (signal is null)
         {
             ReadyAt = Stopwatch.GetTimestamp();
@@ -50,6 +55,7 @@ public sealed class GpuTexture : IDisposable
         }
         finally
         {
+            trace?.Completed();
             Dispose();
         }
     }
@@ -101,6 +107,19 @@ public sealed class GpuTexture : IDisposable
         throw new ObjectDisposedException(nameof(GpuTexture));
     }
 
+    internal GpuTexture RetainForWindow()
+    {
+        Retain();
+        trace?.Window(TraceId, borrow: true);
+        return this;
+    }
+
+    internal void ReleaseWindow()
+    {
+        trace?.Window(TraceId, borrow: false);
+        Dispose();
+    }
+
     public SKImage? Borrow(GRContext context, nint device)
     {
         if (!Ready.IsCompletedSuccessfully)
@@ -111,7 +130,7 @@ public sealed class GpuTexture : IDisposable
         {
             using var backend = MetalRenderDevice.Backend(Texture, Info);
             return SKImage.FromTexture(context, backend, GRSurfaceOrigin.TopLeft, Info.ColorType, Info.AlphaType,
-                null, static state => ((GpuTexture)state).Dispose(), Retain());
+                null, static state => ((GpuTexture)state).ReleaseWindow(), RetainForWindow());
         }
         if (OperatingSystem.IsWindows() && context.Backend == GRBackend.OpenGL)
         {
@@ -124,8 +143,16 @@ public sealed class GpuTexture : IDisposable
     {
         if (Interlocked.Decrement(ref references) == 0)
         {
-            owner.Return(Texture, Info, failed);
-            sessionLease?.Dispose();
+            var start = trace is null ? 0 : Stopwatch.GetTimestamp();
+            try
+            {
+                owner.Return(Texture, Info, failed);
+                trace?.Returned(TraceId, Info.BytesSize, start, sessionLease is not null);
+            }
+            finally
+            {
+                sessionLease?.Dispose();
+            }
         }
     }
 }

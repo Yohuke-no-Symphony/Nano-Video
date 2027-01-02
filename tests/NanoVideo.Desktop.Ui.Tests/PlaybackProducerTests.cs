@@ -83,7 +83,9 @@ public sealed class PlaybackProducerTests : IDisposable
                 Assert.True(sample.Background);
                 Assert.Equal(1, sample.Render.OutputDivisor);
                 Assert.False(sample.Render.Simplified);
-                Assert.True(sample.Submitted >= sample.Requested);
+                Assert.InRange(sample.PublicationStarted, sample.Requested, sample.Submitted);
+                Assert.Equal(sample.RefillTarget == 0, sample.RefillWake == 0);
+                Assert.True(sample.RefillWake <= sample.Requested);
                 Assert.Equal(0, sample.Dispatched);
             });
         }

@@ -60,6 +60,15 @@ internal static partial class PlaybackProbe
             var target = project.Document.FrameRate.FrameAt(end, start, duration);
             VerifyTimeline(studio, model, project, duration, cap, quality);
             samples.Clear();
+            if (Environment.GetEnvironmentVariable("NANOVIDEO_TEST_SEEKS") == "1")
+            {
+                if (!full)
+                {
+                    throw new InvalidOperationException("Independent seeks require --full.");
+                }
+                await MeasureSeeksAsync(model, project, samples, target, rounds, waitForGpu, token);
+                return;
+            }
             var cold = Stopwatch.GetTimestamp();
             model.BeginScrub();
             model.Seek(end);
@@ -351,7 +360,9 @@ internal static partial class PlaybackProbe
             render.FeedbackSteps, feedbackMs = render.FeedbackReplay.TotalMilliseconds,
             feedbackScriptMs = render.FeedbackScripts.TotalMilliseconds, render.FeedbackScriptCalls,
             render.OmittedHistoryLayers, render.OmittedDrawCommands, render.OmittedParticleLayers,
-            feedbackCheckpointBytes = render.CheckpointBytes, videoHits = render.ScrubHits
+            feedbackCheckpointBytes = render.CheckpointBytes, videoHits = render.ScrubHits,
+            videoWaitMs = render.ScrubVideoWait.TotalMilliseconds, render.PrefetchReadyOnDemand,
+            videoReads = render.VideoReads(sample.Requested)
         };
     }
 

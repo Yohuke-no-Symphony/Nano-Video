@@ -340,7 +340,7 @@ public sealed class RuntimeEffectPass : IDisposable
                         recording.Batch.PrepareOutput(recording.Index, CreateTarget(size));
                     }
                     if (ShaderNative.Record(effect, recording.Batch.Handle, driver, size.Width, size.Height, recording.Index,
-                        recording.Readback ? 1 : 0) == 0)
+                        recording.OutputMode) == 0)
                     {
                         throw new InvalidOperationException($"{recording.Backend} HLSL: {ShaderNative.Error(effect)}");
                     }

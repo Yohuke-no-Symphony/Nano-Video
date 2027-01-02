@@ -1,4 +1,6 @@
+using System.Buffers;
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using NanoVideo.Pipeline;
 using SkiaSharp;
@@ -20,6 +22,7 @@ public sealed class GpuRenderSession : IDisposable
     private long cached;
     private int depth;
     private bool closed;
+    private volatile GpuResourceTrace? trace;
 
     private GpuRenderSession(GpuDevice device, long budget)
     {
@@ -43,6 +46,20 @@ public sealed class GpuRenderSession : IDisposable
     public nint Device => backend.Device;
     public string Adapter => backend.Adapter;
     public IDisposable Acquire() => lifetime.Enter(default);
+
+    /// <summary>Set a new trace per session. In-flight textures report their release to the trace that saw their rent.</summary>
+    public GpuResourceTrace? Trace
+    {
+        get => trace;
+        set
+        {
+            lock (poolGate)
+            {
+                value?.Pool(budget, cached);
+                trace = value;
+            }
+        }
+    }
 
     public static GpuRenderSession? TryCreate(long budget, out string? reason)
     {
@@ -78,8 +95,11 @@ public sealed class GpuRenderSession : IDisposable
     // EGL current-context state and Metal autorelease pools are thread-local. No await may cross this boundary.
     internal T Run<T>(Func<T> work)
     {
+        var metrics = trace;
+        var start = metrics is null ? 0 : Stopwatch.GetTimestamp();
         lock (gate)
         {
+            metrics?.Waited(start, pool: false);
             ObjectDisposedException.ThrowIf(closed, this);
             if (depth == 0)
             {
@@ -90,7 +110,7 @@ public sealed class GpuRenderSession : IDisposable
             {
                 if (depth == 1)
                 {
-                    DrainPictures();
+                    DrainPictures(metrics);
                 }
                 return work();
             }
@@ -106,8 +126,11 @@ public sealed class GpuRenderSession : IDisposable
 
     private GpuTexture? Rent(SKImageInfo info)
     {
+        var metrics = trace;
+        var start = metrics is null ? 0 : Stopwatch.GetTimestamp();
         lock (poolGate)
         {
+            metrics?.Waited(start, pool: true);
             for (var i = available.Count - 1; i >= 0; --i)
             {
                 var item = available[i];
@@ -115,7 +138,8 @@ public sealed class GpuRenderSession : IDisposable
                 {
                     available.RemoveAt(i);
                     cached -= info.BytesSize;
-                    return new(this, item.Texture, info);
+                    trace?.Pool(budget, cached);
+                    return new(this, item.Texture, info, reused: true);
                 }
             }
         }
@@ -125,23 +149,55 @@ public sealed class GpuRenderSession : IDisposable
 
     internal void Return(nint texture, SKImageInfo info, bool failed)
     {
+        nint[]? retired = null;
+        var count = 0;
+        var metrics = trace;
+        var start = metrics is null ? 0 : Stopwatch.GetTimestamp();
         lock (poolGate)
         {
+            metrics?.Waited(start, pool: true);
             if (!failed && !closed && info.BytesSize <= budget)
             {
-                while (cached + info.BytesSize > budget)
+                var remaining = cached;
+                while (remaining + info.BytesSize > budget)
                 {
-                    var item = available[0];
-                    available.RemoveAt(0);
-                    cached -= item.Info.BytesSize;
-                    backend.Release(item.Texture);
+                    remaining -= available[count++].Info.BytesSize;
+                }
+                // A large surface can evict many small ones. Detach the oldest entries in
+                // one move and release their native references outside the shared pool lock.
+                if (count > 0)
+                {
+                    retired = ArrayPool<nint>.Shared.Rent(count);
+                    for (var i = 0; i < count; i++)
+                    {
+                        retired[i] = available[i].Texture;
+                    }
+                    available.RemoveRange(0, count);
                 }
                 available.Add((texture, info));
-                cached += info.BytesSize;
-                return;
+                cached = remaining + info.BytesSize;
+                trace?.Pool(budget, cached);
+                texture = 0;
             }
         }
-        backend.Release(texture);
+        if (texture != 0)
+        {
+            backend.Release(texture);
+        }
+        if (retired is not null)
+        {
+            try
+            {
+                for (var i = 0; i < count; i++)
+                {
+                    backend.Release(retired[i]);
+                }
+            }
+            finally
+            {
+                ArrayPool<nint>.Shared.Return(retired);
+            }
+        }
     }
 
     public SKImage? CreateTextureImage(SKImageInfo info, out nint texture)
@@ -272,12 +328,21 @@ public sealed class GpuRenderSession : IDisposable
     // the producer's resource cache, even when the window never replays the picture.
     internal void Retire(SKPicture picture) => retiredPictures.Enqueue(picture);
 
-    private void DrainPictures()
+    private void DrainPictures(GpuResourceTrace? metrics)
     {
-        while (retiredPictures.TryDequeue(out var picture))
+        if (!retiredPictures.TryDequeue(out var picture))
+        {
+            return;
+        }
+        var start = metrics is null ? 0 : Stopwatch.GetTimestamp();
+        var count = 0;
+        do
         {
             picture.Dispose();
+            count++;
         }
+        while (retiredPictures.TryDequeue(out picture));
+        metrics?.Drained(start, count);
     }
 
     public void Dispose() => lifetime.Dispose();
@@ -302,6 +367,8 @@ public sealed class GpuRenderSession : IDisposable
                     backend.Release(item.Texture);
                 }
                 available.Clear();
+                cached = 0;
+                trace?.Pool(budget, cached);
             }
             backend.Dispose();
         }

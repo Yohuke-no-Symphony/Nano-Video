@@ -119,7 +119,8 @@ internal static partial class PlaybackProbe
         }
         """;
 
-    private static ProjectFile Prepare(string root, int passes = 0, int? continuous = null, bool silentClock = false)
+    private static ProjectFile Prepare(string root, int passes = 0, int? continuous = null, bool silentClock = false,
+        bool fullHd = false)
     {
         var duration = continuous ?? 32;
         var code = new ScriptAsset(Guid.NewGuid(), "Code", "Motion", COMPONENT, []) { Path = "Assets/Motion.cs" };
@@ -175,6 +176,10 @@ internal static partial class PlaybackProbe
         if (passes > 0)
         {
             document = QualityProject(document, passes, continuous);
+            if (fullHd)
+            {
+                document = document with { Width = 1920, Height = 1080 };
+            }
             if (continuous is null || silentClock)
             {
                 return ProjectCreationService.Create(root, document);

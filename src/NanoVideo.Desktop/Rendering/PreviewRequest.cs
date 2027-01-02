@@ -38,7 +38,13 @@ internal readonly record struct PreviewRequest(FramePipeline Pipeline, FrameCont
 
     internal void RecordCompletion(GpuTexture? texture)
     {
-        if (Sample is { } sample && texture is not null && !sample.ReusedScrub)
+        if (Sample is not { } sample)
+        {
+            return;
+        }
+        sample.PublicationStarted = Stopwatch.GetTimestamp();
+        sample.TextureId = texture?.TraceId ?? 0;
+        if (texture is not null && !sample.ReusedScrub)
         {
             sample.GpuReady = texture.ReadyAt;
             sample.UsesCompletionSignal = texture.UsesCompletionSignal;

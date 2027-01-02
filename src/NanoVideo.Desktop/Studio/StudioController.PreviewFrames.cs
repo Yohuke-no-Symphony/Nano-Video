@@ -21,6 +21,7 @@ internal sealed partial class StudioController
     private long presentedGeneration = -1;
     internal event Action<PreviewSample>? PreviewRequested;
     internal event Action<PlaybackPulse>? PlaybackObserved;
+    internal event Action<PlaybackPass>? PresentationObserved;
     internal event Action<long, long>? PlaybackTickCompleted
     {
         add => playbackTimer.TickCompleted += value;
@@ -401,21 +402,23 @@ internal sealed partial class StudioController
             request.Generation == Volatile.Read(ref previewGeneration);
         (long Slot, bool DueSoon)? Slot(double interval) =>
             IsCurrent() ? playbackFrames.PlaybackWindow(request.Generation, Time(), interval) : null;
-        preview.Present(request.Pipeline.Size, (canvas, context) =>
+        var observe = request.Requested == 0 ? null : PresentationObserved;
+        preview.PresentFrame(request.Pipeline.Size, (canvas, context) =>
         {
             if (!IsCurrent())
             {
-                return;
+                return default;
             }
             try
             {
-                playbackFrames.Draw(canvas, context, request.Generation, Time, ReportDisplayedQuality);
+                return playbackFrames.Draw(canvas, context, request.Generation, Time, ReportDisplayedQuality, observe is not null);
             }
             catch (Exception error)
             {
                 Dispatcher.UIThread.Post(() => ShowFrameError(request, error));
+                return default;
             }
-        }, request.Requested == 0 ? request.Sample : null, request.Requested == 0 ? null : Slot);
+        }, request.Requested == 0 ? request.Sample : null, request.Requested == 0 ? null : Slot, observe);
     }
 
     private void ReportDisplayedQuality(PreviewRequest displayed)

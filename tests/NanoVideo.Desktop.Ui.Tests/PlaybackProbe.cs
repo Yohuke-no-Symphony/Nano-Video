@@ -37,9 +37,37 @@ internal static partial class PlaybackProbe
     private const int FPS = 60;
     private const int SEEK_COUNT = 37;
 
+    private static void ConfigureProbeApp()
+    {
+        var app = AppBuilder.Configure<App>().UsePlatformDetect();
+        if (OperatingSystem.IsWindows() && WindowsComposition is { Length: > 0 } name)
+        {
+            if (!Enum.TryParse<Win32CompositionMode>(name, true, out var mode) || !Enum.IsDefined(mode))
+            {
+                throw new ArgumentException($"Unknown Win32 composition mode: {name}.");
+            }
+            // Compare system compositor clocks without changing the renderer or silently falling back.
+            app.With(new Win32PlatformOptions
+            {
+                CompositionMode = [mode],
+                RenderingMode = [Win32RenderingMode.AngleEgl]
+            });
+        }
+        app.SetupWithoutStarting();
+    }
+
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args is ["--window-only"] or ["--window-only", "--long"])
+        {
+            return MeasureWindow(args.Length == 1 ? 30 : 600);
+        }
+        var fullHd = args is ["--fhd", "--sequential", ..] && !args.Contains("--trusted-case");
+        if (fullHd)
+        {
+            args[0] = "--uhd";
+        }
         if (args is ["--prepare-mixed", var videoPath, var destination])
         {
             return PrepareMixedAsync(videoPath, destination).GetAwaiter().GetResult();
@@ -60,7 +88,7 @@ internal static partial class PlaybackProbe
             args.Skip(3).All(arg => arg is "--full" or "--no-wait" or "--particles" or "--feedback" ||
                 arg == "--silent-clock" && args[0] == "--uhd" ||
                 arg.StartsWith("--rounds=", StringComparison.Ordinal) && int.TryParse(arg.AsSpan(9), out rounds) && rounds > 0);
-        if (!gpuVideo && !rangeProbe && !scrub && args is not (["--quality-check"] or ["--quality-menu", _] or ["--trusted-case", "--profile" or "--compare-cache"]) &&
+        if (!gpuVideo && !rangeProbe && !scrub && args is not (["--windows-textures"] or ["--quality-check"] or ["--quality-menu", _] or ["--trusted-case", "--profile" or "--compare-cache"]) &&
             (coldOnly && warmOnly || !TryReadFrameRate(args, out previewFps) ||
                 stallOptions.Length != 0 && (stallOptions.Length != 1 ||
                     !int.TryParse(stallOptions[0].AsSpan("--ui-stall-ms=".Length), NumberStyles.None,
@@ -75,7 +103,9 @@ internal static partial class PlaybackProbe
         {
             Console.Error.WriteLine("PlaybackProbe [--quick|--long] [--cold-only|--warm-only] [--export] [--uhd|--trusted-case] [--sequential] [--silent-clock (generated UHD only)] [--no-wait] [--full|--half|--quarter|--auto] [--fps=0|15|24|25|30|50|60] | --trusted-case [--profile|--compare-cache|--scrub [--no-wait] [--resume]] | (--trusted-case|--uhd) --scrub-range <sourceSeconds> [--full] [--rounds=N] [--particles] [--feedback] [--no-wait] [--silent-clock (generated UHD only)] | --quality-check | --quality-menu <directory>");
             Console.Error.WriteLine("PlaybackProbe --prepare-mixed <4K60 video> <new directory> (requires NANOVIDEO_TRUSTED_CASE)");
+            Console.Error.WriteLine("PlaybackProbe --window-only [--long] runs a silent visual without a project or producer.");
             Console.Error.WriteLine("Use --ui-stall-ms=100 with --sequential --full --fps=0 to test independent presentation.");
+            Console.Error.WriteLine("Use --fhd --sequential for the three-pass 1080p control, or --windows-textures for D3D11 output checks.");
             return 2;
         }
         var root = Directory.CreateTempSubdirectory("nv-playback-");
@@ -83,6 +113,10 @@ internal static partial class PlaybackProbe
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(17));
         try
         {
+            if (args is ["--windows-textures"])
+            {
+                return VerifyWindowsTextures();
+            }
             if (args is ["--quality-check"])
             {
                 return VerifyQualityAsync(root.FullName, timeout.Token).GetAwaiter().GetResult();
@@ -91,27 +125,13 @@ internal static partial class PlaybackProbe
             {
                 return ProfileCaseAsync(root.FullName, timeout.Token).GetAwaiter().GetResult();
             }
-            var app = AppBuilder.Configure<App>().UsePlatformDetect();
-            if (OperatingSystem.IsWindows() && WindowsComposition is { Length: > 0 } name)
-            {
-                if (!Enum.TryParse<Win32CompositionMode>(name, true, out var mode) || !Enum.IsDefined(mode))
-                {
-                    throw new ArgumentException($"Unknown Win32 composition mode: {name}.");
-                }
-                // Compare system compositor clocks without changing the renderer or silently falling back.
-                app.With(new Win32PlatformOptions
-                {
-                    CompositionMode = [mode],
-                    RenderingMode = [Win32RenderingMode.AngleEgl]
-                });
-            }
-            app.SetupWithoutStarting();
+            ConfigureProbeApp();
             using var activity = OperatingSystem.IsMacOS() ? new PlaybackProbeActivity(rangeProbe || scrub) : null;
             var seconds = args.Contains("--long") ? 600 : args.Contains("--quick") ? 3 : 30;
             var external = args.Contains("--trusted-case");
             var project = gpuVideo ? PrepareVideo(root.FullName, args[1], int.Parse(args[2], CultureInfo.InvariantCulture)) :
                 external ? CopyReviewedCase(root.FullName, seconds) :
-                Prepare(root.FullName, args.Contains("--uhd") ? 3 : 0, Math.Max(32, seconds + 2), silentClock);
+                Prepare(root.FullName, args.Contains("--uhd") ? 3 : 0, Math.Max(32, seconds + 2), silentClock, fullHd);
             if (rangeProbe && args.Contains("--feedback"))
             {
                 project = AddFeedbackStress(project);
@@ -205,6 +225,7 @@ internal static partial class PlaybackProbe
         finally
         {
             root.Delete(true);
+            WriteWindowsOutputCounts();
         }
     }
 
@@ -378,7 +399,7 @@ internal static partial class PlaybackProbe
             var componentMemory = new List<Task<long?>>();
             var evidence = Environment.GetEnvironmentVariable("NANOVIDEO_PLAYBACK_EVIDENCE");
             using var trace = reportPhase && !string.IsNullOrWhiteSpace(evidence)
-                ? new PlaybackProbeTrace(studio, duration)
+                ? new PlaybackProbeTrace(studio, duration, transport.Editor.Pipeline?.ActivePreviewGpu)
                 : null;
             const int MEMORY_INTERVAL_SECONDS = 10;
             var allocated = GC.GetTotalAllocatedBytes();

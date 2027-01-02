@@ -240,7 +240,9 @@ public sealed class PreviewQualityTests : IDisposable
         proxies.Clear();
         Assert.NotSame(proxy, await proxies.ReadAsync(source, .4, sample, token));
 
-        using var start = await pipeline.RecordPreviewAsync(new(0, file.Document.FrameRate), token, null);
+        var regular = new PreviewRender();
+        using var start = await pipeline.RecordPreviewAsync(new(0, file.Document.FrameRate), token, regular);
+        Assert.Null(regular.PrefetchReadyOnDemand);
         using var cut = await pipeline.RecordPreviewAsync(new(3, file.Document.FrameRate), token, null);
         using var back = await pipeline.RecordPreviewAsync(new(2, file.Document.FrameRate), token, new(2));
         Assert.True(Draw(canvas => canvas.DrawPicture(start)).Red > 220);
@@ -256,7 +258,12 @@ public sealed class PreviewQualityTests : IDisposable
             Assert.True(blue ? color.Blue > 220 : color.Red > 220);
             Assert.Equal(hits, profile.ScrubHits);
             Assert.Equal(0, profile.ProxyHits + profile.ProxyMisses);
+            Assert.NotNull(profile.PrefetchReadyOnDemand);
+            Assert.Single(profile.VideoReads(0)!);
         }
+        var reduced = new PreviewRender(2);
+        using var scaled = await pipeline.RecordPreviewAsync(new(2, file.Document.FrameRate), token, reduced, seek: token);
+        Assert.Null(reduced.PrefetchReadyOnDemand);
 
         // Capped prefetch must preserve pause, reverse seeks and export frames with source offsets, retiming and variable PTS.
         var trimmed = file with { Document = file.Document with { Range = new(.1, .9) } };
@@ -360,6 +367,38 @@ public sealed class PreviewQualityTests : IDisposable
             await pipeline.DrawExportAsync(context, true, target, default);
             Assert.InRange(expected.GetPixel(0, 0).Alpha, (byte)125, (byte)130);
             Assert.Equal(expected.Bytes, actual.Bytes);
+        }
+    }
+
+    [Fact]
+    public async Task ScrubIntervalTimingDistinguishesPreviouslyCachedAndNewlyPreparedFrames()
+    {
+        var path = await CreateVariableRateVideoAsync();
+        using var source = await VideoSource.OpenAsync(path, default, 0, HardwareMode.Cpu);
+        var originals = new PreviewVideoFrames(128 * 64 * 4);
+        using var held = new PreviewVideoLease();
+        try
+        {
+            var profile = new PreviewRender();
+            var input = System.Diagnostics.Stopwatch.GetTimestamp();
+            var prepared = await originals.AcquireOriginalAsync(source, .3, profile, default, prefetch: true);
+            held.Hold(prepared);
+            Assert.Equal(0, profile.ScrubHits);
+            var subsequentInput = System.Diagnostics.Stopwatch.GetTimestamp();
+            var same = await originals.AcquireOriginalAsync(source, .89, profile, default);
+            held.Hold(same);
+            Assert.Same(prepared, same);
+            Assert.Equal(1, profile.ScrubHits);
+            var first = JsonSerializer.SerializeToElement(profile.VideoReads(input));
+            Assert.True(first[0].GetProperty("Prefetch").GetBoolean());
+            Assert.Equal("interval", first[1].GetProperty("Path").GetString());
+            Assert.False(first[1].GetProperty("intervalBeforeInput").GetBoolean());
+            var repeat = JsonSerializer.SerializeToElement(profile.VideoReads(subsequentInput));
+            Assert.True(repeat[1].GetProperty("intervalBeforeInput").GetBoolean());
+        }
+        finally
+        {
+            originals.Clear();
         }
     }
 

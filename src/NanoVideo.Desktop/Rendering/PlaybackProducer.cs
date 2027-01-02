@@ -89,6 +89,8 @@ internal sealed class PlaybackProducer : IDisposable
         var final = cadence.SlotAt(cadence.Duration);
         var full = quality == PreviewQuality.Full && !simplified;
         var recovery = 0d;
+        long target = 0;
+        long wake = 0;
         while (!IsStopped && clock() is { } position)
         {
             if (last >= final)
@@ -100,7 +102,16 @@ internal sealed class PlaybackProducer : IDisposable
             if (cadence.Horizon(position, full) <= last)
             {
                 var delay = cadence.RefillAt(last + 1, full) - position;
-                await Task.Delay(Math.Max(1, (int)Math.Ceiling(delay * 1000)), stopped.Token).ConfigureAwait(false);
+                var milliseconds = Math.Max(1, (int)Math.Ceiling(delay * 1000));
+                if (samples is not null)
+                {
+                    target = Stopwatch.GetTimestamp() + milliseconds * Stopwatch.Frequency / 1000;
+                }
+                await Task.Delay(milliseconds, stopped.Token).ConfigureAwait(false);
+                if (samples is not null)
+                {
+                    wake = Stopwatch.GetTimestamp();
+                }
                 continue;
             }
             if (scheduler.Select(position, quality, false, simplified, recovery, out _, refill: true) is not { } plan)
@@ -109,6 +120,12 @@ internal sealed class PlaybackProducer : IDisposable
             }
             last = plan.Slot.Index;
             var request = CreateRequest(plan, position);
+            if (request.Sample is { } timing)
+            {
+                timing.RefillTarget = target;
+                timing.RefillWake = wake;
+                target = wake = 0;
+            }
             SKPicture picture;
             GpuTexture? texture;
             try

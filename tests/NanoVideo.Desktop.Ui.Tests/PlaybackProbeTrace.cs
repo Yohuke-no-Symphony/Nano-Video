@@ -4,6 +4,7 @@ using System.Globalization;
 using Avalonia.Threading;
 using NanoVideo.Desktop.Rendering;
 using NanoVideo.Desktop.Studio;
+using NanoVideo.Rendering;
 
 namespace NanoVideo.Desktop.Ui.Tests;
 
@@ -16,19 +17,21 @@ internal sealed class PlaybackProbeTrace : IDisposable
     private readonly List<(long Posted, long Received)> dispatches;
     private readonly Dictionary<long, long> tickEnds = [];
     private readonly Timer heartbeat;
+    private readonly PlaybackProbePresentation presentation;
     private readonly bool alertOnDelay = Environment.GetEnvironmentVariable("NANOVIDEO_TEST_DISPATCH_ALERT") == "1";
     private int pending;
     private long lastDisplay;
     private long alerted;
     private volatile bool closed;
 
-    internal PlaybackProbeTrace(StudioController studio, int seconds)
+    internal PlaybackProbeTrace(StudioController studio, int seconds, GpuRenderSession? session)
     {
         this.studio = studio;
         pulses = new((seconds + 2) * 180);
         dispatches = new((seconds + 2) * 20);
         studio.PlaybackObserved += RecordPulse;
         studio.PlaybackTickCompleted += RecordEnd;
+        presentation = new(studio, session, seconds);
         heartbeat = new(ObserveDispatcher, null, 50, 50);
     }
 
@@ -49,6 +52,7 @@ internal sealed class PlaybackProbeTrace : IDisposable
         {
             return;
         }
+        presentation.Sample();
         // A missing animation pulse can coincide with either a blocked dispatcher or responsive fallback ticks.
         var display = Volatile.Read(ref lastDisplay);
         if (display != 0 && Stopwatch.GetElapsedTime(display).TotalMilliseconds >= 200 &&
@@ -91,6 +95,7 @@ internal sealed class PlaybackProbeTrace : IDisposable
     {
         var prefix = cadence == 60 ? $"{quality}" : $"{quality}-{cadence}fps";
         var path = Path.Combine(directory, $"{prefix}-{phase}");
+        presentation.Write(path, start);
         double? At(long ticks) => ticks == 0 ? null : Math.Round(Stopwatch.GetElapsedTime(start, ticks).TotalMilliseconds, 3);
         using var dispatch = new StreamWriter(path + ".dispatch.csv");
         dispatch.WriteLine("postedMs,receivedMs,latencyMs");
@@ -103,7 +108,7 @@ internal sealed class PlaybackProbeTrace : IDisposable
         attempts.WriteLine("session,generation,slot,attempt,index,status,discardedMs,requestedMs,startedMs,workerMs," +
             "preparedMs,dispatchedMs,gpuReadyMs,submittedMs,firstDrawMs,completedMs,lastDrawMs,draws,leadSlots," +
             "submittedSeconds,firstSelectedSeconds,drawnSeconds,videoMs,scriptMs,shaderMs,simulationMs,replayedFrames," +
-            "pauseMsAtRequest,fullCollections,divisor,simplified,background");
+            "pauseMsAtRequest,fullCollections,divisor,simplified,background,refillTargetMs,refillWakeMs,publicationStartedMs,texture");
         var attempt = 0;
         foreach (var frame in frames)
         {
@@ -117,7 +122,8 @@ internal sealed class PlaybackProbeTrace : IDisposable
                 $"{frame.Draws},{frame.PrefetchLead},{frame.SubmittedAtSeconds},{frame.FirstSelectionSeconds},{frame.AudioSeconds}," +
                 $"{render.Video.TotalMilliseconds:F4},{render.Script.TotalMilliseconds:F4},{render.Shader.TotalMilliseconds:F4}," +
                 $"{render.Simulation.TotalMilliseconds:F4},{render.ReplayedFrames},{frame.PausedAtRequest.TotalMilliseconds:F4}," +
-                $"{frame.CollectionsAtRequest},{render.OutputDivisor},{render.Simplified},{frame.Background}"));
+                $"{frame.CollectionsAtRequest},{render.OutputDivisor},{render.Simplified},{frame.Background}," +
+                $"{At(frame.RefillTarget)},{At(frame.RefillWake)},{At(frame.PublicationStarted)},{frame.TextureId}"));
         }
         using var ticks = new StreamWriter(path + ".ticks.csv");
         ticks.WriteLine("session,generation,wakeMs,selectedMs,source,positionSeconds,due,next,pending,inFlight,active," +
@@ -138,6 +144,7 @@ internal sealed class PlaybackProbeTrace : IDisposable
         {
             closed = true;
             heartbeat.Dispose();
+            presentation.Dispose();
             studio.PlaybackObserved -= RecordPulse;
             studio.PlaybackTickCompleted -= RecordEnd;
         }

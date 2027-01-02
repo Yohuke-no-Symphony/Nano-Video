@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using NanoVideo.Media;
 using NanoVideo.Rendering;
 using SkiaSharp;
 
@@ -9,6 +10,7 @@ internal sealed class PreviewRender
     private long scriptStart;
     private long shaderStart;
     private long textTicks;
+    private List<VideoReadTiming>? videoReads;
 
     internal PreviewRender(int divisor = 1)
     {
@@ -46,6 +48,24 @@ internal sealed class PreviewRender
     internal long ParticlePeakCheckpointBytes { get; set; }
     internal TimeSpan Video { get; set; }
     internal TimeSpan ScrubPrefetch { get; set; }
+    internal TimeSpan ScrubVideoWait { get; set; }
+    internal bool? PrefetchReadyOnDemand { get; set; }
+    internal IEnumerable<object>? VideoReads(long requested) => videoReads?.Select(read => new
+    {
+        read.TargetSeconds, read.Prefetch, read.Path,
+        // Only managed interval hits carry a timestamp in the request clock domain.
+        intervalBeforeInput = read.StoredAt is { } stored ? stored <= requested : (bool?)null,
+        read.GateMs, read.WorkerQueueMs, read.NativeMs, read.SeekMs, read.CodecMs,
+        read.ConversionMs, read.IndexedKeyframeSeconds, read.Seeks
+    });
+
+    internal VideoReadTiming BeginVideoRead(double seconds, bool prefetch)
+    {
+        var timing = new VideoReadTiming(seconds, prefetch);
+        (videoReads ??= []).Add(timing);
+        return timing;
+    }
+
     internal TimeSpan Simulation { get; set; }
     internal TimeSpan Text => TimeSpan.FromTicks(Interlocked.Read(ref textTicks));
     internal void IncludeText(long start) => Interlocked.Add(ref textTicks, Stopwatch.GetElapsedTime(start).Ticks);

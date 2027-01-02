@@ -2,6 +2,7 @@
 #include "vulkan_resources.h"
 #ifdef _WIN32
 #include "d3d_surface.h"
+#include <cstdlib>
 #endif
 
 namespace nv
@@ -30,9 +31,14 @@ namespace nv
             vk::Format format;
             uint32_t family;
             void* handle;
+#ifdef _WIN32
+            // Imported storage, view and framebuffer must all live until the batch fence.
+            raii::Framebuffer framebuffer{nullptr};
+            bool renderable = false;
+#endif
 
             SharedTexture(Device& gpu, void* graphics, void* texture, uint32_t width, uint32_t height,
-                vk::Format type, bool output)
+                vk::Format type, bool output, [[maybe_unused]] bool attachment = false)
                 : extent(width, height, 1), format(type), family(gpu.family), handle(texture)
             {
                 const auto usage = output ? vk::ImageUsageFlagBits::eTransferDst : vk::ImageUsageFlagBits::eSampled;
@@ -65,6 +71,11 @@ namespace nv
                 {
                     throw std::invalid_argument("Incompatible shared D3D11 texture.");
                 }
+                renderable = attachment && (desc.BindFlags & D3D11_BIND_RENDER_TARGET);
+                if (renderable)
+                {
+                    create.usage |= vk::ImageUsageFlagBits::eColorAttachment;
+                }
                 const bool nt = (desc.MiscFlags & D3D11_RESOURCE_MISC_SHARED_NTHANDLE) != 0;
                 HANDLE shared = textureHandle(source, nt);
                 if (!shared)
@@ -76,7 +87,7 @@ namespace nv
                     vk::ExternalMemoryHandleTypeFlagBits::eD3D11TextureKmt;
                 const auto nativeKind = static_cast<VkExternalMemoryHandleTypeFlagBits>(kind);
                 vk::PhysicalDeviceExternalImageFormatInfo externalFormat(kind);
-                vk::PhysicalDeviceImageFormatInfo2 query(type, create.imageType, create.tiling, usage);
+                vk::PhysicalDeviceImageFormatInfo2 query(type, create.imageType, create.tiling, create.usage);
                 query.pNext = &externalFormat;
                 const auto support = gpu.physical.getImageFormatProperties2<vk::ImageFormatProperties2,
                     vk::ExternalImageFormatProperties>(query);
@@ -120,6 +131,43 @@ namespace nv
                 }
             }
 
+#ifdef _WIN32
+            bool attach(Device& gpu, vk::RenderPass pass)
+            {
+                if (!renderable) { return false; }
+                try
+                {
+                    view = gpu.device.createImageView({{}, *image, vk::ImageViewType::e2D, format, {}, color});
+                    framebuffer = gpu.device.createFramebuffer({{}, pass, *view, extent.width, extent.height, 1});
+                    return true;
+                }
+                catch (const vk::SystemError&)
+                {
+                    return false;
+                }
+            }
+
+            void handoff(const raii::CommandBuffer& cmd, bool acquire) const
+            {
+                // The render pass clears the entire target. No old contents are needed on acquire.
+                const auto stage = vk::PipelineStageFlagBits::eColorAttachmentOutput;
+                const auto layout = vk::ImageLayout::eColorAttachmentOptimal;
+                const auto access = vk::AccessFlagBits::eColorAttachmentWrite;
+                if (acquire)
+                {
+                    vk::ImageMemoryBarrier barrier({}, access, vk::ImageLayout::eUndefined, layout,
+                        VK_QUEUE_FAMILY_EXTERNAL, family, *image, color);
+                    cmd.pipelineBarrier(vk::PipelineStageFlagBits::eTopOfPipe, stage, {}, {}, {}, barrier);
+                }
+                else
+                {
+                    vk::ImageMemoryBarrier barrier(access, {}, layout, vk::ImageLayout::eGeneral,
+                        family, VK_QUEUE_FAMILY_EXTERNAL, *image, color);
+                    cmd.pipelineBarrier(stage, vk::PipelineStageFlagBits::eBottomOfPipe, {}, {}, {}, barrier);
+                }
+            }
+#endif
+
             void transfer(const raii::CommandBuffer& cmd, bool output, bool acquire) const
             {
                 const auto access = output ? vk::AccessFlagBits::eTransferWrite : vk::AccessFlagBits::eShaderRead;
@@ -158,6 +206,20 @@ namespace nv
             {
                 if (!*name)
                 {
+#ifdef _WIN32
+                    const auto* mode = std::getenv("NANOVIDEO_D3D11_DIRECT_OUTPUT");
+                    if (!mode || std::strcmp(mode, "0") != 0)
+                    {
+                        try
+                        {
+                            output = std::make_unique<SharedTexture>(gpu, graphics, texture, width, height, format, true, true);
+                            return;
+                        }
+                        catch (const vk::SystemError&) {}
+                        catch (const std::invalid_argument&) {}
+                        // Some drivers only support the original transfer-destination usage.
+                    }
+#endif
                     output = std::make_unique<SharedTexture>(gpu, graphics, texture, width, height, format, true);
                     return;
                 }

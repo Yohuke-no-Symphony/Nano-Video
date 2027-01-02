@@ -7,7 +7,8 @@ internal sealed class PreviewWork(SKSizeI size, CancellationToken token) : IAsyn
 {
     private readonly List<Task<SKPicture>> pending = [];
 
-    internal (NanoVideo.Media.VideoSource Source, double Seconds, Task Ready)? PendingVideo { get; set; }
+    internal (NanoVideo.Media.VideoSource Source, double Seconds, nint Device,
+        Task<NanoVideo.Media.VideoFrameStorage?> Ready)? PendingVideo { get; set; }
     // Retain up to two additional canvas results per frame to avoid allocating a full-sized buffer concurrently for every asset.
     internal bool Available => pending.Count < 2 && NanoVideo.Rendering.GpuRenderSession.Current is null;
 
@@ -29,7 +30,11 @@ internal sealed class PreviewWork(SKSizeI size, CancellationToken token) : IAsyn
         // A frame can be canceled before waiting and transparent layers may go unused. Propagate failures only to callers that draw the result.
         if (PendingVideo is { } video)
         {
-            await video.Ready.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            await ((Task)video.Ready).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            if (video.Ready.IsCompletedSuccessfully)
+            {
+                video.Ready.Result?.Release();
+            }
         }
         foreach (var task in pending)
         {

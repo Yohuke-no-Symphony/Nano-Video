@@ -110,8 +110,9 @@ internal sealed partial class FramePipeline
                     request.ReplayedFrames += mapped.FrameIndex - index;
                     request.FeedbackRestores += playback.RestoredCheckpoints - restores;
                 }
-                var video = scrubTarget.HasValue && request is null or { Divisor: 1 }
-                    ? PrepareScrubVideo(snapshot?.Engine ?? engine, mapped.SourceSeconds, request, token)
+                var recovering = index < mapped.FrameIndex && previewRecording.Value is { NextSeconds: not null, Seek: null };
+                var video = (scrubTarget.HasValue || recovering) && request is null or { Divisor: 1 }
+                    ? PreparePreviewVideo(snapshot?.Engine ?? engine, mapped.SourceSeconds, request, token)
                     : null;
                 var rate = frame.FrameRate;
                 // If the selection retains animation time, warm up on the original clock. Resample media, scripts, drivers, nested compositions and keyframes on every historical frame.

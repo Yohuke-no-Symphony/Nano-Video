@@ -19,6 +19,7 @@ internal sealed class ShaderPlayback(ComponentHistory<ShaderPlayback, ShaderChec
     private bool transparent;
     private long checkpointBytes;
     private long scrubSeconds = 2;
+    private long? landingCheckpoint;
 
     internal FrameContext? Context { get; private set; }
     internal Action<SKCanvas>? Picture { get; private set; }
@@ -143,6 +144,7 @@ internal sealed class ShaderPlayback(ComponentHistory<ShaderPlayback, ShaderChec
         last = index;
         var interval = (long)Math.Ceiling((double)rate!.Numerator / rate.Denominator);
         var nearTarget = false;
+        var continuation = false;
         if (scrubTarget is { } target)
         {
             // A long sweep followed by a reversal must not evict all the checkpoints at its far end.
@@ -153,10 +155,19 @@ internal sealed class ShaderPlayback(ComponentHistory<ShaderPlayback, ShaderChec
             {
                 scrubSeconds = seconds;
             }
-            var stride = ScrubStride(interval, checkpointBytes, checkpoints.ByteBudget, scrubSeconds, index / interval);
+            // Long sweeps can reserve one extra landing slot if each second still has
+            // room for a boundary and an intermediate point plus the final boundary.
+            var reserve = scrubSeconds > 2 && checkpointBytes > 0 &&
+                checkpoints.ByteBudget / checkpointBytes >= 2 * scrubSeconds + 2;
+            var gridBudget = checkpoints.ByteBudget - (reserve ? checkpointBytes : 0);
+            var stride = ScrubStride(interval, checkpointBytes, gridBudget, scrubSeconds, index / interval);
             nearTarget = seconds <= scrubSeconds && index % interval % stride == 0;
+            // Use a spare slot for an expensive revisit. A snapshot of the visible target
+            // cannot draw that same frame again, but the preceding completed step can.
+            continuation = reserve && distance == 1 && target % interval != 0 &&
+                stride > 1 && index % interval % stride >= (stride + 1) / 2;
         }
-        if (histories.Count == 0 || index % interval != 0 && !nearTarget)
+        if (histories.Count == 0 || index % interval != 0 && !nearTarget && !continuation)
         {
             return;
         }
@@ -164,8 +175,22 @@ internal sealed class ShaderPlayback(ComponentHistory<ShaderPlayback, ShaderChec
         {
             if (!checkpoints.Contains(this, index))
             {
+                if (continuation && (checkpoints.ByteBudget - checkpoints.RetainedBytes < checkpointBytes ||
+                    landingCheckpoint is { } previous && checkpoints.Contains(this, previous)))
+                {
+                    return;
+                }
                 var checkpoint = new ShaderCheckpoint(histories);
                 checkpointBytes = checkpoint.ByteCount;
+                if (continuation)
+                {
+                    if (checkpoints.ByteBudget - checkpoints.RetainedBytes < checkpointBytes)
+                    {
+                        checkpoint.Dispose();
+                        return;
+                    }
+                    landingCheckpoint = index;
+                }
                 checkpoints.Remember(this, index, checkpoint, checkpoint.ByteCount);
             }
         }
@@ -228,6 +253,7 @@ internal sealed class ShaderPlayback(ComponentHistory<ShaderPlayback, ShaderChec
     {
         DiscardLive();
         scrubSeconds = 2;
+        landingCheckpoint = null;
         checkpointBytes = 0;
         lock (checkpoints)
         {

@@ -12,13 +12,16 @@ internal static unsafe partial class NativeMethods
     private const string CACHED_TEXTURE = "nv_decode_window_texture_cached";
     private const string RELEASE = "nv_decode_texture_release";
     private const string KEYFRAME = "nv_decode_has_keyframe_between";
+    private const string READ_TIMING = "nv_decode_last_timing";
     private const string TRANSFER = "nv_decode_prepare_transfer";
     private static readonly Lazy<bool> hasKeyframeIndex = new(SupportsKeyframeIndex);
+    private static readonly Lazy<bool> hasReadTiming = new(SupportsReadTiming);
     private static readonly Lazy<bool> hasWindow = new(SupportsWindow);
     private static readonly Lazy<bool> hasTextureCache = new(SupportsTextureCache);
 
     internal static bool HasDecodeWindow => hasWindow.Value;
     internal static bool HasKeyframeIndex => hasKeyframeIndex.Value;
+    internal static bool HasReadTiming => hasReadTiming.Value;
     internal static bool HasTransferWarmup => NativeLibrary.TryGetExport(handle.Value, TRANSFER, out _);
     internal static bool HasDecodeTextureCache => hasTextureCache.Value;
     internal static bool HasDecodeNeighbors => HasDecodeWindow && NativeLibrary.TryGetExport(handle.Value, CACHED_WINDOW, out _);
@@ -31,6 +34,8 @@ internal static unsafe partial class NativeMethods
     private static bool SupportsTextureCache() => NativeLibrary.TryGetExport(handle.Value, CACHED_TEXTURE, out _);
 
     private static bool SupportsKeyframeIndex() => NativeLibrary.TryGetExport(handle.Value, KEYFRAME, out _);
+
+    private static bool SupportsReadTiming() => NativeLibrary.TryGetExport(handle.Value, READ_TIMING, out _);
 
     [LibraryImport(LIBRARY, EntryPoint = TRANSFER)]
     internal static partial int DecodePrepareTransfer();
@@ -62,6 +67,10 @@ internal static unsafe partial class NativeMethods
 
     [LibraryImport(LIBRARY, EntryPoint = KEYFRAME)]
     internal static partial int DecodeHasKeyframeBetween(NativeVideoDecoder session, double after, double through);
+
+    [LibraryImport(LIBRARY, EntryPoint = READ_TIMING)]
+    internal static partial int DecodeLastTiming(NativeVideoDecoder session, double target, out ulong seekNs,
+        out ulong codecNs, out ulong conversionNs, out double keyframe);
 
     [LibraryImport(LIBRARY, EntryPoint = "nv_decode_read")]
     internal static partial int DecodeRead(NativeVideoDecoder session, double seekSeconds, byte* pixels, uint length,

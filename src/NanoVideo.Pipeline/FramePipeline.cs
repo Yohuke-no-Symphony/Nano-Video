@@ -43,6 +43,7 @@ internal sealed partial class FramePipeline : IPreviewSession, IExportSession
     private readonly FrameSessionLifetime lifetime;
     private readonly Lazy<GpuRenderSession?> previewGpu = new(() =>
         GpuRenderSession.TryCreate(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 32, out _));
+    internal GpuRenderSession? ActivePreviewGpu => previewGpu.IsValueCreated ? previewGpu.Value : null;
     private readonly Dictionary<Guid, ScorePerformance> scores = [];
     private Action<string, string, string?>? decoderSelected;
 

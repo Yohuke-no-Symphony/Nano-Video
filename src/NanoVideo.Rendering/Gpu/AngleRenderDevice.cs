@@ -176,12 +176,12 @@ internal sealed class AngleRenderDevice : GpuDevice
             {
                 return null;
             }
-            frame.Retain();
+            frame.RetainForWindow();
             return SKImage.FromTexture(context, binding, GRSurfaceOrigin.TopLeft, SKColorType.Rgba8888,
                 frame.Info.AlphaType, null, _ =>
                 {
                     glDeleteTextures(1, ref id);
-                    frame.Dispose();
+                    frame.ReleaseWindow();
                 }, frame);
         }
         finally

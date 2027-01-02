@@ -83,6 +83,22 @@ void FrameNeighborhood::Remember(const DecoderSession *owner, FramePointer frame
             RememberOutput(owner, *frame, start, end, converter);
             return;
         }
+#ifdef __APPLE__
+        // After warmup, only detach expensive intervals already decoded near the
+        // request. Index distance estimates work, never the PTS used for lookup.
+        if (frame->pts != AV_NOPTS_VALUE)
+        {
+            auto *stream = owner->SourceStream();
+            const auto pts = frame->time_base.num > 0 && frame->time_base.den > 0
+                ? av_rescale_q(frame->pts, frame->time_base, stream->time_base) : frame->pts;
+            const auto key = av_index_search_timestamp(stream, pts, AVSEEK_FLAG_BACKWARD);
+            const auto index = av_index_search_timestamp(stream, pts, AVSEEK_FLAG_BACKWARD | AVSEEK_FLAG_ANY);
+            if (key >= 0 && index >= key && static_cast<size_t>(index - key) >= MAX_FRAMES * 2)
+            {
+                RememberOutput(owner, *frame, start, end, converter, true);
+            }
+        }
+#endif
     }
     if (reverseStep > duration && target - end >= duration)
     {
@@ -136,8 +152,13 @@ void FrameNeighborhood::TrimOutputs(uint64_t incoming)
     }
 }
 
+bool FrameNeighborhood::HasSpareSpace(uint64_t bytes) const
+{
+    return outputs_.size() < MAX_OUTPUTS - MAX_FRAMES && bytes <= (budget_ - bytes_) / (MAX_FRAMES + 1);
+}
+
 void FrameNeighborhood::RememberOutput(const DecoderSession *owner, const AVFrame &frame, double start, double end,
-    [[maybe_unused]] GpuConverter *converter)
+    [[maybe_unused]] GpuConverter *converter, bool spareOnly)
 {
     if (!(start < end)) { return; }
     FramePointer copy;
@@ -150,7 +171,7 @@ void FrameNeighborhood::RememberOutput(const DecoderSession *owner, const AVFram
         if (!size || sizeof(Entry) > budget_ - size) { return; }
         {
             std::lock_guard lock(gate_);
-            if (HasOutput(owner, start)) { return; }
+            if (HasOutput(owner, start) || (spareOnly && !HasSpareSpace(size + sizeof(Entry)))) { return; }
         }
         if (converter && size + sizeof(Entry) <= budget_ / (MAX_FRAMES * 2))
         {
@@ -158,6 +179,7 @@ void FrameNeighborhood::RememberOutput(const DecoderSession *owner, const AVFram
         }
         if (!copy)
         {
+            if (spareOnly) { return; }
             copy.reset(av_frame_clone(&frame));
             if (copy) { StoreNeighbor(owner, std::move(copy), start, end, size + sizeof(Entry)); }
             return;
@@ -175,7 +197,8 @@ void FrameNeighborhood::RememberOutput(const DecoderSession *owner, const AVFram
     }
     const auto bytes = size + sizeof(Entry);
     std::lock_guard lock(gate_);
-    if (HasOutput(owner, start)) { return; }
+    // Recheck after the GPU copy. Another decoder can fill this shared cache meanwhile.
+    if (HasOutput(owner, start) || (spareOnly && !HasSpareSpace(bytes))) { return; }
     if (!copy) { copy.reset(av_frame_clone(&frame)); }
     if (!copy) { return; }
     TrimOutputs(bytes);

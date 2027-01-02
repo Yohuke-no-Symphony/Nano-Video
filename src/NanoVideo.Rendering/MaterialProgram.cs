@@ -337,7 +337,8 @@ public sealed class MaterialProgram : IDisposable
                 var secondary = pass.Inputs.ContainsKey("inputLayerB") ? input : second;
                 shader.RenderImage(target, frame, energy, input, motion: motion, tint: tint, bands: bands, inputB: secondary,
                     progress: progress, values: values, textures: bindings, samplers: samplers,
-                    recording: new(batch, backend, index, index == readback, resources, sources));
+                    recording: new(batch, backend, index, index == readback, resources, sources,
+                        Terminal: position + 1 == passCount));
                 if (shader.ProducesImage)
                 {
                     sourceIndex = index;
